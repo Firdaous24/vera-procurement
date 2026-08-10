@@ -2,6 +2,8 @@
 
 EVA is an intelligent procurement agent based on RAG / GraphRAG.
 
+Repository: `eva-procurement-agent`.
+
 ## Objective
 
 The project aims to assist procurement teams in:
