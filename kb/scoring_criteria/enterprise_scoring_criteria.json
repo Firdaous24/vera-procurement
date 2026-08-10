@@ -1,0 +1,41 @@
+{
+  "dataset_id": "ENTERPRISE_SCORING_CRITERIA_001",
+  "entity_type": "ScoringCriterionCatalog",
+  "criteria": [
+    {"criterion_id": "SC001", "entity_type": "ScoringCriterion", "name": "Price", "description": "Total evaluated cost including recurring, one-time, delivery, support, and optional charges.", "scale": "0-100"},
+    {"criterion_id": "SC002", "entity_type": "ScoringCriterion", "name": "Compliance", "description": "Degree of compliance with mandatory administrative, technical, legal, and regulatory requirements.", "scale": "0-100"},
+    {"criterion_id": "SC003", "entity_type": "ScoringCriterion", "name": "Delivery time", "description": "Ability to deliver goods or services within the requested schedule.", "scale": "0-100"},
+    {"criterion_id": "SC004", "entity_type": "ScoringCriterion", "name": "Warranty", "description": "Warranty duration, coverage, repair process, and service credit commitments.", "scale": "0-100"},
+    {"criterion_id": "SC005", "entity_type": "ScoringCriterion", "name": "Technical quality", "description": "Quality, maturity, reliability, and suitability of the proposed technical solution.", "scale": "0-100"},
+    {"criterion_id": "SC006", "entity_type": "ScoringCriterion", "name": "Security", "description": "Security architecture, vulnerability management, access control, monitoring, and audit evidence.", "scale": "0-100"},
+    {"criterion_id": "SC007", "entity_type": "ScoringCriterion", "name": "Supplier financial stability", "description": "Supplier financial health and continuity capacity.", "scale": "0-100"},
+    {"criterion_id": "SC008", "entity_type": "ScoringCriterion", "name": "Support", "description": "Support hours, escalation channels, response targets, local presence, and account management.", "scale": "0-100"},
+    {"criterion_id": "SC009", "entity_type": "ScoringCriterion", "name": "Supplier experience", "description": "Relevant references, years of experience, team expertise, and proven delivery in comparable contexts.", "scale": "0-100"},
+    {"criterion_id": "SC010", "entity_type": "ScoringCriterion", "name": "SLA", "description": "Service-level commitments for availability, response, resolution, reporting, and penalties.", "scale": "0-100"},
+    {"criterion_id": "SC011", "entity_type": "ScoringCriterion", "name": "Scalability", "description": "Ability to scale users, volumes, sites, cloud resources, or service capacity.", "scale": "0-100"},
+    {"criterion_id": "SC012", "entity_type": "ScoringCriterion", "name": "Data protection", "description": "Data residency, encryption, retention, subprocessors, privacy compliance, and exit support.", "scale": "0-100"},
+    {"criterion_id": "SC013", "entity_type": "ScoringCriterion", "name": "Implementation plan", "description": "Realism and completeness of project phases, milestones, roles, governance, and risk controls.", "scale": "0-100"},
+    {"criterion_id": "SC014", "entity_type": "ScoringCriterion", "name": "Certifications", "description": "Relevant supplier, product, auditor, trainer, or technician certifications.", "scale": "0-100"},
+    {"criterion_id": "SC015", "entity_type": "ScoringCriterion", "name": "Innovation", "description": "Value-added improvements, automation, analytics, and process optimization beyond minimum scope.", "scale": "0-100"},
+    {"criterion_id": "SC016", "entity_type": "ScoringCriterion", "name": "Contract flexibility", "description": "Flexibility of term, renewal, scaling, cancellation, and change management.", "scale": "0-100"},
+    {"criterion_id": "SC017", "entity_type": "ScoringCriterion", "name": "Local presence", "description": "Local delivery capability, language support, site coverage, and regional responsiveness.", "scale": "0-100"},
+    {"criterion_id": "SC018", "entity_type": "ScoringCriterion", "name": "Methodology", "description": "Clarity and appropriateness of the proposed service delivery methodology.", "scale": "0-100"},
+    {"criterion_id": "SC019", "entity_type": "ScoringCriterion", "name": "Knowledge transfer", "description": "Training, documentation, handover, and autonomy delivered to internal teams.", "scale": "0-100"},
+    {"criterion_id": "SC020", "entity_type": "ScoringCriterion", "name": "Trainer quality", "description": "Trainer qualifications, practical experience, facilitation quality, and language fit.", "scale": "0-100"},
+    {"criterion_id": "SC021", "entity_type": "ScoringCriterion", "name": "Learning outcomes", "description": "Measurable learning objectives, assessments, certifications, and post-training support.", "scale": "0-100"},
+    {"criterion_id": "SC022", "entity_type": "ScoringCriterion", "name": "HSE performance", "description": "Health, safety, and environment controls, incident history, and site safety governance.", "scale": "0-100"},
+    {"criterion_id": "SC023", "entity_type": "ScoringCriterion", "name": "Preventive maintenance plan", "description": "Quality of planned maintenance schedule, checklists, and asset lifecycle management.", "scale": "0-100"},
+    {"criterion_id": "SC024", "entity_type": "ScoringCriterion", "name": "Catalog coverage", "description": "Breadth and availability of requested catalog items and approved substitutes.", "scale": "0-100"},
+    {"criterion_id": "SC025", "entity_type": "ScoringCriterion", "name": "Order accuracy", "description": "Accuracy of fulfillment, packing, invoicing, and issue resolution.", "scale": "0-100"},
+    {"criterion_id": "SC026", "entity_type": "ScoringCriterion", "name": "Sustainability", "description": "Eco-labeled products, reduced packaging, recycling, and sustainability reporting.", "scale": "0-100"},
+    {"criterion_id": "SC027", "entity_type": "ScoringCriterion", "name": "Integration capability", "description": "APIs, connectors, SSO, provisioning, reporting integrations, and documentation.", "scale": "0-100"},
+    {"criterion_id": "SC028", "entity_type": "ScoringCriterion", "name": "License flexibility", "description": "Ability to add, remove, reassign, downgrade, or terminate licenses without excessive cost.", "scale": "0-100"},
+    {"criterion_id": "SC029", "entity_type": "ScoringCriterion", "name": "Workshop coverage", "description": "Geographic coverage, workshop quality, appointment capacity, and subcontractor control.", "scale": "0-100"},
+    {"criterion_id": "SC030", "entity_type": "ScoringCriterion", "name": "Reporting quality", "description": "Quality, frequency, accuracy, and actionability of operational and management reporting.", "scale": "0-100"},
+    {"criterion_id": "SC031", "entity_type": "ScoringCriterion", "name": "Independence", "description": "Independence, conflict-of-interest management, and professional objectivity.", "scale": "0-100"},
+    {"criterion_id": "SC032", "entity_type": "ScoringCriterion", "name": "Report quality", "description": "Clarity, evidence traceability, recommendations, executive summary, and audit trail.", "scale": "0-100"}
+  ],
+  "graph_relationships": [
+    {"type": "CONTAINS", "target_type": "ScoringCriterion", "target_ids": ["SC001", "SC002", "SC003", "SC004", "SC005", "SC006", "SC007", "SC008", "SC009", "SC010", "SC011", "SC012", "SC013", "SC014", "SC015", "SC016", "SC017", "SC018", "SC019", "SC020", "SC021", "SC022", "SC023", "SC024", "SC025", "SC026", "SC027", "SC028", "SC029", "SC030", "SC031", "SC032"]}
+  ]
+}

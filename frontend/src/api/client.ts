@@ -1,0 +1,263 @@
+import type {
+  ApiEnvelope,
+  AIGenerationJob,
+  AIGenerationStartResponse,
+  AISectionReviewRecord,
+  EVAAIResponse,
+  GeneratedTenderSaveResponse,
+  ManagedActionDashboard,
+  ManagedAction,
+  ManagedActionsResponse,
+  QueryValue,
+  ProcurementGenerationResult,
+  ProcurementSessionResult,
+  TenderActionAcknowledgeRequest,
+  TenderActionAuditTimeline,
+  TenderActionAssignRequest,
+  TenderActionResolutionRequest,
+  TenderAuditResponse,
+  TenderSLA,
+  TenderSLAResponse,
+  TenderRegistryResponse
+} from "../types/api";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+const baseUrl =
+  import.meta.env.VITE_EVA_API_BASE_URL?.replace(/\/$/, "") ?? "";
+
+export function buildQuery(params: Record<string, QueryValue>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+async function get<T>(path: string, params: Record<string, QueryValue> = {}): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" }
+  });
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      typeof body === "object" && body !== null && "detail" in body
+        ? String((body as { detail: unknown }).detail)
+        : `Request failed with status ${response.status}`;
+    throw new ApiError(detail, response.status);
+  }
+
+  return (body as ApiEnvelope<T>).data;
+}
+
+async function post<T>(path: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    credentials: "include",
+    signal: options.signal,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json"
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+
+  let responseBody: unknown = null;
+  try {
+    responseBody = await response.json();
+  } catch {
+    responseBody = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      typeof responseBody === "object" && responseBody !== null && "detail" in responseBody
+        ? String((responseBody as { detail: unknown }).detail)
+        : `Request failed with status ${response.status}`;
+    throw new ApiError(detail, response.status);
+  }
+
+  return (responseBody as ApiEnvelope<T>).data;
+}
+
+async function patch<T>(path: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "PATCH",
+    credentials: "include",
+    signal: options.signal,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json"
+    },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+
+  let responseBody: unknown = null;
+  try {
+    responseBody = await response.json();
+  } catch {
+    responseBody = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      typeof responseBody === "object" && responseBody !== null && "detail" in responseBody
+        ? JSON.stringify((responseBody as { detail: unknown }).detail)
+        : `Request failed with status ${response.status}`;
+    throw new ApiError(detail, response.status);
+  }
+
+  return (responseBody as ApiEnvelope<T>).data;
+}
+
+export const evaApi = {
+  analyzeNeed: (text: string, options: { signal?: AbortSignal } = {}) =>
+    post<EVAAIResponse>("/eva/analyze-need", { text }, options),
+  generateSpecification: (text: string) =>
+    post<EVAAIResponse>("/eva/generate-specification", { text }),
+  compareSuppliers: (text: string) => post<EVAAIResponse>("/eva/compare-suppliers", { text }),
+  generateRecommendation: (text: string) =>
+    post<EVAAIResponse>("/eva/generate-recommendation", { text }),
+  createProcurementSession: () =>
+    post<ProcurementSessionResult>("/procurement/sessions", {}),
+  getProcurementSession: (sessionId: string) =>
+    get<ProcurementSessionResult["session"]>(`/procurement/sessions/${encodeURIComponent(sessionId)}`),
+  updateProcurementAnswer: (
+    sessionId: string,
+    body: {
+      expected_revision: number;
+      changed_question_id: string;
+      answer: string;
+      action: "answer_submitted" | "answer_edited";
+      idempotency_key?: string;
+    }
+  ) =>
+    patch<ProcurementSessionResult>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/answers`,
+      body
+    ),
+  skipProcurementQuestion: (
+    sessionId: string,
+    body: {
+      expected_revision: number;
+      question_id: string;
+      idempotency_key?: string;
+    }
+  ) =>
+    post<ProcurementSessionResult>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/skip`,
+      body
+    ),
+  generateProcurementSession: (
+    sessionId: string,
+    body: { expected_revision: number; idempotency_key?: string }
+  ) =>
+    post<ProcurementGenerationResult>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/generate`,
+      body
+    ),
+  startAIGeneration: (sessionId: string) =>
+    post<AIGenerationStartResponse>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations`
+    ),
+  getAIGenerationJob: (sessionId: string, jobId: string) =>
+    get<AIGenerationJob>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations/${encodeURIComponent(jobId)}`
+    ),
+  cancelAIGenerationJob: (sessionId: string, jobId: string) =>
+    post<AIGenerationJob>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations/${encodeURIComponent(jobId)}/cancel`
+    ),
+  retryAIGenerationJob: (sessionId: string, jobId: string) =>
+    post<AIGenerationJob>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations/${encodeURIComponent(jobId)}/retry`
+    ),
+  reviewAISection: (
+    sessionId: string,
+    generationId: string,
+    sectionId: string,
+    body: { decision: "approve" | "request_changes" | "reject"; comments?: string; reviewer_id?: string }
+  ) =>
+    post<AISectionReviewRecord>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/specifications/${encodeURIComponent(generationId)}/sections/${encodeURIComponent(sectionId)}/review`,
+      body
+    ),
+  saveGeneratedTender: (body: {
+    tender_reference: string;
+    title: string;
+    procurement_request: Record<string, unknown>;
+    specification: Record<string, unknown>;
+    source_ids: string[];
+    confidence_score: number | null;
+    requested_by?: string | null;
+    metadata?: Record<string, unknown>;
+  }) => post<GeneratedTenderSaveResponse>("/tenders/generated-specification", body),
+  getDashboard: () => get<ManagedActionDashboard>("/tenders/actions/managed/dashboard"),
+  getTenders: (params: Record<string, QueryValue>) =>
+    get<TenderRegistryResponse>("/tenders", params),
+  getManagedActions: (params: Record<string, QueryValue>) =>
+    get<ManagedActionsResponse>("/tenders/actions/managed", params),
+  getManagedAction: (actionId: string) =>
+    get<ManagedAction>(`/tenders/actions/managed/${encodeURIComponent(actionId)}`),
+  getManagedActionSLA: (actionId: string) =>
+    get<TenderSLA>(`/tenders/actions/managed/${encodeURIComponent(actionId)}/sla`),
+  getSLAs: (params: Record<string, QueryValue>) =>
+    get<TenderSLAResponse>("/tenders/actions/managed/sla", params),
+  getActionAudit: (actionId: string) =>
+    get<TenderActionAuditTimeline>(
+      `/tenders/actions/managed/${encodeURIComponent(actionId)}/audit`
+    ),
+  getTenderAudit: (tenderReference: string) =>
+    get<TenderAuditResponse>(`/tenders/${encodeURIComponent(tenderReference)}/audit`),
+  assignManagedAction: (actionId: string, request: TenderActionAssignRequest) =>
+    post<ManagedAction>(
+      `/tenders/actions/managed/${encodeURIComponent(actionId)}/assign`,
+      request
+    ),
+  acknowledgeManagedAction: (
+    actionId: string,
+    request: TenderActionAcknowledgeRequest
+  ) =>
+    post<ManagedAction>(
+      `/tenders/actions/managed/${encodeURIComponent(actionId)}/acknowledge`,
+      request
+    ),
+  startManagedAction: (actionId: string) =>
+    post<ManagedAction>(`/tenders/actions/managed/${encodeURIComponent(actionId)}/start`),
+  resolveManagedAction: (
+    actionId: string,
+    request: TenderActionResolutionRequest
+  ) =>
+    post<ManagedAction>(
+      `/tenders/actions/managed/${encodeURIComponent(actionId)}/resolve`,
+      request
+    ),
+  dismissManagedAction: (
+    actionId: string,
+    request: TenderActionResolutionRequest
+  ) =>
+    post<ManagedAction>(
+      `/tenders/actions/managed/${encodeURIComponent(actionId)}/dismiss`,
+      request
+    )
+};

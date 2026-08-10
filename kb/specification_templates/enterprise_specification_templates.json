@@ -1,0 +1,130 @@
+{
+  "dataset_id": "ENTERPRISE_SPECIFICATION_TEMPLATES_001",
+  "entity_type": "SpecificationTemplateCatalog",
+  "generated_for_demo": true,
+  "templates": [
+    {
+      "template_id": "ST004",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Cloud Subscription Specification Template",
+      "purchasing_categories": ["CAT_CLOUD_SERVICES"],
+      "required_clauses": {"technical_clause_ids": ["TCX001", "TCX002", "TCX003"], "administrative_clause_ids": ["ACX001", "ACX002", "ACX003"]},
+      "evaluation_grid": "EC004",
+      "sections": ["Business context and workloads", "Service model and responsibilities", "Security controls", "Availability and support SLA", "Data residency and privacy", "Migration and exit support", "Pricing model and consumption assumptions"],
+      "mandatory_supplier_inputs": ["Architecture diagram", "SLA and support policy", "Data processing terms", "Subprocessor list", "Pricing schedule by usage tier", "Exit and data deletion approach"],
+      "acceptance_controls": ["Configuration review completed", "Admin access and audit logging enabled", "Backup or export test completed where applicable", "Support escalation contacts validated"]
+    },
+    {
+      "template_id": "ST005",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Consulting Service Specification Template",
+      "purchasing_categories": ["CAT_CONSULTING_SERVICES"],
+      "required_clauses": {"technical_clause_ids": ["TCX004", "TCX005", "TCX006"], "administrative_clause_ids": ["ACX004", "ACX005", "ACX006"]},
+      "evaluation_grid": "EC005",
+      "sections": ["Background and problem statement", "Scope of work and exclusions", "Deliverables and acceptance criteria", "Consultant team and governance", "Methodology and workplan", "Knowledge transfer", "Commercial proposal and expenses"],
+      "mandatory_supplier_inputs": ["Named team CVs", "Methodology", "Detailed timeline", "Comparable references", "Assumptions and exclusions", "Fee breakdown by role"],
+      "acceptance_controls": ["Kickoff plan approved", "Deliverables submitted in editable format", "Stakeholder validation workshops completed", "Final handover session delivered"]
+    },
+    {
+      "template_id": "ST006",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "IT Hardware Specification Template",
+      "purchasing_categories": ["CAT_IT_EQUIPMENT"],
+      "required_clauses": {"technical_clause_ids": ["TCX022", "TCX023", "TCX024"], "administrative_clause_ids": ["ACX022", "ACX023", "ACX024"]},
+      "evaluation_grid": "EC006",
+      "sections": ["User profiles and quantities", "Minimum technical specifications", "Accessories and imaging requirements", "Delivery locations and staging", "Warranty and repair process", "Asset tagging and acceptance"],
+      "mandatory_supplier_inputs": ["Manufacturer authorization", "Model datasheets", "Warranty terms", "Delivery schedule", "Serial-number reporting commitment", "Unit and optional accessory prices"],
+      "acceptance_controls": ["Quantity reconciliation", "Physical inspection", "Boot and configuration test", "Warranty registration evidence"]
+    },
+    {
+      "template_id": "ST007",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Cybersecurity Platform Specification Template",
+      "purchasing_categories": ["CAT_CYBERSECURITY_SOFTWARE"],
+      "required_clauses": {"technical_clause_ids": ["TCX025", "TCX026", "TCX027"], "administrative_clause_ids": ["ACX025", "ACX026", "ACX027"]},
+      "evaluation_grid": "EC007",
+      "sections": ["Security use cases", "Architecture and deployment model", "Identity and monitoring integrations", "Security evidence and certifications", "Implementation and administrator training", "Support and incident escalation"],
+      "mandatory_supplier_inputs": ["Compliance matrix", "Security whitepaper", "Data processing addendum", "Integration list", "Implementation plan", "Support SLA", "Proof-of-concept assumptions"],
+      "acceptance_controls": ["SSO test completed", "Log export validated", "Critical use cases demonstrated", "Administrator handover completed"]
+    },
+    {
+      "template_id": "ST008",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Training Service Specification Template",
+      "purchasing_categories": ["CAT_TRAINING_SERVICES"],
+      "required_clauses": {"technical_clause_ids": ["TCX013", "TCX014", "TCX015"], "administrative_clause_ids": ["ACX013", "ACX014", "ACX015"]},
+      "evaluation_grid": "EC008",
+      "sections": ["Learning objectives", "Target audience and prerequisites", "Curriculum and delivery format", "Trainer profile", "Assessment and feedback", "Certificates and attendance evidence"],
+      "mandatory_supplier_inputs": ["Trainer CVs", "Sample course outline", "Assessment method", "Language coverage", "Participant capacity", "Cancellation policy"],
+      "acceptance_controls": ["Attendance sheet received", "Training materials delivered", "Assessment results reported", "Participant feedback summary provided"]
+    },
+    {
+      "template_id": "ST009",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Facility Maintenance Specification Template",
+      "purchasing_categories": ["CAT_FACILITY_MANAGEMENT"],
+      "required_clauses": {"technical_clause_ids": ["TCX010", "TCX011", "TCX012"], "administrative_clause_ids": ["ACX010", "ACX011", "ACX012"]},
+      "evaluation_grid": "EC009",
+      "sections": ["Site inventory", "Preventive maintenance scope", "Corrective intervention SLA", "HSE and site access", "Spare parts and subcontracting", "Reporting and governance"],
+      "mandatory_supplier_inputs": ["Technician qualifications", "Insurance certificate", "Preventive plan", "Emergency escalation matrix", "Subcontractor list", "Sample service report"],
+      "acceptance_controls": ["Mobilization checklist signed", "Preventive schedule approved", "First service report validated", "HSE induction completed"]
+    },
+    {
+      "template_id": "ST010",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Office Supplies Specification Template",
+      "purchasing_categories": ["CAT_OFFICE_SUPPLIES"],
+      "required_clauses": {"technical_clause_ids": ["TCX007", "TCX008", "TCX009"], "administrative_clause_ids": ["ACX007", "ACX008", "ACX009"]},
+      "evaluation_grid": "EC010",
+      "sections": ["Reference basket", "Catalog and approved substitutes", "Ordering workflow", "Delivery schedule", "Quality and sustainability standards", "Pricing and invoicing"],
+      "mandatory_supplier_inputs": ["Priced basket", "Full catalog", "Delivery SLA", "Substitution policy", "Sustainability policy", "Credit note process"],
+      "acceptance_controls": ["Delivery note reconciled", "Back-orders tracked", "Substitutions approved", "Invoice matched to purchase order"]
+    },
+    {
+      "template_id": "ST011",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Software License Specification Template",
+      "purchasing_categories": ["CAT_SOFTWARE_LICENSES"],
+      "required_clauses": {"technical_clause_ids": ["TCX016", "TCX017", "TCX018"], "administrative_clause_ids": ["ACX016", "ACX017", "ACX018"]},
+      "evaluation_grid": "EC011",
+      "sections": ["License scope and user profiles", "Functional requirements", "SSO and integration", "Security and data protection", "Renewal and license flexibility", "Exit and data export"],
+      "mandatory_supplier_inputs": ["License terms", "Security documentation", "API documentation", "Implementation estimate", "Renewal price assumptions", "Data export format"],
+      "acceptance_controls": ["User provisioning tested", "SSO configured", "Key workflow demonstrated", "Usage report available"]
+    },
+    {
+      "template_id": "ST012",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Fleet Maintenance Specification Template",
+      "purchasing_categories": ["CAT_FLEET_SERVICES"],
+      "required_clauses": {"technical_clause_ids": ["TCX028", "TCX029", "TCX030"], "administrative_clause_ids": ["ACX028", "ACX029", "ACX030"]},
+      "evaluation_grid": "EC012",
+      "sections": ["Fleet inventory", "Workshop network", "Preventive maintenance", "Corrective repairs and approvals", "Towing and emergency support", "KPI reporting and invoicing"],
+      "mandatory_supplier_inputs": ["Workshop list by city", "Insurance certificate", "Labor rates", "Parts discount", "Repair warranty", "References", "Sample service report"],
+      "acceptance_controls": ["Workshop coverage verified", "Quotation workflow approved", "First service report accepted", "Monthly KPI dashboard delivered"]
+    },
+    {
+      "template_id": "ST013",
+      "entity_type": "SpecificationTemplate",
+      "example": true,
+      "title": "Audit Service Specification Template",
+      "purchasing_categories": ["CAT_AUDIT_SERVICES", "CAT_CONSULTING_SERVICES"],
+      "required_clauses": {"technical_clause_ids": ["TCX019", "TCX020", "TCX021"], "administrative_clause_ids": ["ACX019", "ACX020", "ACX021"]},
+      "evaluation_grid": "EC013",
+      "sections": ["Audit objective", "Applicable standards", "Evidence access and confidentiality", "Fieldwork plan", "Independence and conflict checks", "Report format and management action plan"],
+      "mandatory_supplier_inputs": ["Audit methodology", "Auditor CVs", "Independence declaration", "Sample report", "Reference missions", "Fee schedule"],
+      "acceptance_controls": ["Planning memo approved", "Evidence register complete", "Draft report reviewed", "Final report and action plan accepted"]
+    }
+  ],
+  "graph_relationships": [
+    {"type": "CONTAINS", "target_type": "SpecificationTemplate", "target_ids": ["ST004", "ST005", "ST006", "ST007", "ST008", "ST009", "ST010", "ST011", "ST012", "ST013"]}
+  ]
+}

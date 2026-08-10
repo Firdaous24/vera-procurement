@@ -1,0 +1,122 @@
+{
+  "dataset_id": "CATALOG_PURCHASING_CATEGORIES_001",
+  "entity_type": "PurchasingCategoryCatalog",
+  "categories": [
+    {
+      "category_id": "CAT_IT_EQUIPMENT",
+      "name": "IT Equipment",
+      "description": "Hardware and endpoint equipment used by employees, including laptops, peripherals, and workstation accessories.",
+      "parent_category_id": "CAT_TECHNOLOGY",
+      "typical_template_ids": [
+        "ST001"
+      ],
+      "typical_evaluation_grid_ids": [
+        "EC001"
+      ],
+      "typical_technical_clause_ids": [
+        "TC001"
+      ],
+      "typical_administrative_clause_ids": [
+        "AC001",
+        "AC002"
+      ],
+      "graph_relationships": [
+        {
+          "type": "USES",
+          "target_type": "SpecificationTemplate",
+          "target_ids": [
+            "ST001"
+          ]
+        },
+        {
+          "type": "EVALUATED_BY",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC001"
+          ]
+        }
+      ]
+    },
+    {
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "name": "Cybersecurity Software",
+      "description": "Security software, SaaS platforms, and related implementation services used to reduce technology and compliance risk.",
+      "parent_category_id": "CAT_TECHNOLOGY",
+      "typical_template_ids": [
+        "ST002"
+      ],
+      "typical_evaluation_grid_ids": [
+        "EC002"
+      ],
+      "typical_technical_clause_ids": [
+        "TC002"
+      ],
+      "typical_administrative_clause_ids": [
+        "AC002",
+        "AC003"
+      ],
+      "graph_relationships": [
+        {
+          "type": "USES",
+          "target_type": "SpecificationTemplate",
+          "target_ids": [
+            "ST002"
+          ]
+        },
+        {
+          "type": "REQUIRES",
+          "target_type": "AdministrativeClause",
+          "target_ids": [
+            "AC002",
+            "AC003"
+          ]
+        }
+      ]
+    },
+    {
+      "category_id": "CAT_FLEET_SERVICES",
+      "name": "Facilities and Fleet Services",
+      "description": "Operational services supporting facilities, vehicle fleets, maintenance, and business continuity.",
+      "parent_category_id": "CAT_OPERATIONS",
+      "typical_template_ids": [
+        "ST003"
+      ],
+      "typical_evaluation_grid_ids": [
+        "EC003"
+      ],
+      "typical_technical_clause_ids": [
+        "TC003"
+      ],
+      "typical_administrative_clause_ids": [
+        "AC002"
+      ],
+      "graph_relationships": [
+        {
+          "type": "USES",
+          "target_type": "SpecificationTemplate",
+          "target_ids": [
+            "ST003"
+          ]
+        },
+        {
+          "type": "REQUIRES",
+          "target_type": "TechnicalClause",
+          "target_ids": [
+            "TC003"
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_relationships": [
+    {
+      "type": "CONTAINS",
+      "target_type": "PurchasingCategory",
+      "target_ids": [
+        "CAT_IT_EQUIPMENT",
+        "CAT_CYBERSECURITY_SOFTWARE",
+        "CAT_FLEET_SERVICES"
+      ]
+    }
+  ]
+}

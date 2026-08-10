@@ -1,0 +1,23 @@
+﻿{
+  "grid_id": "EC002",
+  "entity_type": "EvaluationGrid",
+  "title": "Evaluation Grid for Cybersecurity Software Platforms",
+  "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+  "template_ids": ["ST002"],
+  "decision_rule_ids": ["SSR002"],
+  "evaluation_method": "Weighted scoring with mandatory pass/fail prerequisites",
+  "minimum_technical_score": 70,
+  "criteria": [
+    {"criterion_id": "CRIT_EC002_FUNCTIONAL", "name": "Functional coverage", "weight": 25, "description": "Coverage of the required security use cases, workflows, dashboards, and reporting capabilities.", "scoring_guidance": "Assign higher scores to offers demonstrating native coverage without significant customization."},
+    {"criterion_id": "CRIT_EC002_INTEGRATIONS", "name": "Technical architecture and integrations", "weight": 20, "description": "Compatibility with target cloud platforms, identity providers, ticketing tools, and SIEM integration requirements.", "scoring_guidance": "Assess API maturity, deployment complexity, and availability of documented connectors."},
+    {"criterion_id": "CRIT_EC002_SECURITY", "name": "Security, compliance, and data protection", "weight": 20, "description": "Supplier security controls, certifications, data residency commitments, and contractual data protection safeguards.", "scoring_guidance": "Give preference to independently audited suppliers with clear data processing documentation."},
+    {"criterion_id": "CRIT_EC002_IMPLEMENTATION", "name": "Implementation approach and support", "weight": 15, "description": "Quality of onboarding plan, training, documentation, support coverage, and service level commitments.", "scoring_guidance": "Consider project governance, named support channels, and knowledge transfer deliverables."},
+    {"criterion_id": "CRIT_EC002_COMMERCIAL", "name": "Commercial competitiveness", "weight": 20, "description": "Total cost of ownership over the evaluated contract term, including subscriptions, onboarding, optional modules, and renewals.", "scoring_guidance": "Normalize pricing using the tender pricing schedule and evaluate hidden or conditional charges."}
+  ],
+  "mandatory_prerequisites": ["Supplier accepts confidentiality and data protection clauses", "Solution supports multi-factor authentication", "Supplier provides a complete compliance matrix", "Commercial offer is valid for at least 90 days"],
+  "total_weight": 100,
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]},
+    {"type": "CONTAINS", "target_type": "Criterion", "target_ids": ["CRIT_EC002_FUNCTIONAL", "CRIT_EC002_INTEGRATIONS", "CRIT_EC002_SECURITY", "CRIT_EC002_IMPLEMENTATION", "CRIT_EC002_COMMERCIAL"]}
+  ]
+}

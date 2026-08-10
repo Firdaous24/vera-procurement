@@ -1,0 +1,23 @@
+﻿{
+  "grid_id": "EC003",
+  "entity_type": "EvaluationGrid",
+  "title": "Evaluation Grid for Fleet Maintenance Services",
+  "category_id": "CAT_FLEET_SERVICES",
+  "template_ids": ["ST003"],
+  "decision_rule_ids": ["SSR003"],
+  "evaluation_method": "Weighted scoring after administrative eligibility check",
+  "minimum_technical_score": 65,
+  "criteria": [
+    {"criterion_id": "CRIT_EC003_COVERAGE", "name": "Service coverage and workshop network", "weight": 25, "description": "Ability to cover all requested locations with qualified workshops and sufficient appointment capacity."},
+    {"criterion_id": "CRIT_EC003_SERVICE_LEVELS", "name": "Operational service levels", "weight": 20, "description": "Commitments for scheduling, quotation turnaround, repair timelines, emergency support, and reporting."},
+    {"criterion_id": "CRIT_EC003_QUALITY", "name": "Technical quality and parts management", "weight": 20, "description": "Technician qualifications, spare parts policy, repair warranty, and quality assurance process."},
+    {"criterion_id": "CRIT_EC003_COMMERCIAL", "name": "Commercial offer", "weight": 25, "description": "Competitiveness and transparency of labor rates, service packages, spare parts discounts, and ancillary charges."},
+    {"criterion_id": "CRIT_EC003_REFERENCES", "name": "References and contract governance", "weight": 10, "description": "Relevant fleet maintenance references, account management approach, escalation process, and performance review cadence."}
+  ],
+  "mandatory_prerequisites": ["Valid business registration", "Liability insurance covering vehicle custody", "At least two references for comparable fleet maintenance contracts", "Acceptance of the proposed invoicing and approval workflow"],
+  "total_weight": 100,
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]},
+    {"type": "CONTAINS", "target_type": "Criterion", "target_ids": ["CRIT_EC003_COVERAGE", "CRIT_EC003_SERVICE_LEVELS", "CRIT_EC003_QUALITY", "CRIT_EC003_COMMERCIAL", "CRIT_EC003_REFERENCES"]}
+  ]
+}

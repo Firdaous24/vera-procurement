@@ -1,0 +1,40 @@
+{
+  "response_id": "SR004",
+  "entity_type": "SupplierResponse",
+  "supplier_id": "SUP_DIGITAL_WORKPLACE_PRO",
+  "supplier_name": "Digital Workplace Pro",
+  "tender_id": "TENDER-IT-001",
+  "category_id": "CAT_IT_EQUIPMENT",
+  "specification_template": "ST001",
+  "evaluation_grid": "EC001",
+  "technical_clause_ids": ["TC001"],
+  "administrative_clause_ids": ["AC001", "AC002"],
+  "offered_items": [
+    {
+      "offered_item_id": "ITEM_SR004_LAPTOP",
+      "product": "BusinessBook Pro 14",
+      "quantity": 20,
+      "unit_price": 1285,
+      "total_price": 25700,
+      "currency": "EUR",
+      "delivery_time": "28 days",
+      "warranty": "24 months onsite",
+      "technical_quality": "Meets minimum CPU, RAM, and SSD requirements; includes business support portal",
+      "technical_compliance": "Compliant"
+    }
+  ],
+  "compliance_summary": {
+    "price": "Lowest total price among current sample responses",
+    "delivery": "Within requested 30-day deadline",
+    "warranty": "Meets minimum warranty but shorter than SR001",
+    "reservations": ["Docking stations priced as optional accessories"]
+  },
+  "documents_provided": ["Technical offer", "Financial offer", "Manufacturer authorization letter", "Warranty terms"],
+  "risks": ["Warranty is compliant but less advantageous than the competing extended warranty"],
+  "notes": "The response is commercially strong and technically compliant, with a modest support disadvantage.",
+  "graph_relationships": [
+    {"type": "RESPONDS_TO", "target_type": "Tender", "target_ids": ["TENDER-IT-001"]},
+    {"type": "SUBMITTED_BY", "target_type": "Supplier", "target_ids": ["SUP_DIGITAL_WORKPLACE_PRO"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC001"]}
+  ]
+}

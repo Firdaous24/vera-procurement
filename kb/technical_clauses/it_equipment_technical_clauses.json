@@ -1,0 +1,19 @@
+﻿{
+  "clause_id": "TC001",
+  "entity_type": "TechnicalClause",
+  "title": "Technical Clauses for IT Equipment",
+  "category_id": "CAT_IT_EQUIPMENT",
+  "template_ids": ["ST001"],
+  "evaluation_grid_id": "EC001",
+  "technical_requirements": [
+    {"requirement_id": "TC001_PROCESSOR", "requirement": "Processor", "minimum_value": "Intel Core i5 or equivalent"},
+    {"requirement_id": "TC001_MEMORY", "requirement": "Memory", "minimum_value": "16 GB RAM"},
+    {"requirement_id": "TC001_STORAGE", "requirement": "Storage", "minimum_value": "512 GB SSD"},
+    {"requirement_id": "TC001_OS", "requirement": "Operating system", "minimum_value": "Windows 11 Pro or equivalent"},
+    {"requirement_id": "TC001_WARRANTY", "requirement": "Warranty", "minimum_value": "24 months"}
+  ],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]},
+    {"type": "REQUIRED_BY", "target_type": "SpecificationTemplate", "target_ids": ["ST001"]}
+  ]
+}

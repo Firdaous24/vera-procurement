@@ -1,0 +1,15 @@
+langgraph
+langchain
+langchain-openai
+langchain-community
+openai
+neo4j
+faiss-cpu
+chromadb
+fastapi
+uvicorn
+python-dotenv
+pydantic
+pypdf
+python-docx
+openpyxl

@@ -1,0 +1,24 @@
+﻿{
+  "response_id": "SR002",
+  "entity_type": "SupplierResponse",
+  "supplier_id": "SUP_SECURECLOUD_ANALYTICS",
+  "supplier_name": "SecureCloud Analytics Ltd.",
+  "tender_id": "TENDER-CSPM-2026-001",
+  "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+  "specification_template": "ST002",
+  "evaluation_grid": "EC002",
+  "technical_clause_ids": ["TC002"],
+  "administrative_clause_ids": ["AC002", "AC003"],
+  "offered_items": [
+    {"offered_item_id": "ITEM_SR002_CLOUDSHIELD", "solution_name": "CloudShield Posture 360", "subscription_term_months": 36, "licensed_cloud_accounts": 20, "administrator_users": 40, "implementation_fee": 18000, "annual_subscription_price": 52000, "total_price": 174000, "currency": "EUR", "delivery_time": "35 calendar days", "support_level": "Premium support, 24/5 with critical incident escalation 24/7", "warranty": "Service credits governed by SLA", "technical_compliance": "Compliant with reservations"}
+  ],
+  "compliance_summary": {"cloud_coverage": "AWS, Azure, and Google Cloud supported", "sso": "SAML 2.0 and OpenID Connect supported", "data_residency": "EU hosting available", "siem_integration": "REST API and native connector for two major SIEM platforms", "notable_reservations": ["Customer-managed encryption keys available only in enterprise tier", "SCIM provisioning planned for Q1 2027"]},
+  "documents_provided": ["Technical offer", "Financial offer", "Compliance matrix", "Data processing addendum", "ISO 27001 certificate", "Implementation plan"],
+  "risks": ["One preferred feature requires enterprise tier confirmation", "Provisioning automation roadmap should be contractually confirmed"],
+  "notes": "The supplier presents strong functional coverage and credible implementation capacity with minor roadmap dependencies.",
+  "graph_relationships": [
+    {"type": "RESPONDS_TO", "target_type": "Tender", "target_ids": ["TENDER-CSPM-2026-001"]},
+    {"type": "SUBMITTED_BY", "target_type": "Supplier", "target_ids": ["SUP_SECURECLOUD_ANALYTICS"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC002"]}
+  ]
+}

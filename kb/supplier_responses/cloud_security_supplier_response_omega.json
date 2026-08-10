@@ -1,0 +1,45 @@
+{
+  "response_id": "SR005",
+  "entity_type": "SupplierResponse",
+  "supplier_id": "SUP_OMEGA_SECOPS",
+  "supplier_name": "Omega SecOps GmbH",
+  "tender_id": "TENDER-CSPM-2026-001",
+  "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+  "specification_template": "ST002",
+  "evaluation_grid": "EC002",
+  "technical_clause_ids": ["TC002"],
+  "administrative_clause_ids": ["AC002", "AC003"],
+  "offered_items": [
+    {
+      "offered_item_id": "ITEM_SR005_CSPM",
+      "solution_name": "Omega Cloud Guard Enterprise",
+      "subscription_term_months": 36,
+      "licensed_cloud_accounts": 18,
+      "administrator_users": 35,
+      "implementation_fee": 24000,
+      "annual_subscription_price": 48000,
+      "total_price": 168000,
+      "currency": "EUR",
+      "delivery_time": "50 calendar days",
+      "support_level": "Business support 24/5",
+      "warranty": "SaaS availability SLA with service credits",
+      "technical_quality": "Strong reporting and compliance mapping; limited native ticketing integration",
+      "technical_compliance": "Partially compliant"
+    }
+  ],
+  "compliance_summary": {
+    "cloud_coverage": "AWS and Azure supported; Google Cloud connector in beta",
+    "sso": "SAML 2.0 supported",
+    "data_residency": "EU hosting available",
+    "siem_integration": "REST API available; no native SIEM connector in current package",
+    "notable_reservations": ["Delivery exceeds target by 5 days", "Google Cloud support is not production-ready"]
+  },
+  "documents_provided": ["Technical offer", "Financial offer", "Compliance matrix", "Data processing addendum", "Security whitepaper"],
+  "risks": ["Partial compliance with multi-cloud requirement", "Implementation timeline may affect audit readiness"],
+  "notes": "The offer is financially attractive but weaker on mandatory platform coverage and delivery timing.",
+  "graph_relationships": [
+    {"type": "RESPONDS_TO", "target_type": "Tender", "target_ids": ["TENDER-CSPM-2026-001"]},
+    {"type": "SUBMITTED_BY", "target_type": "Supplier", "target_ids": ["SUP_OMEGA_SECOPS"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC002"]}
+  ]
+}

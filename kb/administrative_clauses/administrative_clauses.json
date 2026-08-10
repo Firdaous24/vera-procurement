@@ -1,0 +1,18 @@
+﻿{
+  "clause_id": "AC001",
+  "entity_type": "AdministrativeClause",
+  "title": "Administrative Clauses for Tender Submission",
+  "category_ids": ["CAT_IT_EQUIPMENT"],
+  "template_ids": ["ST001"],
+  "process_ids": ["TP001", "TP002"],
+  "clauses": [
+    {"clause_item_id": "AC001_ELIGIBILITY", "name": "Eligibility", "description": "The supplier must be legally registered and authorized to provide the requested products or services.", "mandatory": true},
+    {"clause_item_id": "AC001_SUBMISSION_DEADLINE", "name": "Submission deadline", "description": "Offers must be submitted before the deadline indicated in the tender notice.", "mandatory": true},
+    {"clause_item_id": "AC001_REQUIRED_DOCUMENTS", "name": "Required documents", "description": "The supplier must provide company registration documents, financial offer, technical offer, and warranty details.", "mandatory": true},
+    {"clause_item_id": "AC001_OFFER_VALIDITY", "name": "Validity of offer", "description": "The offer must remain valid for at least 60 days from the submission deadline.", "mandatory": true}
+  ],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]},
+    {"type": "REQUIRED_BY", "target_type": "SpecificationTemplate", "target_ids": ["ST001"]}
+  ]
+}

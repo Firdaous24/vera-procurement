@@ -1,0 +1,106 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+client_secret*.json
+token.json
+secrets/
+.secret/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.venv/
+venv/
+env/
+
+# Python build/package output
+build/
+dist/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# IDE / local tooling
+.vscode/
+.idea/
+*.code-workspace
+*.swp
+*.swo
+.agents/
+.codex/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.old
+*.orig
+~$*
+.tmp/
+tmp/
+temp/
+cache/
+
+# Local databases / runtime state
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite3
+
+# Generated graph/runtime exports
+data/graph_exports/
+data/manual_exports/
+data/manual_exports_v*/
+
+# Generated procurement exports
+outputs/
+output/
+exports/
+generated/
+generated_documents/
+*.generated.pdf
+*.generated.docx
+eva-specification-*.pdf
+eva-specification-*.docx
+cahier-des-charges-*.pdf
+cahier-des-charges-*.docx
+
+# Test/runtime artifacts
+test-results/
+playwright-report/
+blob-report/

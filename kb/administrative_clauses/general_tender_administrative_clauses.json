@@ -1,0 +1,21 @@
+﻿{
+  "clause_id": "AC002",
+  "entity_type": "AdministrativeClause",
+  "title": "General Administrative Clauses for Competitive Tenders",
+  "category_ids": ["CAT_IT_EQUIPMENT", "CAT_CYBERSECURITY_SOFTWARE", "CAT_FLEET_SERVICES"],
+  "template_ids": ["ST001", "ST002", "ST003"],
+  "process_ids": ["TP002", "TP003"],
+  "applicable_to": ["Goods", "Services", "Software subscriptions"],
+  "clauses": [
+    {"clause_item_id": "AC002_INTEGRITY", "name": "Tender integrity", "description": "Suppliers must prepare their offers independently and must not engage in collusion, price fixing, or any practice that may distort competition.", "mandatory": true},
+    {"clause_item_id": "AC002_LANGUAGE_CURRENCY", "name": "Language and currency", "description": "Offers must be submitted in the language specified in the tender notice and prices must be stated in the requested currency, exclusive and inclusive of applicable taxes.", "mandatory": true},
+    {"clause_item_id": "AC002_OFFER_VALIDITY", "name": "Offer validity period", "description": "The supplier's offer must remain firm and valid for the minimum period stated in the tender documents.", "mandatory": true},
+    {"clause_item_id": "AC002_CLARIFICATION", "name": "Clarification process", "description": "Any request for clarification must be submitted through the authorized procurement channel before the clarification deadline. Responses may be shared with all invited suppliers where relevant.", "mandatory": true},
+    {"clause_item_id": "AC002_REJECT_OFFERS", "name": "Right to reject offers", "description": "The buyer reserves the right to reject incomplete, non-compliant, abnormally low, or late offers in accordance with the tender rules.", "mandatory": true},
+    {"clause_item_id": "AC002_CONFIDENTIALITY", "name": "Confidentiality", "description": "All tender documentation and information exchanged during the procedure must be treated as confidential and used only for preparing and evaluating the offer.", "mandatory": true}
+  ],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT", "CAT_CYBERSECURITY_SOFTWARE", "CAT_FLEET_SERVICES"]},
+    {"type": "REQUIRED_BY", "target_type": "SpecificationTemplate", "target_ids": ["ST001", "ST002", "ST003"]}
+  ]
+}

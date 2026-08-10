@@ -1,0 +1,20 @@
+﻿{
+  "rule_id": "SSR003",
+  "entity_type": "SupplierSelectionRuleSet",
+  "title": "Supplier Selection Rules for Framework Agreements",
+  "category_id": "CAT_FLEET_SERVICES",
+  "evaluation_grid_id": "EC003",
+  "decision_ids": ["DEC_FLEET_001"],
+  "rules": [
+    {"rule_item_id": "SSR003_CAPACITY", "condition": "Supplier does not demonstrate capacity to cover the minimum geographic or volume scope", "decision": "Reject the offer as unable to meet operational requirements", "severity": "Eliminatory"},
+    {"rule_item_id": "SSR003_CLARIFICATION", "condition": "Supplier passes administrative eligibility but omits one non-critical technical document", "decision": "Request clarification within the permitted clarification window", "severity": "Medium"},
+    {"rule_item_id": "SSR003_ABNORMALLY_LOW", "condition": "Abnormally low pricing is detected compared with market benchmarks or other offers", "decision": "Request written justification and assess sustainability before scoring the commercial offer", "severity": "High"},
+    {"rule_item_id": "SSR003_MULTI_SUPPLIER", "condition": "Multiple suppliers are needed to ensure continuity of service", "decision": "Recommend a primary and secondary supplier if allowed by the tender strategy", "severity": "Medium"},
+    {"rule_item_id": "SSR003_PERFORMANCE_RISK", "condition": "Supplier has unresolved poor performance on a current contract", "decision": "Escalate to the procurement committee and include performance risk in the recommendation", "severity": "High"}
+  ],
+  "recommendation_output_requirements": ["Administrative compliance status", "Technical capacity assessment", "Commercial ranking", "Service continuity risks", "Recommended framework award model"],
+  "graph_relationships": [
+    {"type": "BASED_ON", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]}
+  ]
+}

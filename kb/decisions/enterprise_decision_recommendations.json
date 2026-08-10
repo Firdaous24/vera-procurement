@@ -1,0 +1,165 @@
+{
+  "dataset_id": "ENTERPRISE_DECISION_RECOMMENDATIONS_001",
+  "entity_type": "DecisionCatalog",
+  "generated_for_demo": true,
+  "decisions": [
+    {
+      "decision_id": "DEC1001",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1001",
+      "selected_supplier_id": "SUP_ENT_001",
+      "selected_response_id": "SR1001",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_001", "response_id": "SR1001", "score": 89.8},
+        {"rank": 2, "supplier_id": "SUP_TECHSUPPLY_SOLUTIONS", "response_id": "SR1003", "score": 88.6},
+        {"rank": 3, "supplier_id": "SUP_ENT_002", "response_id": "SR1002", "score": 87.5}
+      ],
+      "justification": "Northstar IT Distribution offers the best balance of technical quality, warranty, delivery, and commercial competitiveness.",
+      "risks": ["Stock confirmation must be obtained before award"],
+      "final_recommendation": "Recommend award to Northstar IT Distribution subject to final stock confirmation.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1002",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1002",
+      "selected_supplier_id": "SUP_SECURECLOUD_ANALYTICS",
+      "selected_response_id": "SR1006",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_SECURECLOUD_ANALYTICS", "response_id": "SR1006", "score": 90.7},
+        {"rank": 2, "supplier_id": "SUP_ENT_003", "response_id": "SR1004", "score": 89.6},
+        {"rank": 3, "supplier_id": "SUP_ENT_004", "response_id": "SR1005", "score": 84.8}
+      ],
+      "justification": "SecureCloud Analytics has the strongest technical fit and integration maturity for the cybersecurity renewal.",
+      "risks": ["SCIM roadmap dependency should be excluded from mandatory acceptance"],
+      "final_recommendation": "Recommend award to SecureCloud Analytics with contractual confirmation of support and data protection terms.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1003",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1003",
+      "selected_supplier_id": "SUP_ENT_005",
+      "selected_response_id": "SR1007",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_005", "response_id": "SR1007", "score": 89.5},
+        {"rank": 2, "supplier_id": "SUP_ENT_006", "response_id": "SR1008", "score": 88.0},
+        {"rank": 3, "supplier_id": "SUP_OMEGA_SECOPS", "response_id": "SR1009", "score": 81.2}
+      ],
+      "justification": "CloudHarbor EMEA provides the strongest SLA and data residency posture with acceptable pricing.",
+      "risks": ["Usage overage controls must be configured"],
+      "final_recommendation": "Recommend CloudHarbor EMEA subject to cost monitoring controls.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1004",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1004",
+      "selected_supplier_id": "SUP_ENT_007",
+      "selected_response_id": "SR1010",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_007", "response_id": "SR1010", "score": 90.1},
+        {"rank": 2, "supplier_id": "SUP_ENT_008", "response_id": "SR1011", "score": 86.4}
+      ],
+      "justification": "Meridian Advisory Group provides stronger finance process experience and a clearer methodology.",
+      "risks": ["Workshop calendars must be confirmed with finance leadership"],
+      "final_recommendation": "Recommend Meridian Advisory Group for award after confirming consultant availability.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1005",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1005",
+      "selected_supplier_id": "SUP_ENT_009",
+      "selected_response_id": "SR1012",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_009", "response_id": "SR1012", "score": 88.8},
+        {"rank": 2, "supplier_id": "SUP_ENT_010", "response_id": "SR1013", "score": 84.1}
+      ],
+      "justification": "SkillForge Learning has stronger trainer credentials and better learning design.",
+      "risks": ["Participant availability could affect delivery schedule"],
+      "final_recommendation": "Recommend SkillForge Learning with HR scheduling control.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1006",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1006",
+      "selected_supplier_id": "SUP_ENT_012",
+      "selected_response_id": "SR1015",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_012", "response_id": "SR1015", "score": 90.8},
+        {"rank": 2, "supplier_id": "SUP_ENT_011", "response_id": "SR1014", "score": 88.5}
+      ],
+      "justification": "CleanCore FM has stronger warranty, faster mobilization, and better reporting.",
+      "risks": ["Portal setup must be completed during mobilization"],
+      "final_recommendation": "Recommend CleanCore FM subject to portal onboarding milestone.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1007",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1007",
+      "selected_supplier_id": "SUP_ENT_013",
+      "selected_response_id": "SR1016",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_013", "response_id": "SR1016", "score": 88.4},
+        {"rank": 2, "supplier_id": "SUP_ENT_014", "response_id": "SR1017", "score": 87.1},
+        {"rank": 3, "supplier_id": "SUP_MAGHREB_MOBILITY_SERVICES", "response_id": "SR1018", "score": 65.4}
+      ],
+      "justification": "OfficeLine Supplies provides stronger catalog coverage and faster delivery despite a slightly higher basket price.",
+      "risks": ["Availability of imported items should be tracked monthly"],
+      "final_recommendation": "Recommend OfficeLine Supplies for the annual framework agreement.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1008",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1008",
+      "selected_supplier_id": "SUP_ENT_016",
+      "selected_response_id": "SR1020",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_016", "response_id": "SR1020", "score": 88.8},
+        {"rank": 2, "supplier_id": "SUP_ENT_015", "response_id": "SR1019", "score": 88.4}
+      ],
+      "justification": "SaaSBridge Solutions provides stronger matter workflows and faster delivery.",
+      "risks": ["Data migration effort needs a fixed-price cap"],
+      "final_recommendation": "Recommend SaaSBridge Solutions with migration scope confirmation.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1009",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1009",
+      "selected_supplier_id": "SUP_ENT_017",
+      "selected_response_id": "SR1021",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_017", "response_id": "SR1021", "score": 90.5},
+        {"rank": 2, "supplier_id": "SUP_ATLAS_FLEET_CARE", "response_id": "SR1023", "score": 88.2},
+        {"rank": 3, "supplier_id": "SUP_ENT_018", "response_id": "SR1022", "score": 86.1}
+      ],
+      "justification": "FleetPro Maintenance combines strong workshop coverage with digital reporting and acceptable total cost.",
+      "risks": ["Imported parts lead times must be governed by SLA"],
+      "final_recommendation": "Recommend FleetPro Maintenance with parts availability reporting.",
+      "human_validation_required": true
+    },
+    {
+      "decision_id": "DEC1010",
+      "entity_type": "Decision",
+      "tender_id": "TENDER-1010",
+      "selected_supplier_id": "SUP_ENT_019",
+      "selected_response_id": "SR1024",
+      "ranking": [
+        {"rank": 1, "supplier_id": "SUP_ENT_019", "response_id": "SR1024", "score": 90.5},
+        {"rank": 2, "supplier_id": "SUP_ENT_020", "response_id": "SR1025", "score": 87.4}
+      ],
+      "justification": "AssureAudit Partners provides stronger auditor certifications, independence evidence, and sector experience.",
+      "risks": ["Management interview availability must be secured"],
+      "final_recommendation": "Recommend AssureAudit Partners subject to fieldwork schedule approval.",
+      "human_validation_required": true
+    }
+  ],
+  "graph_relationships": [
+    {"type": "CONTAINS", "target_type": "Decision", "target_ids": ["DEC1001", "DEC1002", "DEC1003", "DEC1004", "DEC1005", "DEC1006", "DEC1007", "DEC1008", "DEC1009", "DEC1010"]}
+  ]
+}

@@ -1,0 +1,239 @@
+{
+  "dataset_id": "SCORING_CRITERIA_CATALOG_001",
+  "entity_type": "ScoringCriterionCatalog",
+  "description": "Standalone scoring criteria derived from the evaluation grids so each criterion can be ingested as a graph node and reused in recommendation explanations.",
+  "criteria": [
+    {
+      "criterion_id": "CRIT_EC001_PRICE",
+      "entity_type": "ScoringCriterion",
+      "name": "Price",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "evaluation_grid_id": "EC001",
+      "weight": 40,
+      "scale": "0 to 100",
+      "high_score_guidance": "Lowest total compliant cost, transparent delivery fees, and no hidden accessories or warranty charges.",
+      "low_score_guidance": "High total cost, unclear pricing assumptions, or missing mandatory price components.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC001"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC001_TECHNICAL",
+      "entity_type": "ScoringCriterion",
+      "name": "Technical compliance",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "evaluation_grid_id": "EC001",
+      "weight": 30,
+      "scale": "0 to 100",
+      "high_score_guidance": "All minimum laptop requirements are met or exceeded with professional-grade components and clear model references.",
+      "low_score_guidance": "Missing RAM, storage, warranty, operating system, or business support requirements.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC001"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC001_DELIVERY",
+      "entity_type": "ScoringCriterion",
+      "name": "Delivery time",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "evaluation_grid_id": "EC001",
+      "weight": 15,
+      "scale": "0 to 100",
+      "high_score_guidance": "Confirmed delivery within or ahead of the requested deadline with credible stock or manufacturer availability evidence.",
+      "low_score_guidance": "Delivery exceeds the required deadline or depends on uncertain stock availability.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC001"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC001_SUPPORT",
+      "entity_type": "ScoringCriterion",
+      "name": "Warranty and support",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "evaluation_grid_id": "EC001",
+      "weight": 15,
+      "scale": "0 to 100",
+      "high_score_guidance": "Extended warranty, onsite support, clear escalation channels, and manufacturer-backed service commitments.",
+      "low_score_guidance": "Minimum warranty only, unclear service process, or unsupported local repair arrangements.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC001"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC002_FUNCTIONAL",
+      "entity_type": "ScoringCriterion",
+      "name": "Functional coverage",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "evaluation_grid_id": "EC002",
+      "weight": 25,
+      "scale": "0 to 100",
+      "high_score_guidance": "Native coverage of cloud posture monitoring, risk prioritization, dashboards, evidence export, and remediation workflows.",
+      "low_score_guidance": "Important use cases require custom development, manual workarounds, or unsupported modules.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC002_SECURITY",
+      "entity_type": "ScoringCriterion",
+      "name": "Security, compliance, and data protection",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "evaluation_grid_id": "EC002",
+      "weight": 20,
+      "scale": "0 to 100",
+      "high_score_guidance": "Strong independent certifications, EU data residency, clear data processing terms, encryption controls, and mature access management.",
+      "low_score_guidance": "Incomplete security evidence, unclear hosting locations, weak contractual protections, or unresolved compliance reservations.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC002_INTEGRATIONS",
+      "entity_type": "ScoringCriterion",
+      "name": "Technical architecture and integrations",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "evaluation_grid_id": "EC002",
+      "weight": 20,
+      "scale": "0 to 100",
+      "high_score_guidance": "Mature APIs, documented connectors, low deployment complexity, and compatibility with identity, SIEM, and ticketing systems.",
+      "low_score_guidance": "Important integrations require custom development or are undocumented, immature, or unavailable.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC002_IMPLEMENTATION",
+      "entity_type": "ScoringCriterion",
+      "name": "Implementation approach and support",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "evaluation_grid_id": "EC002",
+      "weight": 15,
+      "scale": "0 to 100",
+      "high_score_guidance": "Realistic onboarding plan, named project roles, training, documentation, and strong support service levels.",
+      "low_score_guidance": "Generic implementation plan, unclear responsibilities, weak training, or limited support coverage.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC002_COMMERCIAL",
+      "entity_type": "ScoringCriterion",
+      "name": "Commercial competitiveness",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "evaluation_grid_id": "EC002",
+      "weight": 20,
+      "scale": "0 to 100",
+      "high_score_guidance": "Competitive total cost of ownership with transparent subscriptions, onboarding costs, options, and renewal assumptions.",
+      "low_score_guidance": "High total cost, unclear renewals, hidden modules, or pricing assumptions that cannot be normalized.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC003_COVERAGE",
+      "entity_type": "ScoringCriterion",
+      "name": "Service coverage and capacity",
+      "category_id": "CAT_FLEET_SERVICES",
+      "evaluation_grid_id": "EC003",
+      "weight": 25,
+      "scale": "0 to 100",
+      "high_score_guidance": "Supplier demonstrates sufficient workshop capacity, geographic coverage, preventive maintenance capability, and emergency support.",
+      "low_score_guidance": "Coverage gaps, weak subcontractor control, limited appointment capacity, or no emergency support model.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC003_SERVICE_LEVELS",
+      "entity_type": "ScoringCriterion",
+      "name": "Operational service levels",
+      "category_id": "CAT_FLEET_SERVICES",
+      "evaluation_grid_id": "EC003",
+      "weight": 20,
+      "scale": "0 to 100",
+      "high_score_guidance": "Clear commitments for scheduling, quotation turnaround, repair timelines, emergency support, and reporting.",
+      "low_score_guidance": "Weak or missing service-level commitments, unclear escalation process, or no operational reporting.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC003_QUALITY",
+      "entity_type": "ScoringCriterion",
+      "name": "Technical quality and parts management",
+      "category_id": "CAT_FLEET_SERVICES",
+      "evaluation_grid_id": "EC003",
+      "weight": 20,
+      "scale": "0 to 100",
+      "high_score_guidance": "Qualified technicians, robust spare-parts policy, strong repair warranty, and clear quality assurance process.",
+      "low_score_guidance": "Unclear technician qualifications, weak parts traceability, short warranty, or no quality review process.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC003_COMMERCIAL",
+      "entity_type": "ScoringCriterion",
+      "name": "Commercial offer",
+      "category_id": "CAT_FLEET_SERVICES",
+      "evaluation_grid_id": "EC003",
+      "weight": 25,
+      "scale": "0 to 100",
+      "high_score_guidance": "Competitive two-year total cost, transparent labor rates, spare-parts discounts, and clear ancillary charges.",
+      "low_score_guidance": "Unclear cost assumptions, high labor rates, weak discounting, or exclusions likely to increase total cost.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]}
+      ]
+    },
+    {
+      "criterion_id": "CRIT_EC003_REFERENCES",
+      "entity_type": "ScoringCriterion",
+      "name": "References and contract governance",
+      "category_id": "CAT_FLEET_SERVICES",
+      "evaluation_grid_id": "EC003",
+      "weight": 10,
+      "scale": "0 to 100",
+      "high_score_guidance": "Relevant fleet maintenance references, named account governance, escalation path, and regular performance review cadence.",
+      "low_score_guidance": "Limited comparable references, weak governance model, or unclear escalation and performance management.",
+      "graph_relationships": [
+        {"type": "PART_OF", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+        {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]}
+      ]
+    }
+  ],
+  "graph_relationships": [
+    {
+      "type": "CONTAINS",
+      "target_type": "ScoringCriterion",
+      "target_ids": [
+        "CRIT_EC001_PRICE",
+        "CRIT_EC001_TECHNICAL",
+        "CRIT_EC001_DELIVERY",
+        "CRIT_EC001_SUPPORT",
+        "CRIT_EC002_FUNCTIONAL",
+        "CRIT_EC002_INTEGRATIONS",
+        "CRIT_EC002_SECURITY",
+        "CRIT_EC002_IMPLEMENTATION",
+        "CRIT_EC002_COMMERCIAL",
+        "CRIT_EC003_COVERAGE",
+        "CRIT_EC003_SERVICE_LEVELS",
+        "CRIT_EC003_QUALITY",
+        "CRIT_EC003_COMMERCIAL",
+        "CRIT_EC003_REFERENCES"
+      ]
+    }
+  ]
+}

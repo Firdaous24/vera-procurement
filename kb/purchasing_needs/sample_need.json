@@ -1,0 +1,30 @@
+﻿{
+  "need_id": "PN001",
+  "entity_type": "PurchasingNeed",
+  "title": "Purchase of laptops for employees",
+  "category_id": "CAT_IT_EQUIPMENT",
+  "requesting_department": "Human Resources and IT",
+  "description": "The company needs to purchase laptops for new employees to support daily work activities.",
+  "quantity": 20,
+  "estimated_budget": 30000,
+  "currency": "EUR",
+  "priority": "High",
+  "expected_delivery_time": "30 days",
+  "template_ids": ["ST001"],
+  "evaluation_grid_id": "EC001",
+  "technical_clause_ids": ["TC001"],
+  "administrative_clause_ids": ["AC001", "AC002"],
+  "process_id": "TP001",
+  "tender_ids": ["TENDER-IT-001"],
+  "main_requirements": [
+    "Professional laptops",
+    "Minimum 16 GB RAM",
+    "Minimum 512 GB SSD",
+    "Warranty of at least 24 months"
+  ],
+  "graph_relationships": [
+    {"type": "BELONGS_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]},
+    {"type": "USES", "target_type": "SpecificationTemplate", "target_ids": ["ST001"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC001"]}
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "dataset_id": "TENDERS_SAMPLE_001",
+  "entity_type": "TenderCatalog",
+  "tenders": [
+    {
+      "tender_id": "TENDER-IT-001",
+      "title": "Tender for professional laptops",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "purchasing_need_id": "PN001",
+      "specification_template_id": "ST001",
+      "evaluation_grid_id": "EC001",
+      "process_id": "TP001",
+      "technical_clause_ids": [
+        "TC001"
+      ],
+      "administrative_clause_ids": [
+        "AC001",
+        "AC002"
+      ],
+      "supplier_response_ids": [
+        "SR001",
+        "SR004"
+      ],
+      "status": "Evaluation sample",
+      "graph_relationships": [
+        {
+          "type": "GENERATED_FROM",
+          "target_type": "PurchasingNeed",
+          "target_ids": [
+            "PN001"
+          ]
+        },
+        {
+          "type": "USES",
+          "target_type": "SpecificationTemplate",
+          "target_ids": [
+            "ST001"
+          ]
+        },
+        {
+          "type": "EVALUATED_BY",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC001"
+          ]
+        }
+      ]
+    },
+    {
+      "tender_id": "TENDER-CSPM-2026-001",
+      "title": "Tender for cloud security posture management platform",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "purchasing_need_id": "PN002",
+      "specification_template_id": "ST002",
+      "evaluation_grid_id": "EC002",
+      "process_id": "TP002",
+      "technical_clause_ids": [
+        "TC002"
+      ],
+      "administrative_clause_ids": [
+        "AC002",
+        "AC003"
+      ],
+      "supplier_response_ids": [
+        "SR002",
+        "SR005"
+      ],
+      "status": "Evaluation sample",
+      "graph_relationships": [
+        {
+          "type": "GENERATED_FROM",
+          "target_type": "PurchasingNeed",
+          "target_ids": [
+            "PN002"
+          ]
+        },
+        {
+          "type": "EVALUATED_BY",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC002"
+          ]
+        }
+      ]
+    },
+    {
+      "tender_id": "TENDER-FLEET-2026-002",
+      "title": "Tender for fleet maintenance services framework agreement",
+      "category_id": "CAT_FLEET_SERVICES",
+      "purchasing_need_id": "PN003",
+      "specification_template_id": "ST003",
+      "evaluation_grid_id": "EC003",
+      "process_id": "TP002",
+      "technical_clause_ids": [
+        "TC003"
+      ],
+      "administrative_clause_ids": [
+        "AC002"
+      ],
+      "supplier_response_ids": [
+        "SR003",
+        "SR006"
+      ],
+      "status": "Evaluation sample",
+      "graph_relationships": [
+        {
+          "type": "GENERATED_FROM",
+          "target_type": "PurchasingNeed",
+          "target_ids": [
+            "PN003"
+          ]
+        },
+        {
+          "type": "EVALUATED_BY",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC003"
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_relationships": [
+    {
+      "type": "CONTAINS",
+      "target_type": "Tender",
+      "target_ids": [
+        "TENDER-IT-001",
+        "TENDER-CSPM-2026-001",
+        "TENDER-FLEET-2026-002"
+      ]
+    }
+  ]
+}

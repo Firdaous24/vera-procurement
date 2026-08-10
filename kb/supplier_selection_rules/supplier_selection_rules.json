@@ -1,0 +1,18 @@
+﻿{
+  "rule_id": "SSR001",
+  "entity_type": "SupplierSelectionRuleSet",
+  "title": "Supplier Selection Rules for IT Equipment",
+  "category_id": "CAT_IT_EQUIPMENT",
+  "evaluation_grid_id": "EC001",
+  "decision_ids": ["DEC_IT_001"],
+  "rules": [
+    {"rule_item_id": "SSR001_LOW_TECHNICAL", "condition": "Technical compliance below 70%", "decision": "Reject the offer"},
+    {"rule_item_id": "SSR001_MISSING_DOCS", "condition": "Missing administrative documents", "decision": "Request clarification or reject if mandatory"},
+    {"rule_item_id": "SSR001_BEST_SCORE", "condition": "Best total score", "decision": "Recommend supplier for final validation"},
+    {"rule_item_id": "SSR001_TIE_BREAK", "condition": "Same score between two suppliers", "decision": "Prioritize shorter delivery time, then lower price"}
+  ],
+  "graph_relationships": [
+    {"type": "BASED_ON", "target_type": "EvaluationGrid", "target_ids": ["EC001"]},
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]}
+  ]
+}

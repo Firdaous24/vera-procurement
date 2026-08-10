@@ -1,0 +1,118 @@
+{
+  "dataset_id": "DECISION_RULES_001",
+  "entity_type": "DecisionRuleCatalog",
+  "decision_rule_examples": [
+    {
+      "decision_rule_example_id": "DR_EX_IT_001",
+      "title": "Recommend TechSupply Solutions for laptop tender",
+      "decision_type": "Award recommendation",
+      "tender_id": "TENDER-IT-001",
+      "selected_supplier_id": "SUP_TECHSUPPLY_SOLUTIONS",
+      "selected_response_id": "SR001",
+      "evaluation_grid_id": "EC001",
+      "rule_set_ids": [
+        "SSR001"
+      ],
+      "rationale": "The offer is administratively complete, technically compliant, below the estimated budget, and includes an extended warranty.",
+      "conditions": [
+        "Technical compliance is acceptable",
+        "All mandatory documents are provided",
+        "Total price is within budget"
+      ],
+      "graph_relationships": [
+        {
+          "type": "SELECTS",
+          "target_type": "Supplier",
+          "target_ids": [
+            "SUP_TECHSUPPLY_SOLUTIONS"
+          ]
+        },
+        {
+          "type": "BASED_ON",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC001"
+          ]
+        }
+      ]
+    },
+    {
+      "decision_rule_example_id": "DR_EX_CSPM_001",
+      "title": "Conditional recommendation for SecureCloud Analytics",
+      "decision_type": "Conditional award recommendation",
+      "tender_id": "TENDER-CSPM-2026-001",
+      "selected_supplier_id": "SUP_SECURECLOUD_ANALYTICS",
+      "selected_response_id": "SR002",
+      "evaluation_grid_id": "EC002",
+      "rule_set_ids": [
+        "SSR002"
+      ],
+      "rationale": "The supplier demonstrates strong functional and security coverage, subject to confirmation of enterprise-tier encryption and provisioning roadmap commitments.",
+      "conditions": [
+        "Confirm customer-managed encryption key availability",
+        "Contractually document SCIM provisioning roadmap",
+        "Validate data protection commitments before award"
+      ],
+      "graph_relationships": [
+        {
+          "type": "SELECTS",
+          "target_type": "Supplier",
+          "target_ids": [
+            "SUP_SECURECLOUD_ANALYTICS"
+          ]
+        },
+        {
+          "type": "BASED_ON",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC002"
+          ]
+        }
+      ]
+    },
+    {
+      "decision_rule_example_id": "DR_EX_FLEET_001",
+      "title": "Recommend Atlas Fleet Care for fleet maintenance framework",
+      "decision_type": "Award recommendation",
+      "tender_id": "TENDER-FLEET-2026-002",
+      "selected_supplier_id": "SUP_ATLAS_FLEET_CARE",
+      "selected_response_id": "SR003",
+      "evaluation_grid_id": "EC003",
+      "rule_set_ids": [
+        "SSR003"
+      ],
+      "rationale": "The supplier covers all required service locations, provides competitive pricing, and offers a clear reporting and account management model.",
+      "conditions": [
+        "Validate subcontracted Tangier workshop controls",
+        "Include spare parts lead-time reporting in contract governance"
+      ],
+      "graph_relationships": [
+        {
+          "type": "SELECTS",
+          "target_type": "Supplier",
+          "target_ids": [
+            "SUP_ATLAS_FLEET_CARE"
+          ]
+        },
+        {
+          "type": "BASED_ON",
+          "target_type": "EvaluationGrid",
+          "target_ids": [
+            "EC003"
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_relationships": [
+    {
+      "type": "CONTAINS",
+      "target_type": "DecisionRule",
+      "target_ids": [
+        "DR_EX_IT_001",
+        "DR_EX_CSPM_001",
+        "DR_EX_FLEET_001"
+      ]
+    }
+  ]
+}

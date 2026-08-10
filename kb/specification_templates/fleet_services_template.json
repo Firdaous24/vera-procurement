@@ -1,0 +1,25 @@
+﻿{
+  "template_id": "ST003",
+  "entity_type": "SpecificationTemplate",
+  "title": "Fleet Maintenance Services Specification Template",
+  "purchasing_categories": ["CAT_FLEET_SERVICES"],
+  "purpose": "Provide a standard structure for procuring preventive and corrective maintenance services for corporate vehicle fleets.",
+  "required_clauses": {"technical_clause_ids": ["TC003"], "administrative_clause_ids": ["AC002"]},
+  "evaluation_grid": "EC003",
+  "process": "TP002",
+  "sections": [
+    {"name": "Scope of services", "required_content": ["Fleet composition", "Covered locations", "Preventive maintenance scope", "Corrective repair scope", "Excluded services"]},
+    {"name": "Service levels", "required_content": ["Appointment lead time", "Quotation turnaround", "Repair completion targets", "Emergency support", "Reporting frequency"]},
+    {"name": "Workshop and staffing requirements", "required_content": ["Workshop certifications", "Technician qualifications", "Subcontractor management", "Geographic coverage"]},
+    {"name": "Parts and quality assurance", "required_content": ["Spare parts standards", "Warranty on repairs", "Quality inspection process", "Defect remediation"]},
+    {"name": "Commercial model", "required_content": ["Labor hourly rates", "Spare parts discount", "Fixed service packages", "Towing and ancillary charges", "Price revision mechanism"]}
+  ],
+  "mandatory_supplier_inputs": ["Workshop network list", "Rate card", "Sample service report", "Insurance certificate", "References for comparable fleet contracts"],
+  "recommended_attachments": ["Fleet inventory", "Pricing schedule", "Service level agreement", "Work order template"],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]},
+    {"type": "REQUIRES", "target_type": "TechnicalClause", "target_ids": ["TC003"]},
+    {"type": "REQUIRES", "target_type": "AdministrativeClause", "target_ids": ["AC002"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC003"]}
+  ]
+}

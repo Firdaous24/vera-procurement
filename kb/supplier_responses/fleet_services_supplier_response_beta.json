@@ -1,0 +1,24 @@
+﻿{
+  "response_id": "SR003",
+  "entity_type": "SupplierResponse",
+  "supplier_id": "SUP_ATLAS_FLEET_CARE",
+  "supplier_name": "Atlas Fleet Care",
+  "tender_id": "TENDER-FLEET-2026-002",
+  "category_id": "CAT_FLEET_SERVICES",
+  "specification_template": "ST003",
+  "evaluation_grid": "EC003",
+  "technical_clause_ids": ["TC003"],
+  "administrative_clause_ids": ["AC002"],
+  "offered_items": [
+    {"offered_item_id": "ITEM_SR003_FLEET_MAINTENANCE", "contract_duration_months": 24, "covered_locations": ["Casablanca", "Rabat", "Tangier"], "labor_hourly_rate": 38, "preventive_maintenance_package_price": 145, "spare_parts_discount_percent": 12, "estimated_two_year_total": 88400, "currency": "EUR", "appointment_lead_time": "3 business days", "repair_warranty": "9 months on labor and installed parts", "technical_compliance": "Compliant"}
+  ],
+  "service_model": {"workshop_network": "Owned workshops in Casablanca and Rabat, certified partner workshop in Tangier", "reporting": "Monthly performance dashboard and digital service report for each work order", "emergency_support": "24/7 towing coordination through partner network", "account_management": "Dedicated account manager and quarterly performance review"},
+  "documents_provided": ["Technical offer", "Financial offer", "Workshop certification list", "Insurance certificate", "Sample service report", "Three fleet maintenance references"],
+  "risks": ["Tangier service depends on a subcontracted workshop", "Spare parts lead times may vary for imported vehicle models"],
+  "notes": "The supplier offers broad service coverage and competitive pricing with a clear reporting model.",
+  "graph_relationships": [
+    {"type": "RESPONDS_TO", "target_type": "Tender", "target_ids": ["TENDER-FLEET-2026-002"]},
+    {"type": "SUBMITTED_BY", "target_type": "Supplier", "target_ids": ["SUP_ATLAS_FLEET_CARE"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC003"]}
+  ]
+}

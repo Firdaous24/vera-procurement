@@ -1,0 +1,20 @@
+﻿{
+  "clause_id": "AC003",
+  "entity_type": "AdministrativeClause",
+  "title": "Administrative Clauses for Software Subscription Procurement",
+  "category_ids": ["CAT_CYBERSECURITY_SOFTWARE"],
+  "template_ids": ["ST002"],
+  "process_ids": ["TP002", "TP003"],
+  "applicable_to": ["SaaS platforms", "Software licenses", "Cloud services"],
+  "clauses": [
+    {"clause_item_id": "AC003_TERM_RENEWAL", "name": "Subscription term and renewal", "description": "The supplier must clearly state the initial subscription term, renewal conditions, price protection period, and cancellation notice requirements.", "mandatory": true},
+    {"clause_item_id": "AC003_DATA_PROCESSING", "name": "Data processing documentation", "description": "The supplier must provide data processing details, subprocessor list, hosting locations, and applicable security certifications.", "mandatory": true},
+    {"clause_item_id": "AC003_SLA", "name": "Service level agreement", "description": "The supplier must include service availability commitments, incident response targets, planned maintenance notification rules, and service credit mechanisms where available.", "mandatory": true},
+    {"clause_item_id": "AC003_EXIT", "name": "Exit assistance", "description": "At contract expiry or termination, the supplier must provide reasonable support for data export and transition to another solution.", "mandatory": true},
+    {"clause_item_id": "AC003_LICENSE_AUDIT", "name": "License audit restrictions", "description": "Any license verification process must be reasonable, pre-notified, and limited to records necessary to confirm compliance with agreed subscription quantities.", "mandatory": false}
+  ],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]},
+    {"type": "REQUIRED_BY", "target_type": "SpecificationTemplate", "target_ids": ["ST002"]}
+  ]
+}

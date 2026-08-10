@@ -1,0 +1,23 @@
+﻿{
+  "process_id": "TP003",
+  "entity_type": "TenderProcess",
+  "title": "Offer Evaluation Workflow",
+  "process_type": "Evaluation and recommendation",
+  "category_ids": ["CAT_IT_EQUIPMENT", "CAT_CYBERSECURITY_SOFTWARE", "CAT_FLEET_SERVICES"],
+  "related_evaluation_grid_ids": ["EC001", "EC002", "EC003"],
+  "related_rule_ids": ["SSR001", "SSR002", "SSR003"],
+  "steps": [
+    {"process_step_id": "TP003_STEP_01", "step": 1, "name": "Document completeness review", "description": "Confirm that each supplier provided the mandatory administrative, technical, and commercial documents listed in the tender instructions.", "decision_points": ["Complete", "Clarification required", "Non-compliant"]},
+    {"process_step_id": "TP003_STEP_02", "step": 2, "name": "Mandatory requirement screening", "description": "Check eliminatory requirements such as legal eligibility, insurance, security prerequisites, data protection commitments, and minimum technical capabilities.", "decision_points": ["Pass", "Fail", "Escalate to committee"]},
+    {"process_step_id": "TP003_STEP_03", "step": 3, "name": "Technical scoring", "description": "Apply the approved weighted evaluation grid and record evidence supporting each score.", "decision_points": ["Meets minimum score", "Below minimum score", "Clarification needed"]},
+    {"process_step_id": "TP003_STEP_04", "step": 4, "name": "Commercial normalization", "description": "Normalize prices using the tender pricing schedule, contract duration, quantities, assumptions, discounts, and optional costs.", "decision_points": ["Comparable", "Correction required", "Abnormally low or high"]},
+    {"process_step_id": "TP003_STEP_05", "step": 5, "name": "Risk assessment", "description": "Identify operational, contractual, financial, security, and implementation risks that may affect the award recommendation.", "decision_points": ["Acceptable risk", "Mitigation required", "Escalation required"]},
+    {"process_step_id": "TP003_STEP_06", "step": 6, "name": "Recommendation drafting", "description": "Prepare a concise recommendation explaining the preferred supplier, ranking logic, evaluation evidence, and outstanding conditions.", "decision_points": ["Recommend award", "Recommend negotiation", "Recommend retendering"]}
+  ],
+  "required_evidence": ["Completed scoring matrix", "Supplier compliance matrix", "Commercial comparison table", "Clarification responses", "Risk and mitigation log"],
+  "rag_usage_notes": "This workflow supports agent reasoning when comparing supplier responses and generating recommendation narratives.",
+  "graph_relationships": [
+    {"type": "USES", "target_type": "EvaluationGrid", "target_ids": ["EC001", "EC002", "EC003"]},
+    {"type": "USES", "target_type": "SupplierSelectionRuleSet", "target_ids": ["SSR001", "SSR002", "SSR003"]}
+  ]
+}

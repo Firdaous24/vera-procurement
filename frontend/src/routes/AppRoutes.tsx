@@ -1,0 +1,39 @@
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { AuditTimelinePage } from "../features/audit/AuditTimelinePage";
+import { ProcurementAssistantPage } from "../features/assistant/ProcurementAssistantPage";
+import { DashboardPage } from "../features/dashboard/DashboardPage";
+import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActionDetailPage";
+import { ManagedActionsPage } from "../features/managed-actions/ManagedActionsPage";
+import { SLAManagementPage } from "../features/sla/SLAManagementPage";
+import { AppLayout } from "../layouts/AppLayout";
+import { TendersPage } from "../pages/TendersPage";
+import { NotFoundPage } from "../pages/NotFoundPage";
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<ProcurementAssistantPage />} />
+        <Route path="/assistant" element={<Navigate to="/" replace />} />
+        <Route path="/admin/dashboard" element={<DashboardPage />} />
+        <Route path="/admin/tenders" element={<TendersPage />} />
+        <Route path="/admin/actions" element={<ManagedActionsPage />} />
+        <Route path="/admin/actions/:actionId" element={<ManagedActionDetailPage />} />
+        <Route path="/admin/sla" element={<SLAManagementPage />} />
+        <Route path="/admin/audit" element={<AuditTimelinePage />} />
+        <Route path="/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="/tenders" element={<Navigate to="/admin/tenders" replace />} />
+        <Route path="/actions" element={<Navigate to="/admin/actions" replace />} />
+        <Route path="/actions/:actionId" element={<LegacyActionRedirect />} />
+        <Route path="/sla" element={<Navigate to="/admin/sla" replace />} />
+        <Route path="/audit" element={<Navigate to="/admin/audit" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}
+
+function LegacyActionRedirect() {
+  const { actionId = "" } = useParams();
+  return <Navigate to={`/admin/actions/${encodeURIComponent(actionId)}`} replace />;
+}

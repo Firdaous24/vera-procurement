@@ -1,0 +1,17 @@
+﻿{
+  "template_id": "ST001",
+  "entity_type": "SpecificationTemplate",
+  "title": "IT Equipment Specification Template",
+  "purchasing_categories": ["CAT_IT_EQUIPMENT"],
+  "required_clauses": {"technical_clause_ids": ["TC001"], "administrative_clause_ids": ["AC001", "AC002"]},
+  "evaluation_grid": "EC001",
+  "process": "TP001",
+  "sections": ["Project context", "Purchasing need description", "Technical requirements", "Administrative requirements", "Delivery conditions", "Warranty and support", "Evaluation criteria", "Submission deadline"],
+  "required_information": ["Quantity", "Budget", "Technical specifications", "Delivery location", "Expected delivery time", "Warranty period"],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]},
+    {"type": "REQUIRES", "target_type": "TechnicalClause", "target_ids": ["TC001"]},
+    {"type": "REQUIRES", "target_type": "AdministrativeClause", "target_ids": ["AC001", "AC002"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC001"]}
+  ]
+}

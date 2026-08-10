@@ -1,0 +1,19 @@
+﻿{
+  "grid_id": "EC001",
+  "entity_type": "EvaluationGrid",
+  "title": "Supplier Evaluation Grid for IT Equipment",
+  "category_id": "CAT_IT_EQUIPMENT",
+  "template_ids": ["ST001"],
+  "decision_rule_ids": ["SSR001"],
+  "criteria": [
+    {"criterion_id": "CRIT_EC001_PRICE", "name": "Price", "weight": 40, "description": "Total cost of the offer including taxes and delivery fees."},
+    {"criterion_id": "CRIT_EC001_TECHNICAL", "name": "Technical compliance", "weight": 30, "description": "Degree of compliance with the technical requirements."},
+    {"criterion_id": "CRIT_EC001_DELIVERY", "name": "Delivery time", "weight": 15, "description": "Ability to deliver within the required deadline."},
+    {"criterion_id": "CRIT_EC001_SUPPORT", "name": "Warranty and support", "weight": 15, "description": "Warranty duration and quality of after-sales support."}
+  ],
+  "total_weight": 100,
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]},
+    {"type": "CONTAINS", "target_type": "Criterion", "target_ids": ["CRIT_EC001_PRICE", "CRIT_EC001_TECHNICAL", "CRIT_EC001_DELIVERY", "CRIT_EC001_SUPPORT"]}
+  ]
+}

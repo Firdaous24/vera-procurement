@@ -1,0 +1,25 @@
+﻿{
+  "process_id": "TP002",
+  "entity_type": "TenderProcess",
+  "title": "Competitive Tender Process for Goods and Services",
+  "process_type": "Competitive tender",
+  "category_ids": ["CAT_CYBERSECURITY_SOFTWARE", "CAT_FLEET_SERVICES"],
+  "related_template_ids": ["ST002", "ST003"],
+  "related_evaluation_grid_ids": ["EC002", "EC003"],
+  "steps": [
+    {"process_step_id": "TP002_STEP_01", "step": 1, "name": "Need qualification", "description": "Validate the business need, budget availability, procurement category, expected timeline, and internal approval route.", "key_outputs": ["Approved purchasing need", "Budget confirmation", "Tender strategy"]},
+    {"process_step_id": "TP002_STEP_02", "step": 2, "name": "Specification drafting", "description": "Prepare the technical, administrative, and commercial requirements using relevant templates and category clauses.", "key_outputs": ["Specification document", "Compliance matrix", "Pricing schedule"]},
+    {"process_step_id": "TP002_STEP_03", "step": 3, "name": "Supplier consultation", "description": "Publish or distribute the tender package to eligible suppliers and communicate the submission deadline and clarification process.", "key_outputs": ["Tender notice", "Supplier invitation list", "Clarification log"]},
+    {"process_step_id": "TP002_STEP_04", "step": 4, "name": "Offer opening and administrative check", "description": "Register received offers, verify timeliness, check mandatory documents, and identify administrative non-compliance.", "key_outputs": ["Offer register", "Administrative compliance report"]},
+    {"process_step_id": "TP002_STEP_05", "step": 5, "name": "Technical evaluation", "description": "Score compliant offers against the approved evaluation grid and document strengths, weaknesses, and risks.", "key_outputs": ["Technical scoring sheet", "Clarification questions", "Risk log"]},
+    {"process_step_id": "TP002_STEP_06", "step": 6, "name": "Commercial evaluation", "description": "Normalize pricing, calculate total cost of ownership, assess abnormal pricing, and combine commercial scores with technical scores.", "key_outputs": ["Commercial comparison", "Total cost analysis", "Final ranking"]},
+    {"process_step_id": "TP002_STEP_07", "step": 7, "name": "Award recommendation", "description": "Prepare the procurement recommendation with ranking, justification, residual risks, and required approvals.", "key_outputs": ["Award recommendation report", "Approval record"]},
+    {"process_step_id": "TP002_STEP_08", "step": 8, "name": "Contract finalization", "description": "Finalize contractual documents, obtain signatures, notify suppliers, and prepare handover to the contract owner.", "key_outputs": ["Signed contract", "Supplier notifications", "Contract handover notes"]}
+  ],
+  "rag_usage_notes": "This process document can be retrieved when the agent needs to explain the tender lifecycle, identify required outputs by stage, or validate whether a procurement request has enough information to proceed.",
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE", "CAT_FLEET_SERVICES"]},
+    {"type": "USES", "target_type": "SpecificationTemplate", "target_ids": ["ST002", "ST003"]},
+    {"type": "USES", "target_type": "EvaluationGrid", "target_ids": ["EC002", "EC003"]}
+  ]
+}

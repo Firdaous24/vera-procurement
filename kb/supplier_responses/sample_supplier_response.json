@@ -1,0 +1,22 @@
+﻿{
+  "response_id": "SR001",
+  "entity_type": "SupplierResponse",
+  "supplier_id": "SUP_TECHSUPPLY_SOLUTIONS",
+  "supplier_name": "TechSupply Solutions",
+  "tender_id": "TENDER-IT-001",
+  "category_id": "CAT_IT_EQUIPMENT",
+  "specification_template": "ST001",
+  "evaluation_grid": "EC001",
+  "technical_clause_ids": ["TC001"],
+  "administrative_clause_ids": ["AC001", "AC002"],
+  "offered_items": [
+    {"offered_item_id": "ITEM_SR001_LAPTOP", "product": "Professional Laptop", "quantity": 20, "unit_price": 1350, "total_price": 27000, "currency": "EUR", "delivery_time": "21 days", "warranty": "36 months", "technical_compliance": "Compliant"}
+  ],
+  "documents_provided": ["Technical offer", "Financial offer", "Company registration document", "Warranty certificate"],
+  "notes": "The supplier provides a competitive price and extended warranty.",
+  "graph_relationships": [
+    {"type": "RESPONDS_TO", "target_type": "Tender", "target_ids": ["TENDER-IT-001"]},
+    {"type": "SUBMITTED_BY", "target_type": "Supplier", "target_ids": ["SUP_TECHSUPPLY_SOLUTIONS"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC001"]}
+  ]
+}

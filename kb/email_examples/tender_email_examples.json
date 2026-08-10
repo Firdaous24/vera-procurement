@@ -1,0 +1,108 @@
+{
+  "dataset_id": "TENDER_EMAIL_EXAMPLES_001",
+  "entity_type": "TenderEmailExampleCatalog",
+  "generated_for_demo": true,
+  "email_examples": [
+    {
+      "email_id": "EMAIL_INV_001",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "tender_invitation",
+      "related_tender_id": "TENDER-1003",
+      "subject": "Request for Proposal - Cloud Backup Subscription - TENDER-1003",
+      "body": "Dear Supplier,\n\nYou are invited to submit a technical and financial proposal for TENDER-1003, Cloud Backup Subscription.\n\nPlease include the following documents in your submission: completed compliance matrix, technical architecture description, pricing schedule covering base storage and projected growth, service level agreement, data processing information, subprocessor list, implementation plan, and exit assistance approach.\n\nSubmissions must clearly identify all assumptions, exclusions, optional services, and price validity. Questions should be sent to the procurement contact before the clarification deadline stated in the tender instructions.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_INV_002",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "tender_invitation",
+      "related_tender_id": "TENDER-1009",
+      "subject": "Request for Quotation - Fleet Maintenance Framework Agreement - TENDER-1009",
+      "body": "Dear Supplier,\n\nThe procurement team invites you to submit an offer for the fleet maintenance framework agreement referenced TENDER-1009.\n\nYour response must include workshop coverage by city, owned and subcontracted workshop details, labor rates, preventive maintenance package pricing, spare parts discount, towing arrangements, insurance certificate, fleet references, repair warranty conditions, and sample digital service report.\n\nPlease price all mandatory items using the attached financial schedule. Any deviation from the specification must be listed in a separate compliance exception table.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_RESP_001",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "supplier_response",
+      "related_tender_id": "TENDER-1001",
+      "related_response_id": "SR1001",
+      "subject": "Submission - TENDER-1001 Laptop Refresh",
+      "body": "Dear Procurement Team,\n\nPlease find attached our proposal for TENDER-1001. The submission package includes the signed offer letter, technical compliance matrix, commercial schedule, manufacturer authorization letter, model datasheets, warranty conditions, delivery plan, and after-sales support contacts.\n\nOur commercial offer is valid for 90 calendar days from the submission deadline. We confirm that the proposed devices are business-grade models with standard manufacturer warranty registration.\n\nRegards,\nSupplier Bid Team"
+    },
+    {
+      "email_id": "EMAIL_RESP_002",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "supplier_response",
+      "related_tender_id": "TENDER-1010",
+      "related_response_id": "SR1024",
+      "subject": "Proposal Submission - Internal Audit Co-Sourcing Support - TENDER-1010",
+      "body": "Dear Evaluation Committee,\n\nWe are pleased to submit our proposal for TENDER-1010. The proposal includes our audit methodology, proposed work plan, auditor CVs, independence declaration, sample report structure, references for comparable assignments, and financial offer.\n\nWe confirm that no conflict of interest has been identified based on the information provided in the tender package. Any additional independence review required by your governance process can be completed before contract award.\n\nRegards,\nSupplier Engagement Partner"
+    },
+    {
+      "email_id": "EMAIL_CLAR_001",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "clarification_request",
+      "related_tender_id": "TENDER-1007",
+      "related_response_id": "SR1017",
+      "subject": "Clarification Request - TENDER-1007 Sustainability Documentation",
+      "body": "Dear Supplier,\n\nDuring the administrative and technical review of your offer for TENDER-1007, the evaluation team noted that the sustainability policy referenced in your response was not included in the submitted documents.\n\nPlease provide the policy and confirm whether recycled paper, reduced packaging, and eco-labeled alternatives are available under the proposed framework prices. Your response should not modify the submitted commercial offer.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_CLAR_002",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "clarification_request",
+      "related_tender_id": "TENDER-1002",
+      "related_response_id": "SR1005",
+      "subject": "Clarification Request - TENDER-1002 Security Evidence And Support Scope",
+      "body": "Dear Supplier,\n\nAs part of the evaluation of TENDER-1002, please provide the penetration test summary referenced in your compliance matrix. Please also confirm whether premium support, including critical incident escalation, is included in the price submitted in your financial schedule.\n\nThis clarification request is limited to confirming submitted information and missing evidence. It must not be used to submit a revised technical or financial offer.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_REJ_001",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "rejection_email",
+      "related_tender_id": "TENDER-1014",
+      "related_response_id": "SR1035",
+      "subject": "Tender Outcome - TENDER-1014 Branch Cleaning And Reception Services",
+      "body": "Dear Supplier,\n\nThank you for participating in TENDER-1014. Following completion of the evaluation process, we regret to inform you that your offer was not selected.\n\nThe evaluation found that the submission did not sufficiently demonstrate relevant facility management references, HSE controls, and service governance for the required scope. The award decision was made in accordance with the evaluation criteria communicated in the tender package.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_REJ_002",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "rejection_email",
+      "related_tender_id": "TENDER-1020",
+      "related_response_id": "SR1050",
+      "subject": "Tender Outcome - TENDER-1020 Procurement Analytics Dashboard",
+      "body": "Dear Supplier,\n\nThank you for your response to TENDER-1020. After review, your offer was not retained for award.\n\nThe submission did not include mandatory software license terms and security documentation, and the proposed delivery model did not demonstrate a deployable software product aligned with the specification. We appreciate your participation and may contact you for future consulting opportunities where your profile is more closely aligned.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_AWARD_001",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "award_notification",
+      "related_tender_id": "TENDER-1006",
+      "related_decision_id": "DEC1006",
+      "subject": "Notice Of Intended Award - TENDER-1006 Head Office HVAC Maintenance",
+      "body": "Dear Supplier,\n\nWe are pleased to inform you that your offer for TENDER-1006 has been recommended for award, subject to final internal approval and contract signature.\n\nBefore contract finalization, please confirm the mobilization plan, named account manager, portal onboarding timeline, insurance validity, and repair warranty terms. This notice does not constitute a binding contract until the agreement is signed by authorized representatives.\n\nRegards,\nProcurement Team"
+    },
+    {
+      "email_id": "EMAIL_AWARD_002",
+      "entity_type": "EmailExample",
+      "example": true,
+      "email_type": "award_notification",
+      "related_tender_id": "TENDER-1009",
+      "related_decision_id": "DEC1009",
+      "subject": "Notice Of Intended Award - TENDER-1009 Fleet Maintenance Framework",
+      "body": "Dear Supplier,\n\nFollowing completion of the evaluation for TENDER-1009, your offer has been selected for final contract preparation, subject to approval by the authorized decision-maker.\n\nPlease provide updated insurance certificates, confirm the workshop network listed in your offer, and provide the monthly reporting template for parts availability and service levels. The procurement team will contact you to schedule contract finalization.\n\nRegards,\nProcurement Team"
+    }
+  ],
+  "graph_relationships": [
+    {"type": "CONTAINS", "target_type": "EmailExample", "target_ids": ["EMAIL_INV_001", "EMAIL_INV_002", "EMAIL_RESP_001", "EMAIL_RESP_002", "EMAIL_CLAR_001", "EMAIL_CLAR_002", "EMAIL_REJ_001", "EMAIL_REJ_002", "EMAIL_AWARD_001", "EMAIL_AWARD_002"]}
+  ]
+}

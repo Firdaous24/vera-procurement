@@ -1,0 +1,270 @@
+{
+  "dataset_id": "PREVIOUS_SPECIFICATIONS_EXAMPLES_001",
+  "entity_type": "PreviousSpecificationCatalog",
+  "generated_for_demo": true,
+  "previous_specifications": [
+    {
+      "previous_spec_id": "PSPEC001",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "2024 laptop refresh specification",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "source_tender_id": "TENDER-IT-001",
+      "procurement_context": "Replacement of end-of-life laptops for administrative and finance users, with delivery split across two office locations.",
+      "scope_summary": "Supply, delivery, asset tagging, warranty registration, and optional docking accessories for professional laptops.",
+      "reusable_sections": [
+        "Business-grade endpoint minimum specifications",
+        "Delivery, asset tagging, and acceptance procedure",
+        "Warranty registration and after-sales support obligations",
+        "Price schedule for base units and optional accessories"
+      ],
+      "key_requirements": [
+        "Supplier must provide model references and manufacturer lifecycle status.",
+        "Devices must be delivered with serial-number list and warranty start date.",
+        "Acceptance requires visual inspection, boot test, and reconciliation against the purchase order."
+      ],
+      "lessons_learned": [
+        "Docking stations and laptop bags should be explicit line items, not optional assumptions.",
+        "The evaluation grid should separate delivery commitment from warranty quality."
+      ],
+      "reuse_recommendation": "Use as a baseline for endpoint refresh tenders, updating processor generation, security chip, operating system, and warranty service level."
+    },
+    {
+      "previous_spec_id": "PSPEC002",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "2025 cloud security platform specification",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "source_tender_id": "TENDER-CSPM-2026-001",
+      "procurement_context": "Selection of a SaaS security platform to improve cloud configuration monitoring, compliance evidence, and remediation tracking.",
+      "scope_summary": "Subscription, onboarding, administrator training, security documentation, data protection review, and integration with identity and monitoring tools.",
+      "reusable_sections": [
+        "Cloud environment coverage matrix",
+        "Security architecture and data processing questionnaire",
+        "Integration requirements for SSO, SIEM, and ticketing",
+        "Proof-of-concept success criteria"
+      ],
+      "key_requirements": [
+        "Supplier must distinguish generally available features from roadmap items.",
+        "Supplier must provide security certifications, subprocessors, and hosting locations.",
+        "Implementation plan must include onboarding sequence, roles, milestones, and acceptance tests."
+      ],
+      "lessons_learned": [
+        "Roadmap-dependent features should not be scored as mandatory compliance.",
+        "Data residency and encryption options must be confirmed before award."
+      ],
+      "reuse_recommendation": "Reuse for CSPM, vulnerability management, SIEM, identity governance, and security workflow platforms."
+    },
+    {
+      "previous_spec_id": "PSPEC003",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Managed cloud backup specification",
+      "category_id": "CAT_CLOUD_SERVICES",
+      "source_tender_id": "TENDER-1003",
+      "procurement_context": "Procurement of a backup subscription for critical cloud workloads with defined retention, recovery objectives, and exit requirements.",
+      "scope_summary": "Cloud backup service, storage consumption model, recovery testing, reporting, support, and exit assistance.",
+      "reusable_sections": [
+        "Recovery point objective and recovery time objective table",
+        "Retention policy by workload class",
+        "Backup encryption and access control requirements",
+        "Exit and restore testing obligations"
+      ],
+      "key_requirements": [
+        "Supplier must price base storage, incremental growth, API calls, restore operations, and support tier separately.",
+        "At least one recovery test must be included during implementation.",
+        "Backup logs and status reports must be exportable for audit evidence."
+      ],
+      "lessons_learned": [
+        "Storage growth assumptions must be defined before comparing prices.",
+        "Exit assistance should include bulk export format and deletion certificate."
+      ],
+      "reuse_recommendation": "Reuse for backup, disaster recovery, archive, and cloud storage subscription tenders."
+    },
+    {
+      "previous_spec_id": "PSPEC004",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Finance transformation consulting specification",
+      "category_id": "CAT_CONSULTING_SERVICES",
+      "source_tender_id": "TENDER-1004",
+      "procurement_context": "Advisory engagement to redesign finance closing, reporting, and approval processes while preserving internal control requirements.",
+      "scope_summary": "Diagnostic, stakeholder workshops, process mapping, target operating model, implementation roadmap, and knowledge transfer.",
+      "reusable_sections": [
+        "Scope boundaries and out-of-scope activities",
+        "Deliverables acceptance criteria",
+        "Consultant profile and minimum seniority requirements",
+        "Knowledge transfer and editable deliverables"
+      ],
+      "key_requirements": [
+        "Supplier must provide named resources and CVs for key roles.",
+        "Deliverables must be submitted in editable formats with evidence of stakeholder validation.",
+        "Commercial offer must separate fixed fees, optional days, expenses, and travel assumptions."
+      ],
+      "lessons_learned": [
+        "Workshop calendar ownership should be assigned before project kickoff.",
+        "Junior-heavy teams need stronger quality assurance and partner review commitments."
+      ],
+      "reuse_recommendation": "Reuse for consulting engagements involving process optimization, operating model design, and transformation roadmaps."
+    },
+    {
+      "previous_spec_id": "PSPEC005",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Leadership academy training specification",
+      "category_id": "CAT_TRAINING_SERVICES",
+      "source_tender_id": "TENDER-1005",
+      "procurement_context": "Training program for managers combining classroom sessions, practical exercises, coaching, and measurable learning outcomes.",
+      "scope_summary": "Curriculum design, facilitation, participant materials, assessments, attendance tracking, and completion certificates.",
+      "reusable_sections": [
+        "Learning objectives and target audience",
+        "Trainer qualifications and language requirements",
+        "Assessment and attendance evidence",
+        "Post-training feedback and improvement report"
+      ],
+      "key_requirements": [
+        "Supplier must submit trainer CVs and sample training materials.",
+        "Training plan must include schedule, group size, delivery mode, and assessment approach.",
+        "Completion report must include attendance, assessment results, satisfaction scores, and recommendations."
+      ],
+      "lessons_learned": [
+        "Generic curricula score poorly unless tailored to the organization's management context.",
+        "Localization of examples and language coverage should be validated before award."
+      ],
+      "reuse_recommendation": "Reuse for management training, cybersecurity awareness, onboarding, and professional certification programs."
+    },
+    {
+      "previous_spec_id": "PSPEC006",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Head office HVAC maintenance specification",
+      "category_id": "CAT_FACILITY_MANAGEMENT",
+      "source_tender_id": "TENDER-1006",
+      "procurement_context": "Preventive and corrective HVAC maintenance for a multi-floor head office with service continuity and HSE constraints.",
+      "scope_summary": "Preventive maintenance plan, corrective intervention, spare parts, emergency response, HSE compliance, and monthly reporting.",
+      "reusable_sections": [
+        "Asset inventory and preventive maintenance schedule",
+        "Critical and non-critical intervention SLA",
+        "Permit-to-work and site safety requirements",
+        "Service report and monthly KPI dashboard"
+      ],
+      "key_requirements": [
+        "Supplier must provide technician certifications and insurance evidence.",
+        "Corrective interventions above the threshold require approved quotation before execution.",
+        "Monthly reports must include completed tasks, incidents, recurring failures, and recommendations."
+      ],
+      "lessons_learned": [
+        "Digital service reporting should be mandatory for auditability.",
+        "Emergency response SLA should define both response time and escalation contact."
+      ],
+      "reuse_recommendation": "Reuse for HVAC, electrical, plumbing, generator, and building maintenance contracts."
+    },
+    {
+      "previous_spec_id": "PSPEC007",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Office supplies framework specification",
+      "category_id": "CAT_OFFICE_SUPPLIES",
+      "source_tender_id": "TENDER-1007",
+      "procurement_context": "Annual framework agreement for recurring office supplies with basket pricing, delivery obligations, and substitution controls.",
+      "scope_summary": "Catalog supply, ordering workflow, delivery proof, stock availability, product substitution, invoicing, and sustainability reporting.",
+      "reusable_sections": [
+        "Reference basket for price comparison",
+        "Ordering and delivery service levels",
+        "Approved substitution and back-order rules",
+        "Invoice reconciliation and credit note process"
+      ],
+      "key_requirements": [
+        "Supplier must maintain agreed basket pricing for the contract period.",
+        "Substitutions require equal or higher quality and no price increase without approval.",
+        "Delivery notes must reference purchase order, requester, location, and received quantity."
+      ],
+      "lessons_learned": [
+        "Basket composition should reflect actual historical consumption.",
+        "Sustainability requirements should be measurable, not a narrative statement only."
+      ],
+      "reuse_recommendation": "Reuse for stationery, paper, toner, pantry supplies, and employee kit frameworks."
+    },
+    {
+      "previous_spec_id": "PSPEC008",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Legal software license specification",
+      "category_id": "CAT_SOFTWARE_LICENSES",
+      "source_tender_id": "TENDER-1008",
+      "procurement_context": "Subscription for legal matter management with workflow configuration, user permissions, document management, and reporting.",
+      "scope_summary": "SaaS license, configuration, data migration, SSO, API, training, support, renewal terms, and exit assistance.",
+      "reusable_sections": [
+        "License scope and user profiles",
+        "Security, SSO, API, and audit trail requirements",
+        "Data migration responsibilities",
+        "Renewal, price protection, and license reassignment rules"
+      ],
+      "key_requirements": [
+        "Supplier must separate subscription, implementation, migration, optional modules, and support costs.",
+        "Data processing terms and subprocessor list must be provided with the offer.",
+        "Exit assistance must include data export format and transition support."
+      ],
+      "lessons_learned": [
+        "Data migration is often underestimated if not explicitly scoped.",
+        "License flexibility matters when legal users change roles or external counsel access is temporary."
+      ],
+      "reuse_recommendation": "Reuse for legal, compliance, contract lifecycle, procurement analytics, and workflow SaaS purchases."
+    },
+    {
+      "previous_spec_id": "PSPEC009",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Fleet maintenance framework specification",
+      "category_id": "CAT_FLEET_SERVICES",
+      "source_tender_id": "TENDER-1009",
+      "procurement_context": "Framework agreement for preventive and corrective maintenance of passenger and light commercial vehicles across multiple cities.",
+      "scope_summary": "Workshop network, preventive schedule, corrective repairs, towing coordination, spare parts, warranty, reporting, and invoice controls.",
+      "reusable_sections": [
+        "Fleet inventory and service locations",
+        "Workshop coverage and subcontractor governance",
+        "Parts policy and warranty conditions",
+        "Service report, quotation approval, and invoice traceability"
+      ],
+      "key_requirements": [
+        "Supplier must identify owned and subcontracted workshops by city.",
+        "Corrective repairs require approved quotation before work starts above the agreed threshold.",
+        "Invoices must reference registration number, work order, quotation approval, parts, labor, and service report."
+      ],
+      "lessons_learned": [
+        "Subcontractor governance is a major differentiator in fleet tenders.",
+        "Imported parts lead times should be reported monthly."
+      ],
+      "reuse_recommendation": "Reuse for fleet repair, tires, towing, preventive maintenance, and vehicle inspection frameworks."
+    },
+    {
+      "previous_spec_id": "PSPEC010",
+      "entity_type": "PreviousSpecification",
+      "example": true,
+      "title": "Internal audit co-sourcing specification",
+      "category_id": "CAT_AUDIT_SERVICES",
+      "source_tender_id": "TENDER-1010",
+      "procurement_context": "Co-sourced internal audit support for planned assurance missions requiring independence, evidence traceability, and formal reporting.",
+      "scope_summary": "Audit planning, fieldwork, testing, working papers, reporting, management action plan, and closing meeting.",
+      "reusable_sections": [
+        "Audit standards and independence declaration",
+        "Evidence request and working paper retention",
+        "Fieldwork planning and interview schedule",
+        "Report structure, rating scale, and management action tracking"
+      ],
+      "key_requirements": [
+        "Supplier must provide independence declaration and conflict-of-interest statement.",
+        "Working papers must be complete enough for internal quality review.",
+        "Final report must include findings, risk rating, root cause, recommendation, owner, and target date."
+      ],
+      "lessons_learned": [
+        "Independence checks must be completed before technical scoring is finalized.",
+        "Management availability for interviews is a critical planning risk."
+      ],
+      "reuse_recommendation": "Reuse for internal audit, compliance testing, cybersecurity audit, and control assurance engagements."
+    }
+  ],
+  "graph_relationships": [
+    {"type": "CONTAINS", "target_type": "PreviousSpecification", "target_ids": ["PSPEC001", "PSPEC002", "PSPEC003", "PSPEC004", "PSPEC005", "PSPEC006", "PSPEC007", "PSPEC008", "PSPEC009", "PSPEC010"]}
+  ]
+}

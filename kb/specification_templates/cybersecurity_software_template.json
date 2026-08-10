@@ -1,0 +1,27 @@
+﻿{
+  "template_id": "ST002",
+  "entity_type": "SpecificationTemplate",
+  "title": "Cybersecurity Software Specification Template",
+  "purchasing_categories": ["CAT_CYBERSECURITY_SOFTWARE"],
+  "purpose": "Provide a reusable structure for preparing tenders related to security platforms, SaaS security tools, and managed security software subscriptions.",
+  "required_clauses": {"technical_clause_ids": ["TC002"], "administrative_clause_ids": ["AC002", "AC003"]},
+  "evaluation_grid": "EC002",
+  "process": "TP002",
+  "recommended_for": ["Cloud security posture management", "Vulnerability management platforms", "Security information and event management tools", "Identity governance and access review tools"],
+  "sections": [
+    {"name": "Project context", "required_content": ["Business drivers", "Current security architecture", "Regulatory or audit requirements"]},
+    {"name": "Functional scope", "required_content": ["Target environments", "User profiles", "Required workflows", "Reporting expectations"]},
+    {"name": "Technical and integration requirements", "required_content": ["Supported platforms", "API capabilities", "Authentication and SSO", "Data residency", "Logging and SIEM integration"]},
+    {"name": "Security and compliance requirements", "required_content": ["Supplier certifications", "Encryption requirements", "Access control", "Vulnerability disclosure process", "Data protection commitments"]},
+    {"name": "Implementation and support", "required_content": ["Deployment plan", "Training plan", "Support service levels", "Knowledge transfer"]},
+    {"name": "Commercial response format", "required_content": ["Subscription pricing", "Implementation fees", "Optional modules", "Renewal assumptions"]}
+  ],
+  "mandatory_supplier_inputs": ["Product architecture overview", "Compliance matrix", "Implementation timeline", "Support model", "Data processing details", "Commercial offer with total cost of ownership"],
+  "recommended_attachments": ["Requirements compliance matrix", "Pricing schedule", "Data protection questionnaire", "Service level agreement"],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]},
+    {"type": "REQUIRES", "target_type": "TechnicalClause", "target_ids": ["TC002"]},
+    {"type": "REQUIRES", "target_type": "AdministrativeClause", "target_ids": ["AC002", "AC003"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC002"]}
+  ]
+}

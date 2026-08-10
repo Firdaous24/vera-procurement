@@ -1,0 +1,45 @@
+﻿{
+  "need_id": "PN003",
+  "entity_type": "PurchasingNeed",
+  "title": "Framework agreement for vehicle fleet maintenance services",
+  "category_id": "CAT_FLEET_SERVICES",
+  "requesting_department": "Operations",
+  "business_owner": "Fleet Manager",
+  "description": "The organization seeks a qualified service provider to deliver preventive and corrective maintenance for a mixed fleet of passenger vehicles and light commercial vehicles.",
+  "procurement_type": "Framework agreement",
+  "contract_duration_months": 24,
+  "estimated_budget": 95000,
+  "currency": "EUR",
+  "priority": "Medium",
+  "expected_contract_start_date": "2026-09-15",
+  "service_locations": ["Casablanca", "Rabat", "Tangier"],
+  "template_ids": ["ST003"],
+  "evaluation_grid_id": "EC003",
+  "technical_clause_ids": ["TC003"],
+  "administrative_clause_ids": ["AC002"],
+  "process_id": "TP002",
+  "tender_ids": ["TENDER-FLEET-2026-002"],
+  "fleet_scope": {"passenger_vehicles": 32, "light_commercial_vehicles": 14, "estimated_annual_service_events": 120},
+  "main_requirements": [
+    "Scheduled preventive maintenance in accordance with manufacturer recommendations",
+    "Corrective repairs with prior written approval for non-standard work",
+    "Digital service reports for each intervention",
+    "Original equipment manufacturer or approved equivalent spare parts",
+    "Emergency towing coordination available 24/7"
+  ],
+  "service_level_expectations": [
+    {"metric": "Appointment availability", "target": "Within 5 business days for preventive maintenance"},
+    {"metric": "Corrective repair estimate", "target": "Within 24 hours after vehicle inspection"},
+    {"metric": "Vehicle immobilization reporting", "target": "Daily status update until release"}
+  ],
+  "constraints": [
+    "Supplier must operate or subcontract certified workshops in each service location",
+    "Supplier must maintain liability insurance covering vehicle custody",
+    "Invoices must reference vehicle registration number, work order, and approved quotation"
+  ],
+  "graph_relationships": [
+    {"type": "BELONGS_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]},
+    {"type": "USES", "target_type": "SpecificationTemplate", "target_ids": ["ST003"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC003"]}
+  ]
+}

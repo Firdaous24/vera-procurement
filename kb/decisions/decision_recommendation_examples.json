@@ -1,0 +1,89 @@
+{
+  "dataset_id": "DECISION_RECOMMENDATION_EXAMPLES_001",
+  "entity_type": "DecisionCatalog",
+  "description": "Sample award recommendations showing how supplier responses, scores, risks, and rationale can be represented for GraphRAG ingestion.",
+  "decisions": [
+    {
+      "decision_id": "DEC_IT_001",
+      "entity_type": "Decision",
+      "title": "Recommendation for professional laptop tender",
+      "tender_id": "TENDER-IT-001",
+      "purchasing_need_id": "PN001",
+      "category_id": "CAT_IT_EQUIPMENT",
+      "evaluation_grid_id": "EC001",
+      "evaluated_response_ids": ["SR001", "SR004"],
+      "selected_supplier_id": "SUP_TECHSUPPLY_SOLUTIONS",
+      "selected_response_id": "SR001",
+      "recommendation": "Select TechSupply Solutions because the offer combines full technical compliance, delivery within the deadline, and a stronger 36-month warranty.",
+      "scoring_results": [
+        {"response_id": "SR001", "supplier_id": "SUP_TECHSUPPLY_SOLUTIONS", "total_score": 91, "criterion_scores": {"CRIT_EC001_PRICE": 86, "CRIT_EC001_TECHNICAL": 94, "CRIT_EC001_DELIVERY": 90, "CRIT_EC001_SUPPORT": 100}},
+        {"response_id": "SR004", "supplier_id": "SUP_DIGITAL_WORKPLACE_PRO", "total_score": 88, "criterion_scores": {"CRIT_EC001_PRICE": 96, "CRIT_EC001_TECHNICAL": 90, "CRIT_EC001_DELIVERY": 82, "CRIT_EC001_SUPPORT": 72}}
+      ],
+      "key_risks": ["SR004 has a lower price but weaker warranty coverage", "Final award should confirm stock availability at contract signature"],
+      "human_validation_status": "Pending procurement committee review",
+      "graph_relationships": [
+        {"type": "SELECTS", "target_type": "Supplier", "target_ids": ["SUP_TECHSUPPLY_SOLUTIONS"]},
+        {"type": "BASED_ON", "target_type": "EvaluationGrid", "target_ids": ["EC001"]},
+        {"type": "EVALUATES", "target_type": "SupplierResponse", "target_ids": ["SR001", "SR004"]},
+        {"type": "RECOMMENDS", "target_type": "SupplierResponse", "target_ids": ["SR001"]}
+      ]
+    },
+    {
+      "decision_id": "DEC_CSPM_001",
+      "entity_type": "Decision",
+      "title": "Recommendation for cloud security posture management platform",
+      "tender_id": "TENDER-CSPM-2026-001",
+      "purchasing_need_id": "PN002",
+      "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+      "evaluation_grid_id": "EC002",
+      "evaluated_response_ids": ["SR002", "SR005"],
+      "selected_supplier_id": "SUP_SECURECLOUD_ANALYTICS",
+      "selected_response_id": "SR002",
+      "recommendation": "Select SecureCloud Analytics Ltd. because it provides stronger multi-cloud coverage, better integration readiness, and a delivery plan aligned with the expected start date.",
+      "scoring_results": [
+        {"response_id": "SR002", "supplier_id": "SUP_SECURECLOUD_ANALYTICS", "total_score": 89, "criterion_scores": {"CRIT_EC002_FUNCTIONAL": 92, "CRIT_EC002_INTEGRATIONS": 88, "CRIT_EC002_SECURITY": 91, "CRIT_EC002_IMPLEMENTATION": 86, "CRIT_EC002_COMMERCIAL": 84}},
+        {"response_id": "SR005", "supplier_id": "SUP_OMEGA_SECOPS", "total_score": 76, "criterion_scores": {"CRIT_EC002_FUNCTIONAL": 72, "CRIT_EC002_INTEGRATIONS": 70, "CRIT_EC002_SECURITY": 84, "CRIT_EC002_IMPLEMENTATION": 74, "CRIT_EC002_COMMERCIAL": 88}}
+      ],
+      "key_risks": ["Selected offer should contractually confirm enterprise-tier encryption options", "Roadmap-dependent provisioning features should not be treated as mandatory deliverables"],
+      "human_validation_status": "Pending information security approval",
+      "graph_relationships": [
+        {"type": "SELECTS", "target_type": "Supplier", "target_ids": ["SUP_SECURECLOUD_ANALYTICS"]},
+        {"type": "BASED_ON", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+        {"type": "EVALUATES", "target_type": "SupplierResponse", "target_ids": ["SR002", "SR005"]},
+        {"type": "RECOMMENDS", "target_type": "SupplierResponse", "target_ids": ["SR002"]}
+      ]
+    },
+    {
+      "decision_id": "DEC_FLEET_001",
+      "entity_type": "Decision",
+      "title": "Recommendation for fleet maintenance framework agreement",
+      "tender_id": "TENDER-FLEET-2026-002",
+      "purchasing_need_id": "PN003",
+      "category_id": "CAT_FLEET_SERVICES",
+      "evaluation_grid_id": "EC003",
+      "evaluated_response_ids": ["SR003", "SR006"],
+      "selected_supplier_id": "SUP_MAGHREB_MOBILITY_SERVICES",
+      "selected_response_id": "SR006",
+      "recommendation": "Select Maghreb Mobility Services because its broader workshop network, faster appointment lead time, and longer repair warranty justify the higher estimated cost.",
+      "scoring_results": [
+        {"response_id": "SR003", "supplier_id": "SUP_ATLAS_FLEET_CARE", "total_score": 84, "criterion_scores": {"CRIT_EC003_COVERAGE": 82, "CRIT_EC003_SERVICE_LEVELS": 80, "CRIT_EC003_QUALITY": 84, "CRIT_EC003_COMMERCIAL": 90, "CRIT_EC003_REFERENCES": 82}},
+        {"response_id": "SR006", "supplier_id": "SUP_MAGHREB_MOBILITY_SERVICES", "total_score": 88, "criterion_scores": {"CRIT_EC003_COVERAGE": 94, "CRIT_EC003_SERVICE_LEVELS": 90, "CRIT_EC003_QUALITY": 88, "CRIT_EC003_COMMERCIAL": 82, "CRIT_EC003_REFERENCES": 86}}
+      ],
+      "key_risks": ["Higher total cost should be validated against expected maintenance volumes", "Service-level commitments should be included in the final framework agreement"],
+      "human_validation_status": "Pending operations director approval",
+      "graph_relationships": [
+        {"type": "SELECTS", "target_type": "Supplier", "target_ids": ["SUP_MAGHREB_MOBILITY_SERVICES"]},
+        {"type": "BASED_ON", "target_type": "EvaluationGrid", "target_ids": ["EC003"]},
+        {"type": "EVALUATES", "target_type": "SupplierResponse", "target_ids": ["SR003", "SR006"]},
+        {"type": "RECOMMENDS", "target_type": "SupplierResponse", "target_ids": ["SR006"]}
+      ]
+    }
+  ],
+  "graph_relationships": [
+    {
+      "type": "CONTAINS",
+      "target_type": "Decision",
+      "target_ids": ["DEC_IT_001", "DEC_CSPM_001", "DEC_FLEET_001"]
+    }
+  ]
+}

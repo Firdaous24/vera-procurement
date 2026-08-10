@@ -1,0 +1,22 @@
+﻿{
+  "process_id": "TP001",
+  "entity_type": "TenderProcess",
+  "title": "Tender Process Steps for Standard IT Equipment Purchase",
+  "category_ids": ["CAT_IT_EQUIPMENT"],
+  "related_template_ids": ["ST001"],
+  "related_evaluation_grid_ids": ["EC001"],
+  "steps": [
+    {"process_step_id": "TP001_STEP_01", "step": 1, "name": "Need identification", "description": "The purchasing need is expressed and validated internally.", "produces": ["PN001"]},
+    {"process_step_id": "TP001_STEP_02", "step": 2, "name": "Specifications preparation", "description": "A specifications document is prepared based on the need and relevant templates.", "uses": ["ST001", "TC001", "AC001"]},
+    {"process_step_id": "TP001_STEP_03", "step": 3, "name": "Tender launch", "description": "The call for tenders is published or sent to selected suppliers.", "produces": ["TENDER-IT-001"]},
+    {"process_step_id": "TP001_STEP_04", "step": 4, "name": "Supplier response collection", "description": "Supplier offers are received through the dedicated mailbox.", "produces": ["SR001"]},
+    {"process_step_id": "TP001_STEP_05", "step": 5, "name": "Offer evaluation", "description": "Offers are analyzed according to price, compliance, delivery time, warranty, and quality.", "uses": ["EC001"]},
+    {"process_step_id": "TP001_STEP_06", "step": 6, "name": "Supplier recommendation", "description": "The agent proposes the most relevant supplier with justification.", "produces": ["DEC_IT_001"]},
+    {"process_step_id": "TP001_STEP_07", "step": 7, "name": "Human validation", "description": "The final decision is validated by the procurement team."}
+  ],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_IT_EQUIPMENT"]},
+    {"type": "USES", "target_type": "SpecificationTemplate", "target_ids": ["ST001"]},
+    {"type": "USES", "target_type": "EvaluationGrid", "target_ids": ["EC001"]}
+  ]
+}

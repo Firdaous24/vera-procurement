@@ -1,0 +1,40 @@
+{
+  "dataset_id": "ENTERPRISE_TECHNICAL_CLAUSES_001",
+  "entity_type": "TechnicalClauseCatalog",
+  "generated_for_demo": true,
+  "clauses": [
+    {"clause_id": "TCX001", "entity_type": "TechnicalClause", "title": "Cloud availability", "category_id": "CAT_CLOUD_SERVICES", "requirement": "Minimum monthly availability of 99.9% with clear measurement exclusions."},
+    {"clause_id": "TCX002", "entity_type": "TechnicalClause", "title": "Cloud encryption", "category_id": "CAT_CLOUD_SERVICES", "requirement": "Encryption in transit and at rest with documented key management options."},
+    {"clause_id": "TCX003", "entity_type": "TechnicalClause", "title": "Cloud scalability", "category_id": "CAT_CLOUD_SERVICES", "requirement": "Resources must scale without service redesign and include usage monitoring."},
+    {"clause_id": "TCX004", "entity_type": "TechnicalClause", "title": "Consulting methodology", "category_id": "CAT_CONSULTING_SERVICES", "requirement": "Supplier must present phases, deliverables, workshops, quality reviews, and acceptance points."},
+    {"clause_id": "TCX005", "entity_type": "TechnicalClause", "title": "Consulting team profile", "category_id": "CAT_CONSULTING_SERVICES", "requirement": "Named consultants must include role, seniority, certifications, language skills, and availability."},
+    {"clause_id": "TCX006", "entity_type": "TechnicalClause", "title": "Consulting knowledge transfer", "category_id": "CAT_CONSULTING_SERVICES", "requirement": "Final handover must include training, templates, recommendations, and editable deliverables."},
+    {"clause_id": "TCX007", "entity_type": "TechnicalClause", "title": "Office supplies quality", "category_id": "CAT_OFFICE_SUPPLIES", "requirement": "Products must match catalog specifications and be suitable for professional office use."},
+    {"clause_id": "TCX008", "entity_type": "TechnicalClause", "title": "Office supplies delivery", "category_id": "CAT_OFFICE_SUPPLIES", "requirement": "Standard orders must be delivered within agreed lead time and emergency orders prioritized."},
+    {"clause_id": "TCX009", "entity_type": "TechnicalClause", "title": "Office supplies sustainability", "category_id": "CAT_OFFICE_SUPPLIES", "requirement": "Supplier should offer recycled paper, reduced packaging, and eco-labeled alternatives."},
+    {"clause_id": "TCX010", "entity_type": "TechnicalClause", "title": "Facility preventive maintenance", "category_id": "CAT_FACILITY_MANAGEMENT", "requirement": "Supplier must provide annual preventive maintenance plan and asset-specific checklists."},
+    {"clause_id": "TCX011", "entity_type": "TechnicalClause", "title": "Facility corrective response", "category_id": "CAT_FACILITY_MANAGEMENT", "requirement": "Critical incidents must receive response within agreed SLA with escalation."},
+    {"clause_id": "TCX012", "entity_type": "TechnicalClause", "title": "Facility HSE controls", "category_id": "CAT_FACILITY_MANAGEMENT", "requirement": "Work must follow health, safety, environment controls and permit-to-work rules."},
+    {"clause_id": "TCX013", "entity_type": "TechnicalClause", "title": "Training curriculum", "category_id": "CAT_TRAINING_SERVICES", "requirement": "Curriculum must map modules to learning objectives and target audience needs."},
+    {"clause_id": "TCX014", "entity_type": "TechnicalClause", "title": "Training assessment", "category_id": "CAT_TRAINING_SERVICES", "requirement": "Training must include pre/post assessment or equivalent learning validation."},
+    {"clause_id": "TCX015", "entity_type": "TechnicalClause", "title": "Training certification", "category_id": "CAT_TRAINING_SERVICES", "requirement": "Completion certificates must identify participant, course, date, and provider."},
+    {"clause_id": "TCX016", "entity_type": "TechnicalClause", "title": "Software SSO", "category_id": "CAT_SOFTWARE_LICENSES", "requirement": "Software must support SAML or OpenID Connect single sign-on where applicable."},
+    {"clause_id": "TCX017", "entity_type": "TechnicalClause", "title": "Software API", "category_id": "CAT_SOFTWARE_LICENSES", "requirement": "Software must provide documented API or export mechanisms for integration."},
+    {"clause_id": "TCX018", "entity_type": "TechnicalClause", "title": "Software license reporting", "category_id": "CAT_SOFTWARE_LICENSES", "requirement": "Supplier must provide usage and license consumption reporting."},
+    {"clause_id": "TCX019", "entity_type": "TechnicalClause", "title": "Audit standards", "category_id": "CAT_AUDIT_SERVICES", "requirement": "Audit work must follow agreed standards such as ISA, IIA, ISO, or equivalent."},
+    {"clause_id": "TCX020", "entity_type": "TechnicalClause", "title": "Audit evidence traceability", "category_id": "CAT_AUDIT_SERVICES", "requirement": "Findings must be traceable to evidence, interviews, test results, and reviewed documents."},
+    {"clause_id": "TCX021", "entity_type": "TechnicalClause", "title": "Audit reporting", "category_id": "CAT_AUDIT_SERVICES", "requirement": "Reports must include executive summary, findings, risk rating, recommendations, and management actions."},
+    {"clause_id": "TCX022", "entity_type": "TechnicalClause", "title": "Hardware processor", "category_id": "CAT_IT_EQUIPMENT", "requirement": "Endpoint devices must use current business-grade processors suitable for productivity workloads."},
+    {"clause_id": "TCX023", "entity_type": "TechnicalClause", "title": "Hardware memory and storage", "category_id": "CAT_IT_EQUIPMENT", "requirement": "Minimum 16 GB RAM and 512 GB SSD for standard professional laptops."},
+    {"clause_id": "TCX024", "entity_type": "TechnicalClause", "title": "Hardware warranty service", "category_id": "CAT_IT_EQUIPMENT", "requirement": "Minimum 24-month warranty with clear repair or replacement workflow."},
+    {"clause_id": "TCX025", "entity_type": "TechnicalClause", "title": "Cybersecurity logging", "category_id": "CAT_CYBERSECURITY_SOFTWARE", "requirement": "Platform must export logs, alerts, and audit trails to security monitoring tools."},
+    {"clause_id": "TCX026", "entity_type": "TechnicalClause", "title": "Cybersecurity access control", "category_id": "CAT_CYBERSECURITY_SOFTWARE", "requirement": "Platform must support role-based access control and MFA-compatible authentication."},
+    {"clause_id": "TCX027", "entity_type": "TechnicalClause", "title": "Cybersecurity detection quality", "category_id": "CAT_CYBERSECURITY_SOFTWARE", "requirement": "Solution must demonstrate detection use cases, false positive handling, and reporting."},
+    {"clause_id": "TCX028", "entity_type": "TechnicalClause", "title": "Fleet workshop network", "category_id": "CAT_FLEET_SERVICES", "requirement": "Supplier must cover all required cities with owned or approved partner workshops."},
+    {"clause_id": "TCX029", "entity_type": "TechnicalClause", "title": "Fleet spare parts", "category_id": "CAT_FLEET_SERVICES", "requirement": "Supplier must use OEM or approved equivalent parts and document part origin."},
+    {"clause_id": "TCX030", "entity_type": "TechnicalClause", "title": "Fleet digital reporting", "category_id": "CAT_FLEET_SERVICES", "requirement": "Each intervention must produce a digital service report with labor, parts, and vehicle status."}
+  ],
+  "graph_relationships": [
+    {"type": "CONTAINS", "target_type": "TechnicalClause", "target_ids": ["TCX001", "TCX002", "TCX003", "TCX004", "TCX005", "TCX006", "TCX007", "TCX008", "TCX009", "TCX010", "TCX011", "TCX012", "TCX013", "TCX014", "TCX015", "TCX016", "TCX017", "TCX018", "TCX019", "TCX020", "TCX021", "TCX022", "TCX023", "TCX024", "TCX025", "TCX026", "TCX027", "TCX028", "TCX029", "TCX030"]}
+  ]
+}

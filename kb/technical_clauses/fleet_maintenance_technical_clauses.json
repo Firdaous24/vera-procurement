@@ -1,0 +1,22 @@
+﻿{
+  "clause_id": "TC003",
+  "entity_type": "TechnicalClause",
+  "title": "Technical Clauses for Fleet Maintenance Services",
+  "category_id": "CAT_FLEET_SERVICES",
+  "template_ids": ["ST003"],
+  "evaluation_grid_id": "EC003",
+  "technical_requirements": [
+    {"requirement_id": "TC003_WORKSHOP_COVERAGE", "requirement": "Workshop coverage", "minimum_value": "Certified workshop access in each required service location"},
+    {"requirement_id": "TC003_PREVENTIVE", "requirement": "Preventive maintenance", "minimum_value": "Maintenance performed according to manufacturer schedules and documented checklists"},
+    {"requirement_id": "TC003_CORRECTIVE", "requirement": "Corrective maintenance", "minimum_value": "Written diagnosis and quotation submitted before any non-standard repair"},
+    {"requirement_id": "TC003_PARTS", "requirement": "Spare parts", "minimum_value": "Original equipment manufacturer parts or buyer-approved equivalent parts"},
+    {"requirement_id": "TC003_REPAIR_WARRANTY", "requirement": "Repair warranty", "minimum_value": "Minimum 6 months on labor and installed parts"},
+    {"requirement_id": "TC003_REPORTING", "requirement": "Digital reporting", "minimum_value": "Service reports including vehicle registration, mileage, work performed, parts used, and next recommended service date"},
+    {"requirement_id": "TC003_HSE", "requirement": "Health, safety, and environmental management", "minimum_value": "Waste oils, batteries, and replaced parts handled in accordance with applicable environmental requirements"}
+  ],
+  "acceptance_controls": ["Review of workshop certifications", "Inspection of sample service report", "Verification of insurance certificate", "Validation of spare parts traceability process"],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_FLEET_SERVICES"]},
+    {"type": "REQUIRED_BY", "target_type": "SpecificationTemplate", "target_ids": ["ST003"]}
+  ]
+}

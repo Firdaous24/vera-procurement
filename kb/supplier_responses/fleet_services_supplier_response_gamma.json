@@ -1,0 +1,42 @@
+{
+  "response_id": "SR006",
+  "entity_type": "SupplierResponse",
+  "supplier_id": "SUP_MAGHREB_MOBILITY_SERVICES",
+  "supplier_name": "Maghreb Mobility Services",
+  "tender_id": "TENDER-FLEET-2026-002",
+  "category_id": "CAT_FLEET_SERVICES",
+  "specification_template": "ST003",
+  "evaluation_grid": "EC003",
+  "technical_clause_ids": ["TC003"],
+  "administrative_clause_ids": ["AC002"],
+  "offered_items": [
+    {
+      "offered_item_id": "ITEM_SR006_FLEET_MAINTENANCE",
+      "contract_duration_months": 24,
+      "covered_locations": ["Casablanca", "Rabat", "Tangier", "Marrakesh"],
+      "labor_hourly_rate": 42,
+      "preventive_maintenance_package_price": 132,
+      "spare_parts_discount_percent": 10,
+      "estimated_two_year_total": 91250,
+      "currency": "EUR",
+      "appointment_lead_time": "2 business days",
+      "repair_warranty": "12 months on labor and installed parts",
+      "technical_quality": "Broad geographic coverage with strong appointment commitments",
+      "technical_compliance": "Compliant"
+    }
+  ],
+  "service_model": {
+    "workshop_network": "Owned workshops in Casablanca, Rabat, Tangier, and Marrakesh",
+    "reporting": "Online portal with work order history, monthly KPI dashboard, and cost analytics",
+    "emergency_support": "24/7 hotline and towing coordination",
+    "account_management": "Named account manager with monthly service review during first quarter"
+  },
+  "documents_provided": ["Technical offer", "Financial offer", "Workshop network list", "Insurance certificate", "Reference letters"],
+  "risks": ["Slightly higher estimated total cost than SR003"],
+  "notes": "The response offers stronger coverage and warranty but at a higher evaluated cost.",
+  "graph_relationships": [
+    {"type": "RESPONDS_TO", "target_type": "Tender", "target_ids": ["TENDER-FLEET-2026-002"]},
+    {"type": "SUBMITTED_BY", "target_type": "Supplier", "target_ids": ["SUP_MAGHREB_MOBILITY_SERVICES"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC003"]}
+  ]
+}

@@ -1,0 +1,22 @@
+﻿{
+  "clause_id": "TC002",
+  "entity_type": "TechnicalClause",
+  "title": "Technical Clauses for Cloud Security Posture Management Platform",
+  "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+  "template_ids": ["ST002"],
+  "evaluation_grid_id": "EC002",
+  "technical_requirements": [
+    {"requirement_id": "TC002_CLOUD_COVERAGE", "requirement": "Cloud platform coverage", "minimum_value": "Native support for AWS and Azure", "preferred_value": "Native support for AWS, Azure, and Google Cloud"},
+    {"requirement_id": "TC002_RISK_DETECTION", "requirement": "Risk detection", "minimum_value": "Detection of critical misconfigurations, exposed resources, and excessive privileges", "preferred_value": "Context-aware attack path analysis and automated prioritization"},
+    {"requirement_id": "TC002_COMPLIANCE", "requirement": "Compliance frameworks", "minimum_value": "ISO 27001 and CIS Benchmarks policy mapping", "preferred_value": "Custom control mapping and evidence export"},
+    {"requirement_id": "TC002_IDENTITY", "requirement": "Identity integration", "minimum_value": "SAML 2.0 or OpenID Connect SSO", "preferred_value": "SCIM provisioning and granular role-based access control"},
+    {"requirement_id": "TC002_API", "requirement": "API and integrations", "minimum_value": "Documented REST API and webhook support", "preferred_value": "Prebuilt connectors for SIEM, ticketing, and collaboration platforms"},
+    {"requirement_id": "TC002_DATA_PROTECTION", "requirement": "Data protection", "minimum_value": "Encryption in transit and at rest", "preferred_value": "EU data residency and customer-managed encryption key option"},
+    {"requirement_id": "TC002_REPORTING", "requirement": "Reporting", "minimum_value": "Exportable dashboards and scheduled compliance reports", "preferred_value": "Executive summaries, trend analysis, and remediation ownership reporting"}
+  ],
+  "acceptance_tests": ["Connect one test account per supported cloud provider", "Validate detection of predefined misconfiguration scenarios", "Confirm SSO access for administrator and read-only roles", "Export a compliance report mapped to ISO 27001 controls"],
+  "graph_relationships": [
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]},
+    {"type": "REQUIRED_BY", "target_type": "SpecificationTemplate", "target_ids": ["ST002"]}
+  ]
+}

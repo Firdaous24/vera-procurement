@@ -1,0 +1,20 @@
+﻿{
+  "rule_id": "SSR002",
+  "entity_type": "SupplierSelectionRuleSet",
+  "title": "Supplier Selection Rules for Cybersecurity Software Tenders",
+  "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+  "evaluation_grid_id": "EC002",
+  "decision_ids": ["DEC_CSPM_001"],
+  "rules": [
+    {"rule_item_id": "SSR002_SECURITY_FAIL", "condition": "Supplier fails a mandatory security or data protection prerequisite", "decision": "Reject the offer as non-compliant", "severity": "Eliminatory"},
+    {"rule_item_id": "SSR002_TECHNICAL_MINIMUM", "condition": "Technical score is below 70 out of 100", "decision": "Exclude from financial ranking unless the procurement committee approves a justified exception", "severity": "High"},
+    {"rule_item_id": "SSR002_INCOMPLETE_PRICING", "condition": "Supplier proposes a technically compliant solution with incomplete pricing assumptions", "decision": "Request clarification before final scoring and document any assumptions used in the total cost calculation", "severity": "Medium"},
+    {"rule_item_id": "SSR002_TIE_BREAK", "condition": "Two offers receive equivalent final scores within a 2-point margin", "decision": "Prioritize the offer with stronger security, compliance, and data protection score, then lower total cost of ownership", "severity": "Medium"},
+    {"rule_item_id": "SSR002_SUBCONTRACTORS", "condition": "Preferred supplier relies on critical subcontractors for hosting or support", "decision": "Verify subcontractor disclosure, data processing commitments, and contractual flow-down obligations before award recommendation", "severity": "Medium"}
+  ],
+  "recommendation_output_requirements": ["Ranked supplier list", "Pass/fail prerequisite status", "Weighted score breakdown", "Key risks and mitigation actions", "Award recommendation rationale"],
+  "graph_relationships": [
+    {"type": "BASED_ON", "target_type": "EvaluationGrid", "target_ids": ["EC002"]},
+    {"type": "APPLIES_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]}
+  ]
+}

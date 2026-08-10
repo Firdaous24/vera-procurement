@@ -1,0 +1,45 @@
+﻿{
+  "need_id": "PN002",
+  "entity_type": "PurchasingNeed",
+  "title": "Acquisition of a cloud security posture management platform",
+  "category_id": "CAT_CYBERSECURITY_SOFTWARE",
+  "requesting_department": "Information Security",
+  "business_owner": "Chief Information Security Officer",
+  "description": "The organization requires a cloud security posture management platform to continuously assess configuration risks, detect policy violations, and support compliance reporting across multi-cloud environments.",
+  "procurement_type": "Competitive tender",
+  "quantity": {"users": 35, "cloud_accounts": 18, "subscription_term_months": 36},
+  "estimated_budget": 180000,
+  "currency": "EUR",
+  "priority": "Critical",
+  "expected_contract_start_date": "2026-10-01",
+  "expected_delivery_time": "45 calendar days from contract signature",
+  "delivery_location": "Remote SaaS deployment with EU data residency",
+  "template_ids": ["ST002"],
+  "evaluation_grid_id": "EC002",
+  "technical_clause_ids": ["TC002"],
+  "administrative_clause_ids": ["AC002", "AC003"],
+  "process_id": "TP002",
+  "tender_ids": ["TENDER-CSPM-2026-001"],
+  "main_requirements": [
+    "Continuous monitoring of AWS, Azure, and Google Cloud environments",
+    "Automated risk prioritization with severity scoring",
+    "Policy templates aligned with ISO 27001 and CIS Benchmarks",
+    "Role-based access control and SSO integration",
+    "Monthly executive compliance reporting"
+  ],
+  "constraints": [
+    "Supplier must provide EU-based data processing or equivalent contractual safeguards",
+    "Solution must support API-based integration with the existing SIEM",
+    "Implementation must not require agents on production workloads"
+  ],
+  "success_metrics": [
+    "At least 90% of critical misconfigurations detected during acceptance testing",
+    "Initial cloud account onboarding completed within 30 days",
+    "Security dashboard available to authorized users with less than 4 hours of planned monthly downtime"
+  ],
+  "graph_relationships": [
+    {"type": "BELONGS_TO", "target_type": "PurchasingCategory", "target_ids": ["CAT_CYBERSECURITY_SOFTWARE"]},
+    {"type": "USES", "target_type": "SpecificationTemplate", "target_ids": ["ST002"]},
+    {"type": "EVALUATED_BY", "target_type": "EvaluationGrid", "target_ids": ["EC002"]}
+  ]
+}
