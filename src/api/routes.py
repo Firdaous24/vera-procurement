@@ -11,10 +11,11 @@ from dataclasses import asdict, is_dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from functools import lru_cache
+from json import JSONDecodeError
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from src.ai_brain import (
@@ -59,6 +60,9 @@ from src.integrations.gmail import (
     GmailInboxProcessingRequest,
     GmailInboxProcessingService,
     GMAIL_INBOX_PROCESSING_RUN_STATUSES,
+    GmailWatchConfigurationError,
+    GmailWatchError,
+    GmailWatchService,
     GmailAwardRecommendationValidationError,
     GmailSupplierEvaluationConfigurationError,
     GmailSupplierComparisonValidationError,
@@ -77,6 +81,8 @@ from src.integrations.gmail import (
     gmail_inbox_processing_message_to_dict,
     gmail_inbox_processing_run_to_dict,
     gmail_inbox_processing_stage_to_dict,
+    gmail_pubsub_notification_to_dict,
+    gmail_watch_state_to_dict,
     gmail_award_recommendation_to_dict,
     gmail_supplier_comparison_to_dict,
     gmail_supplier_response_evaluation_to_dict,
@@ -125,6 +131,7 @@ from src.persistence import (
     SQLiteGmailOAuthTokenRepository,
     SQLiteGmailAwardRecommendationRepository,
     SQLiteGmailInboxProcessingRepository,
+    SQLiteGmailWatchRepository,
     SQLiteGmailSupplierComparisonRepository,
     SQLiteGmailSupplierEvaluationRepository,
     SQLiteGmailSupplierResponseRepository,
@@ -646,6 +653,28 @@ def get_gmail_inbox_processing_service() -> GmailInboxProcessingService:
         comparison_repository=get_gmail_supplier_comparison_repository(),
         recommendation_repository=get_gmail_award_recommendation_repository(),
         processing_repository=get_gmail_inbox_processing_repository(),
+        config=config,
+    )
+
+
+def get_gmail_watch_repository() -> SQLiteGmailWatchRepository:
+    """Return Gmail watch and Pub/Sub notification repository."""
+
+    return SQLiteGmailWatchRepository(get_eva_database())
+
+
+def get_gmail_watch_service() -> GmailWatchService:
+    """Return Gmail watch and Pub/Sub processing service."""
+
+    load_dotenv()
+    try:
+        config = GmailWatchService.config_from_env()
+    except GmailWatchConfigurationError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return GmailWatchService(
+        mailbox_service=get_gmail_mailbox_service(),
+        processing_service=get_gmail_inbox_processing_service(),
+        repository=get_gmail_watch_repository(),
         config=config,
     )
 
@@ -1837,6 +1866,52 @@ def get_gmail_inbox(
     except GmailMailboxError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return EVAAPIResponse(status="ok", data=gmail_inbox_result_to_dict(result))
+
+
+@router.post("/integrations/gmail/watch", response_model=EVAAPIResponse)
+def register_gmail_watch(
+    service: GmailWatchService = Depends(get_gmail_watch_service),
+) -> EVAAPIResponse:
+    """Register Gmail users.watch for automatic Pub/Sub triggering."""
+
+    try:
+        state = service.register_watch()
+    except (GmailWatchConfigurationError, GmailWatchError, GmailMailboxError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EVAAPIResponse(status="ok", data=gmail_watch_state_to_dict(state))
+
+
+@router.post("/integrations/gmail/watch/renew", response_model=EVAAPIResponse)
+def renew_gmail_watch(
+    service: GmailWatchService = Depends(get_gmail_watch_service),
+) -> EVAAPIResponse:
+    """Renew the Gmail watch when it is missing or close to expiration."""
+
+    try:
+        state = service.renew_watch_if_needed()
+    except (GmailWatchConfigurationError, GmailWatchError, GmailMailboxError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EVAAPIResponse(status="ok", data=gmail_watch_state_to_dict(state))
+
+
+@router.post("/integrations/gmail/pubsub/notifications", response_model=EVAAPIResponse)
+async def receive_gmail_pubsub_notification(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    service: GmailWatchService = Depends(get_gmail_watch_service),
+) -> EVAAPIResponse:
+    """Receive Gmail Pub/Sub push notifications and trigger processing."""
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise GmailWatchError("Pub/Sub notification payload must be a JSON object.")
+        notification = service.receive_pubsub_notification(payload)
+    except (GmailWatchConfigurationError, GmailWatchError, JSONDecodeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if notification.status != "duplicate":
+        background_tasks.add_task(service.process_notification, notification.notification_id)
+    return EVAAPIResponse(status="ok", data=gmail_pubsub_notification_to_dict(notification))
 
 
 @router.post("/integrations/gmail/inbox-processing-runs", response_model=EVAAPIResponse)

@@ -1,6 +1,6 @@
 # Gmail OAuth And Inbox Integration
 
-This document describes EVA's backend-owned Gmail integration. It supports OAuth authorization, stored refresh-token reuse, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, and manual deterministic Gmail inbox processing. It does not configure Gmail Pub/Sub, scheduled/background execution, automatic supplier awards, or AI services.
+This document describes EVA's backend-owned Gmail integration. It supports OAuth authorization, stored refresh-token reuse, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, and Gmail Pub/Sub-triggered automatic processing. It does not implement full Google OIDC JWT verification for Pub/Sub push, durable external/background workers, automatic scheduled watch renewal, automatic supplier awards, or AI services.
 
 ## Purpose
 
@@ -31,6 +31,9 @@ The Gmail OAuth flow lets an administrator authorize EVA to access a Gmail mailb
 | `GET /integrations/gmail/award-recommendations` | List persisted Gmail award recommendations. |
 | `GET /integrations/gmail/award-recommendations/{recommendation_id}` | Return one persisted Gmail award recommendation. |
 | `GET /integrations/gmail/supplier-comparisons/{comparison_id}/recommendation` | Return the persisted recommendation for one comparison. |
+| `POST /integrations/gmail/watch` | Register Gmail `users.watch` for the configured account and Pub/Sub topic. |
+| `POST /integrations/gmail/watch/renew` | Renew the Gmail watch when missing or near expiration. |
+| `POST /integrations/gmail/pubsub/notifications` | Receive Google Cloud Pub/Sub push notifications and trigger processing from Gmail History API. |
 | `POST /integrations/gmail/inbox-processing-runs` | Manually trigger deterministic Gmail inbox processing. |
 | `GET /integrations/gmail/inbox-processing-runs` | List persisted Gmail inbox processing runs. |
 | `GET /integrations/gmail/inbox-processing-runs/{processing_run_id}` | Return one Gmail inbox processing run. |
@@ -61,6 +64,12 @@ GMAIL_PROCESSING_QUERY_MAX_CHARS=500
 GMAIL_PROCESSING_ERROR_MAX_CHARS=500
 GMAIL_PROCESSING_PIPELINE_VERSION=v1
 GMAIL_PROCESSING_ACCOUNT_IDENTITY=gmail-default
+GMAIL_PUBSUB_TOPIC_NAME=projects/your-google-project/topics/eva-gmail-supplier-intake
+GMAIL_PUBSUB_SUBSCRIPTION_NAME=projects/your-google-project/subscriptions/eva-gmail-supplier-intake-push
+GMAIL_PUBSUB_WEBHOOK_URL=https://your-public-host.example.com/integrations/gmail/pubsub/notifications
+GMAIL_WATCH_LABEL_IDS=INBOX
+GMAIL_WATCH_RENEWAL_LEAD_HOURS=24
+GMAIL_HISTORY_MAX_MESSAGES=100
 ```
 
 The OAuth callback is backend-owned because EVA must keep the client secret and refresh token out of the browser.
@@ -533,6 +542,110 @@ curl "http://localhost:8000/integrations/gmail/inbox-processing-runs/PROCESSING_
 curl "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/processing-history"
 ```
 
+## Automatic Gmail Pub/Sub Triggering
+
+EVA can register Gmail `users.watch` for the connected procurement mailbox and receive Google Cloud Pub/Sub push notifications when the watched mailbox changes.
+
+Register or renew the watch:
+
+```bash
+curl -X POST "http://localhost:8000/integrations/gmail/watch"
+curl -X POST "http://localhost:8000/integrations/gmail/watch/renew"
+```
+
+The watch endpoint uses the stored Gmail refresh token, reads the authenticated Gmail profile, calls Gmail `users.watch`, and persists an account-scoped cursor in `gmail_watch_states`:
+
+- `account_identity` from `GMAIL_PROCESSING_ACCOUNT_IDENTITY`;
+- trusted Gmail `email_address` from `users.me.profile`;
+- Pub/Sub `topic_name`;
+- watched `label_ids`, default `INBOX`;
+- latest Gmail `history_id`;
+- watch `expiration`;
+- active flag and timestamps.
+
+Gmail watches expire. `POST /integrations/gmail/watch/renew` is explicit and testable; it renews only when the watch is missing, inactive, or within `GMAIL_WATCH_RENEWAL_LEAD_HOURS` of expiration. EVA does not assume Gmail watches are permanent.
+
+Configure Google Cloud Pub/Sub push delivery to:
+
+```text
+https://your-public-host.example.com/integrations/gmail/pubsub/notifications
+```
+
+Local development usually needs a tunnel such as ngrok or Cloudflare Tunnel because Google Pub/Sub must reach a public HTTPS endpoint.
+
+Pub/Sub push endpoint:
+
+```bash
+curl -X POST "http://localhost:8000/integrations/gmail/pubsub/notifications" \
+  -H "Content-Type: application/json" \
+  -d "{\"message\":{\"messageId\":\"PUBSUB_MESSAGE_ID\",\"data\":\"BASE64_JSON\"},\"subscription\":\"projects/your-google-project/subscriptions/eva-gmail-supplier-intake-push\"}"
+```
+
+The Pub/Sub `message.data` field must decode to JSON similar to:
+
+```json
+{
+  "emailAddress": "procurement@example.com",
+  "historyId": "123456"
+}
+```
+
+Webhook behavior:
+
+- validates the Pub/Sub envelope and base64 payload;
+- requires the incoming `subscription` to exactly match `GMAIL_PUBSUB_SUBSCRIPTION_NAME`;
+- requires the notification `emailAddress` to match the Gmail account bound during watch registration;
+- persists a notification record in `gmail_pubsub_notifications`;
+- deduplicates by account identity, Pub/Sub message ID, and Gmail history ID;
+- acknowledges valid notifications quickly;
+- schedules processing through FastAPI background tasks;
+- never logs OAuth tokens, authorization headers, refresh tokens, attachment bytes, or raw Google error bodies.
+
+Processing behavior:
+
+- reads the previous account-scoped Gmail history cursor from `gmail_watch_states`;
+- calls Gmail History API from the stored cursor;
+- extracts newly added inbox message IDs from `messagesAdded`;
+- ignores unrelated history changes such as label updates;
+- deduplicates message IDs;
+- calls the existing `GmailInboxProcessingService` with explicit message IDs;
+- updates the stored history cursor only after safe processing or a safe no-op;
+- leaves the cursor unchanged when Gmail reports an expired or invalid history cursor.
+
+Failure and retry behavior:
+
+- malformed Pub/Sub payloads return HTTP `400`;
+- unexpected Pub/Sub subscriptions return HTTP `400`;
+- Gmail mailbox/account mismatches return HTTP `400`;
+- duplicate notifications return `status="duplicate"` and do not retrigger processing;
+- duplicate or stale history updates are ignored;
+- temporary Gmail API, OAuth refresh, or processing configuration failures are persisted as safe notification failures;
+- one failed Gmail message remains isolated inside the existing processing run and does not block other messages;
+- when Gmail history expires, renew the watch and run a manual backfill with `POST /integrations/gmail/inbox-processing-runs`.
+
+Durability boundary:
+
+- EVA persists accepted notifications before returning HTTP `200`;
+- `GmailWatchService.recover_pending_notifications()` can resume persisted `pending` or retryable `failed` notifications idempotently after an application restart;
+- the current FastAPI endpoint schedules in-process background handling after acknowledgement;
+- a production deployment should run a durable worker or scheduler that periodically calls the recovery method and renews watches before expiration.
+
+Security boundary:
+
+- this implementation enforces configured subscription matching and trusted Gmail account binding;
+- full Google-signed OIDC JWT verification for authenticated Pub/Sub push is not implemented in this phase;
+- in production, configure authenticated Pub/Sub push and add cryptographic JWT validation for issuer, audience (`GMAIL_PUBSUB_WEBHOOK_URL`), and expected service account before exposing the endpoint publicly.
+
+Persistence tables:
+
+- `gmail_watch_states`
+- `gmail_pubsub_notifications`
+- existing `gmail_inbox_processing_runs`
+- existing `gmail_inbox_processing_messages`
+- existing `gmail_inbox_processing_stages`
+
+Manual processing remains available and is useful for dry-runs, backfills, retrying failed messages, or explicitly forcing deterministic reprocessing. Automatic Pub/Sub triggering is only the event source; it reuses the same processing pipeline and persistence history.
+
 ## Google Cloud OAuth Configuration
 
 Create or update a Google Cloud OAuth client for a web application.
@@ -561,7 +674,9 @@ For production, replace SQLite token storage with an encrypted secret store or v
 
 ## Current Limitations
 
-- Gmail Pub/Sub push notifications are not implemented.
-- Scheduled/background execution is not implemented.
+- Full Google OIDC JWT verification for authenticated Pub/Sub push is not implemented.
+- Durable external/background worker execution is not implemented.
+- Automatic scheduled Gmail watch renewal is not implemented.
+- Production Google Cloud Pub/Sub infrastructure provisioning is not included.
 - Automatic supplier award execution is not implemented.
 - AI analysis is not invoked by this integration.

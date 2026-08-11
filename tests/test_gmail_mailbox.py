@@ -5,6 +5,7 @@ import unittest
 import urllib.error
 import zipfile
 from dataclasses import replace
+from datetime import datetime, timedelta
 from json import JSONDecodeError
 from pathlib import Path
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from src.api.routes import (
     get_gmail_inbox_processing_repository,
     get_gmail_inbox_processing_service,
     get_gmail_mailbox_service,
+    get_gmail_watch_service,
     get_gmail_award_recommendation_repository,
     get_gmail_award_recommendation_service,
     get_gmail_supplier_evaluation_repository,
@@ -44,6 +46,9 @@ from src.integrations.gmail import (
     GmailInboxProcessingConfigurationError,
     GmailInboxProcessingRequest,
     GmailInboxProcessingService,
+    GmailWatchConfig,
+    GmailWatchError,
+    GmailWatchService,
     GmailMailboxError,
     GmailMailboxService,
     GmailMessageReference,
@@ -67,6 +72,7 @@ from src.persistence import (
     SQLiteGmailOAuthTokenRepository,
     SQLiteGmailAwardRecommendationRepository,
     SQLiteGmailInboxProcessingRepository,
+    SQLiteGmailWatchRepository,
     SQLiteGmailSupplierComparisonRepository,
     SQLiteGmailSupplierEvaluationRepository,
     SQLiteGmailSupplierResponseRepository,
@@ -364,6 +370,71 @@ class ProcessingMailboxService:
             content=b"Total: 900 EUR\nTender reference: RFP-PROC\nWarranty: 24 months",
             size_bytes=68,
         )
+
+
+class WatchMailboxService(ProcessingMailboxService):
+    def __init__(
+        self,
+        messages: dict[str, GmailFullMessage],
+        *,
+        failing_full_messages: set[str] | None = None,
+        failing_attachments: set[str] | None = None,
+    ) -> None:
+        super().__init__(
+            messages,
+            failing_full_messages=failing_full_messages,
+            failing_attachments=failing_attachments,
+        )
+        self.refresh_calls = 0
+
+    def refresh_access_token(self) -> str:
+        self.refresh_calls += 1
+        return "fresh-access-token"
+
+
+class FakeGmailWatchTransport:
+    def __init__(self) -> None:
+        self.post_calls: list[tuple[str, dict[str, object]]] = []
+        self.get_calls: list[str] = []
+        self.watch_response = {
+            "historyId": "100",
+            "expiration": "1893456000000",
+        }
+        self.profile_response = {"emailAddress": "procurement@example.com"}
+        self.history_response: dict[str, object] = {
+            "historyId": "105",
+            "history": [
+                {
+                    "messagesAdded": [
+                        {"message": {"id": "MSG-PROC-1", "threadId": "THREAD-1"}},
+                        {"message": {"id": "MSG-PROC-2", "threadId": "THREAD-2"}},
+                    ]
+                }
+            ],
+        }
+
+    def post_json(
+        self,
+        url: str,
+        headers: dict[str, str],
+        payload: dict[str, object],
+        timeout_seconds: int,
+    ) -> dict[str, object]:
+        _ = headers, timeout_seconds
+        self.post_calls.append((url, dict(payload)))
+        return dict(self.watch_response)
+
+    def get_json(
+        self,
+        url: str,
+        headers: dict[str, str],
+        timeout_seconds: int,
+    ) -> dict[str, object]:
+        _ = headers, timeout_seconds
+        self.get_calls.append(url)
+        if url.endswith("/users/me/profile"):
+            return dict(self.profile_response)
+        return dict(self.history_response)
 
 
 class EchoDocumentExtractor:
@@ -4859,6 +4930,254 @@ class GmailMailboxTests(unittest.TestCase):
         self.assertNotIn("raw MIME body", safe_error)
         self.assertEqual(repositories["responses"].count_responses(), 0)
 
+    def test_gmail_watch_registration_persists_cursor(self) -> None:
+        service, repository, transport, _processing, _mailbox = self._watch_service()
+
+        state = service.register_watch()
+
+        self.assertEqual(state.account_identity, "gmail-default")
+        self.assertEqual(state.email_address, "procurement@example.com")
+        self.assertEqual(state.history_id, "100")
+        self.assertTrue(state.active)
+        self.assertEqual(repository.get_watch_state("gmail-default"), state)
+        self.assertEqual(transport.post_calls[0][1]["topicName"], "projects/eva/topics/gmail")
+        self.assertEqual(transport.post_calls[0][1]["labelIds"], ["INBOX"])
+        self.assertIn("/users/me/profile", transport.get_calls[0])
+
+    def test_gmail_watch_renewal_reuses_active_watch(self) -> None:
+        service, _repository, transport, _processing, _mailbox = self._watch_service()
+        state = service.register_watch()
+
+        renewed = service.renew_watch_if_needed()
+
+        self.assertEqual(renewed.history_id, state.history_id)
+        self.assertEqual(len(transport.post_calls), 1)
+
+    def test_gmail_watch_renewal_refreshes_expiring_watch(self) -> None:
+        service, _repository, transport, _processing, _mailbox = self._watch_service()
+        state = service.register_watch()
+        transport.watch_response = {
+            "historyId": "200",
+            "expiration": "1893542400000",
+        }
+
+        renewed = service.renew_watch_if_needed(now=datetime.fromisoformat(state.expiration) - timedelta(hours=1))
+
+        self.assertEqual(renewed.history_id, "200")
+        self.assertEqual(len(transport.post_calls), 2)
+
+    def test_gmail_pubsub_valid_notification_triggers_processing(self) -> None:
+        service, repository, _transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-1", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "processed")
+        self.assertIsNotNone(processed.processing_run_id)
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "105")
+
+    def test_gmail_pubsub_malformed_notification_rejected(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+
+        with self.assertRaises(GmailWatchError):
+            service.receive_pubsub_notification({"message": {"messageId": "PUB-1"}})
+
+        self.assertEqual(repository.count_notifications(), 0)
+
+    def test_gmail_pubsub_wrong_subscription_rejected(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+
+        with self.assertRaises(GmailWatchError):
+            service.receive_pubsub_notification(
+                _pubsub_payload(
+                    "PUB-WRONG-SUB",
+                    "105",
+                    subscription="projects/eva/subscriptions/other",
+                )
+            )
+
+        self.assertEqual(repository.count_notifications(), 0)
+
+    def test_gmail_pubsub_valid_configured_subscription_accepted(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+
+        notification = service.receive_pubsub_notification(
+            _pubsub_payload(
+                "PUB-VALID-SUB",
+                "105",
+                subscription="projects/eva/subscriptions/gmail-push",
+            )
+        )
+
+        self.assertEqual(notification.status, "pending")
+        self.assertEqual(repository.count_notifications(status="pending"), 1)
+
+    def test_gmail_pubsub_mailbox_mismatch_rejected(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+
+        with self.assertRaises(GmailWatchError):
+            service.receive_pubsub_notification(
+                _pubsub_payload("PUB-WRONG-MAILBOX", "105", email_address="other@example.com")
+            )
+
+        self.assertEqual(repository.count_notifications(), 0)
+
+    def test_gmail_pubsub_duplicate_notification_is_idempotent(self) -> None:
+        service, repository, _transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+
+        first = service.receive_pubsub_notification(_pubsub_payload("PUB-1", "105"))
+        duplicate = service.receive_pubsub_notification(_pubsub_payload("PUB-1", "105"))
+        service.process_notification(first.notification_id)
+
+        self.assertEqual(duplicate.status, "duplicate")
+        self.assertEqual(repository.count_notifications(), 1)
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+
+    def test_gmail_pubsub_duplicate_validated_notification_is_idempotent(self) -> None:
+        service, repository, _transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+
+        payload = _pubsub_payload("PUB-AUTH-DUP", "105")
+        first = service.receive_pubsub_notification(payload)
+        service.process_notification(first.notification_id)
+        duplicate = service.receive_pubsub_notification(payload)
+        duplicate_processed = service.process_notification(duplicate.notification_id)
+
+        self.assertEqual(duplicate.status, "duplicate")
+        self.assertEqual(duplicate_processed.status, "processed")
+        self.assertEqual(repository.count_notifications(), 1)
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+
+    def test_gmail_pubsub_pending_notification_recovery_is_idempotent(self) -> None:
+        service, repository, _transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-RECOVER", "105"))
+
+        recovered = service.recover_pending_notifications()
+        recovered_again = service.recover_pending_notifications()
+
+        self.assertEqual([item.notification_id for item in recovered], [notification.notification_id])
+        self.assertEqual(recovered[0].status, "processed")
+        self.assertEqual(recovered_again, [])
+        self.assertEqual(repository.count_notifications(status="processed"), 1)
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+
+    def test_gmail_history_ignores_irrelevant_changes(self) -> None:
+        service, repository, transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        transport.history_response = {"historyId": "106", "history": [{"labelsAdded": []}]}
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-2", "106"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "ignored")
+        self.assertIsNone(processed.processing_run_id)
+        self.assertEqual(mailbox.full_message_calls, [])
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "106")
+
+    def test_gmail_history_retrieval_deduplicates_multiple_new_messages(self) -> None:
+        service, repository, transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        transport.history_response = {
+            "historyId": "108",
+            "history": [
+                {"messagesAdded": [{"message": {"id": "MSG-PROC-1"}}]},
+                {
+                    "messagesAdded": [
+                        {"message": {"id": "MSG-PROC-1"}},
+                        {"message": {"id": "MSG-PROC-2"}},
+                    ]
+                },
+            ],
+        }
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-3", "108"))
+
+        service.process_notification(notification.notification_id)
+
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+        self.assertEqual(repository.count_notifications(status="processed"), 1)
+
+    def test_gmail_history_processing_failure_isolated_by_existing_pipeline(self) -> None:
+        service, _repository, _transport, _processing, _mailbox = self._watch_service(
+            failing_full_messages={"MSG-PROC-1"}
+        )
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-4", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "processed")
+        run = service.processing_service.processing_repository.get_run(processed.processing_run_id)
+        self.assertEqual(run.processing_status, "partially_failed")
+        self.assertEqual(run.failed_message_count, 1)
+        self.assertEqual(run.processed_message_count, 1)
+
+    def test_gmail_history_cursor_expired_does_not_advance_cursor(self) -> None:
+        class ExpiredHistoryTransport(FakeGmailWatchTransport):
+            def get_json(self, url: str, headers: dict[str, str], timeout_seconds: int) -> dict[str, object]:
+                _ = headers, timeout_seconds
+                if url.endswith("/users/me/profile"):
+                    return dict(self.profile_response)
+                raise urllib.error.HTTPError(
+                    url=url,
+                    code=404,
+                    msg="Not Found",
+                    hdrs=None,
+                    fp=None,
+                )
+
+        service, repository, _transport, _processing, _mailbox = self._watch_service(
+            transport=ExpiredHistoryTransport()
+        )
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-5", "109"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "failed")
+        self.assertIn("history cursor expired", processed.safe_error)
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "100")
+
+    def test_gmail_watch_account_isolation(self) -> None:
+        service_a, repository, _transport_a, _processing_a, _mailbox_a = self._watch_service(
+            account_identity="mailbox-a"
+        )
+        service_b, _repository, _transport_b, _processing_b, _mailbox_b = self._watch_service(
+            account_identity="mailbox-b",
+            repository=repository,
+        )
+
+        state_a = service_a.register_watch()
+        state_b = service_b.register_watch()
+
+        self.assertEqual(state_a.account_identity, "mailbox-a")
+        self.assertEqual(state_b.account_identity, "mailbox-b")
+        self.assertIsNotNone(repository.get_watch_state("mailbox-a"))
+        self.assertIsNotNone(repository.get_watch_state("mailbox-b"))
+
+    def test_api_gmail_pubsub_notification_endpoint_acknowledges_and_processes(self) -> None:
+        app = create_app()
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        app.dependency_overrides[get_gmail_watch_service] = lambda: service
+        client = TestClient(app)
+
+        response = client.post(
+            "/integrations/gmail/pubsub/notifications",
+            json=_pubsub_payload("PUB-API", "105"),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["status"], "pending")
+        self.assertEqual(repository.count_notifications(status="processed"), 1)
+        app.dependency_overrides.clear()
+
     def test_gmail_inbox_processing_repository_recreation_and_history(self) -> None:
         service, _repositories, _mailbox = self._processing_service(
             {"MSG-PROC-1": _processing_supplier_message("MSG-PROC-1")}
@@ -4926,7 +5245,9 @@ class GmailMailboxTests(unittest.TestCase):
 
         self.assertIn("manual deterministic Gmail inbox processing", readme)
         self.assertIn("dry-run", gmail_doc)
-        self.assertIn("Gmail Pub/Sub push notifications", gmail_doc)
+        self.assertIn("Gmail Pub/Sub-triggered automatic processing", gmail_doc)
+        self.assertNotIn("Gmail Pub/Sub push notifications are not implemented", gmail_doc)
+        self.assertNotIn("does not implement Gmail Pub/Sub push notifications", readme)
 
     def test_api_inbox_endpoint_reports_missing_authorization(self) -> None:
         service = GmailMailboxService(
@@ -4992,6 +5313,53 @@ class GmailMailboxTests(unittest.TestCase):
             ),
         )
         return service, repositories, mailbox
+
+    def _watch_service(
+        self,
+        *,
+        account_identity: str = "gmail-default",
+        repository: SQLiteGmailWatchRepository | None = None,
+        transport: FakeGmailWatchTransport | None = None,
+        failing_full_messages: set[str] | None = None,
+    ):
+        messages = {
+            "MSG-PROC-1": _processing_supplier_message(
+                "MSG-PROC-1",
+                sender="Alpha <alpha@example.com>",
+                total="1000",
+            ),
+            "MSG-PROC-2": _processing_supplier_message(
+                "MSG-PROC-2",
+                sender="Bravo <bravo@example.com>",
+                total="900",
+            ),
+        }
+        processing_service, repositories, _mailbox = self._processing_service(
+            messages,
+            failing_full_messages=failing_full_messages,
+            account_identity=account_identity,
+        )
+        mailbox = WatchMailboxService(
+            messages,
+            failing_full_messages=failing_full_messages,
+        )
+        processing_service.mailbox_service = mailbox
+        watch_repository = repository or SQLiteGmailWatchRepository(self.database)
+        watch_transport = transport or FakeGmailWatchTransport()
+        service = GmailWatchService(
+            mailbox_service=mailbox,
+            processing_service=processing_service,
+            repository=watch_repository,
+            config=GmailWatchConfig(
+                account_identity=account_identity,
+                topic_name="projects/eva/topics/gmail",
+                subscription_name="projects/eva/subscriptions/gmail-push",
+                webhook_url="https://example.com/integrations/gmail/pubsub/notifications",
+                label_ids=("INBOX",),
+            ),
+            transport=watch_transport,
+        )
+        return service, watch_repository, watch_transport, processing_service, mailbox
 
     def _save_refresh_token(self) -> None:
         self.token_repository.save_token(
@@ -5326,6 +5694,37 @@ def _summary_from_message(message: GmailFullMessage) -> GmailMessageSummary:
         received_date=message.received_date,
         snippet=message.snippet,
     )
+
+
+def _pubsub_payload(
+    message_id: str,
+    history_id: str,
+    *,
+    email_address: str = "procurement@example.com",
+    subscription: str = "projects/eva/subscriptions/gmail-push",
+) -> dict[str, object]:
+    data = base64.urlsafe_b64encode(
+        json_bytes(
+            {
+                "emailAddress": email_address,
+                "historyId": history_id,
+            }
+        )
+    ).decode("ascii").rstrip("=")
+    return {
+        "message": {
+            "messageId": message_id,
+            "data": data,
+            "publishTime": "2026-08-10T12:00:00Z",
+        },
+        "subscription": subscription,
+    }
+
+
+def json_bytes(payload: dict[str, object]) -> bytes:
+    import json
+
+    return json.dumps(payload, sort_keys=True).encode("utf-8")
 
 
 def _processing_supplier_message(

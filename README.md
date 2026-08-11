@@ -2936,7 +2936,7 @@ Webhook-specific setup is documented in [docs/microsoft_graph_supplier_email_ing
 
 ### Gmail OAuth Integration
 
-EVA includes a backend-owned Gmail integration for OAuth authorization, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, and manual deterministic Gmail inbox processing. The backend stores the refresh token, refreshes access tokens automatically, and keeps Google secrets out of the browser. This phase does not implement Gmail Pub/Sub push notifications, scheduled/background execution, automatic supplier award execution, or AI analysis.
+EVA includes a backend-owned Gmail integration for OAuth authorization, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, and Gmail Pub/Sub-triggered automatic processing. The backend stores the refresh token, refreshes access tokens automatically, and keeps Google secrets out of the browser. This phase does not implement full Google OIDC JWT verification for Pub/Sub push, durable external/background workers, automatic scheduled watch renewal, automatic supplier award execution, or AI analysis.
 
 Environment variables:
 
@@ -2963,6 +2963,12 @@ GMAIL_PROCESSING_QUERY_MAX_CHARS=500
 GMAIL_PROCESSING_ERROR_MAX_CHARS=500
 GMAIL_PROCESSING_PIPELINE_VERSION=v1
 GMAIL_PROCESSING_ACCOUNT_IDENTITY=gmail-default
+GMAIL_PUBSUB_TOPIC_NAME=projects/your-google-project/topics/eva-gmail-supplier-intake
+GMAIL_PUBSUB_SUBSCRIPTION_NAME=projects/your-google-project/subscriptions/eva-gmail-supplier-intake-push
+GMAIL_PUBSUB_WEBHOOK_URL=https://your-public-host.example.com/integrations/gmail/pubsub/notifications
+GMAIL_WATCH_LABEL_IDS=INBOX
+GMAIL_WATCH_RENEWAL_LEAD_HOURS=24
+GMAIL_HISTORY_MAX_MESSAGES=100
 ```
 
 Gmail OAuth endpoints:
@@ -3124,7 +3130,7 @@ curl "http://localhost:8000/integrations/gmail/supplier-comparisons/COMPARISON_I
 
 Award recommendation is deterministic decision support only. EVA recommends a supplier only when the comparison is valid, the ranked supplier snapshot still matches the persisted evaluations, at least two suppliers are compared, the first-ranked supplier has no mandatory failures, its evaluation status is `completed` or `completed_with_warnings`, and no blocking validation errors exist. Supplier identity must match between the ranked snapshot and linked persisted evaluation; the displayed recommended supplier is sourced from the persisted evaluation after validation. Single-supplier comparisons return `recommendation_status="insufficient_data"` because competitive evidence is unavailable. Each comparison is bound to the exact evaluation source state used to create it. If evaluations are changed or regenerated, create a new supplier comparison before requesting a recommendation; stale comparison/evaluation combinations and legacy comparisons without an evaluation-source hash are rejected. Recommendation IDs include deterministic hashes of the persisted comparison snapshot and exact linked evaluation state, so changing recommendation-relevant source data creates a distinct recommendation record instead of overwriting history. Rank-1 evaluation warnings propagate to `recommendation_warnings` and produce `supported_with_warnings` unless the recommendation is blocked or insufficient. Every recommendation has `requires_human_validation=true`; EVA never approves, accepts, or awards a supplier automatically.
 
-Manual deterministic Gmail inbox processing can orchestrate the implemented Gmail pipeline without Pub/Sub or background jobs:
+Manual deterministic Gmail inbox processing remains available for dry-runs, backfills, retrying failed messages, or explicitly forcing deterministic reprocessing:
 
 ```bash
 curl -X POST "http://localhost:8000/integrations/gmail/inbox-processing-runs" \
@@ -3142,7 +3148,24 @@ curl "http://localhost:8000/integrations/gmail/inbox-processing-runs/PROCESSING_
 curl "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/processing-history"
 ```
 
-Processing persistence tables are `gmail_inbox_processing_runs`, `gmail_inbox_processing_messages`, and `gmail_inbox_processing_stages`.
+Register or renew the Gmail Pub/Sub watch:
+
+```bash
+curl -X POST "http://localhost:8000/integrations/gmail/watch"
+curl -X POST "http://localhost:8000/integrations/gmail/watch/renew"
+```
+
+Configure Google Cloud Pub/Sub push delivery to:
+
+```text
+https://your-public-host.example.com/integrations/gmail/pubsub/notifications
+```
+
+The Pub/Sub endpoint validates the push envelope, requires the incoming `subscription` to exactly match `GMAIL_PUBSUB_SUBSCRIPTION_NAME`, requires the notification `emailAddress` to match the Gmail account bound during watch registration, decodes the Gmail history notification, deduplicates by Gmail account identity, Pub/Sub message ID, and Gmail history ID, acknowledges valid notifications quickly, then processes new Gmail messages through the existing deterministic inbox-processing service. The Gmail history cursor is advanced only after safe processing or when there are no relevant new messages. If Gmail reports that the history cursor has expired, renew the watch and run a manual backfill.
+
+Accepted notifications are persisted before the HTTP `200` acknowledgement. `GmailWatchService.recover_pending_notifications()` can resume persisted `pending` or retryable `failed` notifications idempotently after an application restart. The current API uses FastAPI in-process background tasks after acknowledgement; production deployments should add a durable worker or scheduler for notification recovery and scheduled watch renewal. Full Google-signed OIDC JWT verification for authenticated Pub/Sub push is not implemented in this phase, so production deployments should add cryptographic validation for issuer, audience (`GMAIL_PUBSUB_WEBHOOK_URL`), and expected service account before exposing the webhook publicly.
+
+Processing persistence tables are `gmail_inbox_processing_runs`, `gmail_inbox_processing_messages`, `gmail_inbox_processing_stages`, `gmail_watch_states`, and `gmail_pubsub_notifications`.
 
 More detail is available in [docs/gmail_oauth_integration.md](docs/gmail_oauth_integration.md).
 

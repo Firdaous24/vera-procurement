@@ -19,6 +19,7 @@ from .gmail_supplier_evaluation_repository import SQLiteGmailSupplierEvaluationR
 from .gmail_supplier_comparison_repository import SQLiteGmailSupplierComparisonRepository
 from .gmail_award_recommendation_repository import SQLiteGmailAwardRecommendationRepository
 from .gmail_inbox_processing_repository import SQLiteGmailInboxProcessingRepository
+from .gmail_watch_repository import SQLiteGmailWatchRepository
 from .microsoft_graph_notification_repository import (
     SQLiteMicrosoftGraphNotificationRepository,
     incoming_supplier_email_notification_to_dict,
@@ -71,6 +72,7 @@ __all__ = [
     "SQLiteGmailSupplierComparisonRepository",
     "SQLiteGmailAwardRecommendationRepository",
     "SQLiteGmailInboxProcessingRepository",
+    "SQLiteGmailWatchRepository",
     "SQLiteMicrosoftGraphNotificationRepository",
     "SQLiteOrchestrationRepository",
     "SQLiteProcurementLearningRepository",

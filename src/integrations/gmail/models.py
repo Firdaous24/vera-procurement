@@ -357,3 +357,57 @@ class GmailInboxProcessingRun:
     completed_at: str | None
     created_at: str
     updated_at: str
+
+
+@dataclass(frozen=True)
+class GmailWatchState:
+    """Persisted Gmail watch cursor for one mailbox account."""
+
+    account_identity: str
+    email_address: str | None
+    topic_name: str
+    label_ids: list[str]
+    history_id: str
+    expiration: str
+    active: bool
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class GmailPubSubNotification:
+    """Persisted Gmail Pub/Sub push notification."""
+
+    notification_id: str
+    dedupe_key: str
+    account_identity: str
+    email_address: str | None
+    pubsub_message_id: str
+    publish_time: str | None
+    subscription: str | None
+    history_id: str
+    status: str
+    processing_run_id: str | None
+    safe_error: str | None
+    received_at: str
+    updated_at: str
+    payload: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class GmailHistoryMessage:
+    """One message discovered from Gmail History API."""
+
+    message_id: str
+    thread_id: str | None = None
+
+
+@dataclass(frozen=True)
+class GmailHistoryResult:
+    """Parsed Gmail History API result."""
+
+    account_identity: str
+    start_history_id: str
+    latest_history_id: str
+    messages: list[GmailHistoryMessage]
+    warnings: list[str] = field(default_factory=list)

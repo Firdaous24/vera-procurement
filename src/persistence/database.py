@@ -567,6 +567,71 @@ class EVADatabase:
             )
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS gmail_watch_states (
+                    account_identity TEXT PRIMARY KEY,
+                    email_address TEXT,
+                    topic_name TEXT NOT NULL,
+                    label_ids_json TEXT NOT NULL,
+                    history_id TEXT NOT NULL,
+                    expiration TEXT NOT NULL,
+                    active INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    state_json TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS gmail_pubsub_notifications (
+                    notification_id TEXT PRIMARY KEY,
+                    dedupe_key TEXT NOT NULL UNIQUE,
+                    account_identity TEXT NOT NULL,
+                    email_address TEXT,
+                    pubsub_message_id TEXT NOT NULL,
+                    publish_time TEXT,
+                    subscription TEXT,
+                    history_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    processing_run_id TEXT,
+                    safe_error TEXT,
+                    received_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    notification_json TEXT NOT NULL
+                )
+                """
+            )
+            for column_name in [
+                "account_identity",
+                "history_id",
+                "expiration",
+                "active",
+                "updated_at",
+            ]:
+                connection.execute(
+                    f"""
+                    CREATE INDEX IF NOT EXISTS idx_gmail_watch_states_{column_name}
+                    ON gmail_watch_states({column_name})
+                    """
+                )
+            for column_name in [
+                "dedupe_key",
+                "account_identity",
+                "pubsub_message_id",
+                "history_id",
+                "status",
+                "processing_run_id",
+                "received_at",
+            ]:
+                connection.execute(
+                    f"""
+                    CREATE INDEX IF NOT EXISTS idx_gmail_pubsub_notifications_{column_name}
+                    ON gmail_pubsub_notifications({column_name})
+                    """
+                )
+            connection.execute(
+                """
                 CREATE TABLE IF NOT EXISTS gmail_supplier_responses (
                     response_id TEXT PRIMARY KEY,
                     message_id TEXT NOT NULL UNIQUE,
