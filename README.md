@@ -406,7 +406,7 @@ python -c "from src.llm import LLMClient, MockLLMProvider; from src.rag.models i
 
 ### 17. Run FastAPI API
 
-The FastAPI layer exposes EVA service methods over HTTP. It can optionally route selected endpoints through LangGraph workflows using feature flags. It does not implement authentication, a frontend UI, or file generation.
+The FastAPI layer exposes EVA service methods over HTTP. It can optionally route selected endpoints through LangGraph workflows using feature flags. Sensitive mutation and operational endpoints use EVA's centralized authentication and RBAC dependency layer. Local development can use explicit `X-EVA-*` identity headers from the frontend AuthContext only when `EVA_DEV_HEADER_AUTH_ENABLED=true`; the default is `false`. `X-EVA-*` headers are not a production authentication mechanism. Production Entra ID SSO remains a later integration step.
 
 Endpoints:
 
@@ -414,6 +414,20 @@ Endpoints:
 - `POST /eva/run`
 - `POST /eva/analyze-need`
 - `POST /eva/generate-specification`
+
+Authentication and RBAC:
+
+- `GET /health` remains public.
+- Sensitive mutations and operational views require an authenticated EVA principal.
+- Local development can use `X-EVA-User-Id`, `X-EVA-User-Email`, `X-EVA-Username`, and `X-EVA-Roles` headers supplied by the frontend development AuthContext only when `EVA_DEV_HEADER_AUTH_ENABLED=true`.
+- `EVA_DEV_HEADER_AUTH_ENABLED` defaults to `false`; when disabled, `X-EVA-*` headers are ignored and protected endpoints return `401` unless a production identity provider is configured.
+- Do not enable development header authentication in production or behind an untrusted network boundary.
+- Supported roles are `admin`, `procurement_manager`, `procurement_user`, and `reviewer`.
+- `admin` can access administrative integrations and cleanup operations.
+- `procurement_manager` can manage tenders, supplier assignments/evaluations, workflows, validation decisions, and managed actions.
+- `procurement_user` can create tenders and view supplier information, but cannot approve Human Validation.
+- `reviewer` can view supplier information and record Human Validation decisions.
+- Actor fields such as assignment, validation decision, and workflow human-action performer are stamped from the authenticated principal on the backend; request-body actor fields are retained only for backward-compatible schemas and are not trusted.
 - `POST /eva/compare-suppliers`
 - `POST /eva/generate-recommendation`
 - `POST /supplier/pipeline`
@@ -605,6 +619,39 @@ curl -X POST http://localhost:8000/eva/run \
 When `require_validation` is `true`, EVA runs the selected workflow, creates a pending validation record, and attaches validation metadata to the response. It does not approve, reject, award, or finalize the decision.
 
 The API runtime persists `/eva/run` orchestration history in SQLite. Each persisted run includes routing details, workflow name, validation linkage when applicable, source IDs, confidence score, status, errors, and ordered audit events. The response includes a `run_id` when history persistence is enabled.
+
+EVA also includes an additive central shared-state orchestrator for the planned multi-agent architecture. It does not replace existing endpoints or duplicate business logic. It carries stable references such as `procurement_project_id`, `tender_reference`, Gmail processing run IDs, supplier response IDs, unresolved supplier response IDs, evaluation IDs, comparison/recommendation IDs, human validation ID/status, warnings, errors, and audit trace IDs. Agent/node execution events are persisted separately for traceability.
+
+Central workflow APIs:
+
+```bash
+curl -X POST "http://localhost:8000/eva/workflows" \
+  -H "Content-Type: application/json" \
+  -d "{\"tender_reference\":\"RFP-2026-IT\",\"metadata\":{\"evaluation_matrix\":{\"matrix_id\":\"rfp-2026-it\",\"matrix_version\":\"v1\"}}}"
+
+curl "http://localhost:8000/eva/workflows/WORKFLOW_ID"
+
+curl "http://localhost:8000/eva/workflows/WORKFLOW_ID/events"
+
+curl -X POST "http://localhost:8000/eva/workflows/WORKFLOW_ID/resume" \
+  -H "Content-Type: application/json" \
+  -d "{\"updates\":{\"human_validation_status\":\"approved\"},\"human_action\":{\"type\":\"validation_decision\",\"performed_by\":\"buyer\"}}"
+```
+
+The central orchestrator maps existing capabilities into explicit agents: Need Analysis, Knowledge Retrieval, Specification Drafting, Tender Support, Mailbox Intake, Supplier Response Extraction, Supplier Evaluation, Recommendation, Human Validation, and Audit. It stops at explicit checkpoints such as `awaiting_tender_assignment`, `awaiting_evaluation_matrix`, and `awaiting_award_validation`. It never evaluates before supplier-response extraction and tender resolution, never compares across tenders, never recommends from stale/incompatible evaluations, and never creates a final supplier award automatically.
+
+Central workflow source-of-truth mapping:
+
+| Agent | Existing service/repository reused | Stable references written to shared state |
+| --- | --- | --- |
+| Need Analysis / Knowledge Retrieval | `ProcurementSessionService` backed by `SQLiteProcurementSessionRepository` | `procurement_project_id`, `need_profile_id`, evidence IDs, readiness metadata |
+| Specification Drafting | `EnterpriseAIBrainService` backed by `SQLiteAISpecificationRepository` | deterministic `specification_document_id`, requirements revision |
+| Tender Support | Tender Registry source of truth backed by `SQLiteSupplierPipelineRepository` generated-tender events | `tender_reference` and generated tender pipeline run events |
+| Mailbox Intake | `GmailInboxProcessingService` and `SQLiteGmailInboxProcessingRepository` | `gmail_processing_run_id`, supplier response IDs, current-run evaluation/comparison/recommendation IDs when already persisted |
+| Supplier Response Extraction | `SQLiteGmailSupplierResponseRepository` plus `TenderResolutionService` | resolved and unresolved supplier response IDs, canonical tender reference |
+| Supplier Evaluation | `SupplierResponseEvaluationService` and `SQLiteGmailSupplierEvaluationRepository` using the tender-specific matrix | deterministic evaluation IDs |
+| Comparison / Recommendation | `SupplierComparisonService`, `AwardRecommendationService`, and their SQLite repositories | deterministic comparison and recommendation IDs |
+| Human Validation | `ValidationService` backed by validation persistence when configured | pending validation ID/status; approval is read only from the persisted validation record |
 
 Example `/eva/run` response without validation:
 
@@ -2461,6 +2508,8 @@ Schema summary:
 - `award_decisions`: stores `decision_id`, unique `validation_id`, optional unique `pipeline_run_id`, decision status, tender reference, full award decision JSON snapshot, and creation timestamp.
 - `orchestration_runs`: stores `run_id`, request text, requested and selected operation, inferred flag, routing reason, workflow name, request metadata, validation linkage, response request ID, source IDs, confidence score, status, error details, and timestamps.
 - `orchestration_events`: stores ordered event records for each run, including event type, sequence, timestamp, and payload JSON.
+- `eva_workflow_states`: stores the central multi-agent shared state, including stable references to procurement project, tender, Gmail processing, supplier responses, evaluations, comparison, recommendation, validation, warnings, errors, and timestamps.
+- `eva_workflow_events`: stores immutable ordered agent/node execution events for the central shared-state workflow.
 - `supplier_pipeline_runs`: stores `pipeline_run_id`, mailbox counts, supplier counts, best supplier, tender reference, ranking snapshot JSON, award recommendation snapshot JSON, validation linkage, status, error details, and timestamps.
 - `supplier_pipeline_events`: stores ordered supplier pipeline audit events including mailbox scan, submission detection, extraction, evaluation, ranking, validation linkage, completion, and failure events.
 
@@ -2848,9 +2897,9 @@ curl -X POST http://localhost:8000/procurement/sessions/{session_id}/confirm-che
 
 Current limitations:
 
-- authentication and session handling are not implemented yet;
+- Entra ID SSO, enterprise group mapping, and organization mapping are not implemented yet; the current RBAC layer uses a development-compatible authenticated principal abstraction;
 - Enterprise AI Brain generation jobs are persisted with progress, retry, resume, and cancellation endpoints, but execution is still in-process rather than a separate background worker queue;
-- targeted section regeneration and full RBAC enforcement remain future hardening work;
+- targeted section regeneration remains future hardening work;
 - assign, acknowledge, start, resolve, and dismiss are exposed in the Managed Action Detail screen, while reopen remains backend-only in this UI pass;
 - frontend dependency installation and build require Node.js and npm on the developer machine.
 
@@ -2936,7 +2985,7 @@ Webhook-specific setup is documented in [docs/microsoft_graph_supplier_email_ing
 
 ### Gmail OAuth Integration
 
-EVA includes a backend-owned Gmail integration for OAuth authorization, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, and Gmail Pub/Sub-triggered automatic processing. The backend stores the refresh token, refreshes access tokens automatically, and keeps Google secrets out of the browser. This phase does not implement full Google OIDC JWT verification for Pub/Sub push, durable external/background workers, automatic scheduled watch renewal, automatic supplier award execution, or AI analysis.
+EVA includes a backend-owned Gmail integration for OAuth authorization, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, authenticated Gmail Pub/Sub-triggered automatic processing, in-process pending-notification recovery, and in-process Gmail watch renewal. The backend stores the refresh token, refreshes access tokens automatically, and keeps Google secrets out of the browser. This phase does not provision Google Cloud Pub/Sub infrastructure, execute automatic supplier awards, or invoke AI analysis.
 
 Environment variables:
 
@@ -2966,8 +3015,17 @@ GMAIL_PROCESSING_ACCOUNT_IDENTITY=gmail-default
 GMAIL_PUBSUB_TOPIC_NAME=projects/your-google-project/topics/eva-gmail-supplier-intake
 GMAIL_PUBSUB_SUBSCRIPTION_NAME=projects/your-google-project/subscriptions/eva-gmail-supplier-intake-push
 GMAIL_PUBSUB_WEBHOOK_URL=https://your-public-host.example.com/integrations/gmail/pubsub/notifications
+GMAIL_PUBSUB_OIDC_AUDIENCE=https://your-public-host.example.com/integrations/gmail/pubsub/notifications
+GMAIL_PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL=eva-pubsub-push@your-google-project.iam.gserviceaccount.com
+GMAIL_PUBSUB_RECOVERY_ENABLED=true
+GMAIL_PUBSUB_RECOVERY_INTERVAL_SECONDS=60
+GMAIL_PUBSUB_RECOVERY_BATCH_SIZE=25
+GMAIL_PUBSUB_NOTIFICATION_MAX_ATTEMPTS=5
 GMAIL_WATCH_LABEL_IDS=INBOX
 GMAIL_WATCH_RENEWAL_LEAD_HOURS=24
+GMAIL_WATCH_AUTO_RENEW_ENABLED=true
+GMAIL_WATCH_RENEW_CHECK_INTERVAL_SECONDS=3600
+GMAIL_WATCH_RENEW_BEFORE_SECONDS=86400
 GMAIL_HISTORY_MAX_MESSAGES=100
 ```
 
@@ -3138,7 +3196,26 @@ curl -X POST "http://localhost:8000/integrations/gmail/inbox-processing-runs" \
   -d "{\"query\":\"newer_than:7d\",\"max_messages\":50,\"dry_run\":true}"
 ```
 
-For each candidate message, the processor records stages for metadata, supplier classification, full message retrieval, attachment handling, document extraction, supplier-response extraction, and supplier evaluation. After message processing, it groups successful current-run evaluations by tender reference and attempts deterministic comparison plus decision-support award recommendation from that exact current-run evaluation set only. Previously persisted evaluations for the same tender are not silently combined into a new processing run; process those messages again with `force_reprocess=true` when they should participate in a fresh comparison. `dry_run=true` performs metadata discovery and classification only; it does not download attachments, extract documents, persist supplier responses, create evaluations, comparisons, or recommendations. Reprocessing is idempotent by Gmail account identity, message ID, and `GMAIL_PROCESSING_PIPELINE_VERSION`; completed messages are skipped unless `force_reprocess=true`, and downstream deterministic IDs still prevent duplicate supplier records. Message failures are isolated and returned as safe errors while unrelated messages continue.
+For each candidate message, the processor records stages for metadata, supplier classification, full message retrieval, attachment handling, document extraction, supplier-response extraction, and supplier evaluation. The canonical tender identity is the existing persisted `tender_reference` used by the Procurement Assistant `Save as Tender` bridge, Tender Registry, supplier pipeline history, Gmail supplier response, evaluation, comparison, recommendation, and Human Validation records. Gmail supplier responses are resolved only to tenders already present in the Tender Registry; EVA does not treat a free-text supplier reference as proof that a tender exists.
+
+When a supplier response contains an exact existing tender reference, EVA links the response to that tender and loads the tender-specific evaluation matrix from the generated tender metadata before evaluation. If the tender cannot be resolved, or if multiple existing tenders match, the supplier response is persisted with `requires_human_tender_assignment=true` and evaluation is skipped safely. If a resolved tender has no usable evaluation matrix, evaluation is also skipped with a clear warning instead of falling back to demo/default percentages. After message processing, EVA groups successful current-run evaluations by tender reference and attempts deterministic comparison plus decision-support award recommendation from that exact current-run evaluation set only. Previously persisted evaluations for the same tender are not silently combined into a new processing run; process those messages again with `force_reprocess=true` when they should participate in a fresh comparison. `dry_run=true` performs metadata discovery and classification only; it does not download attachments, extract documents, persist supplier responses, create evaluations, comparisons, or recommendations. Reprocessing is idempotent by Gmail account identity, message ID, and `GMAIL_PROCESSING_PIPELINE_VERSION`; completed messages are skipped unless `force_reprocess=true`, and downstream deterministic IDs still prevent duplicate supplier records. Message failures are isolated and returned as safe errors while unrelated messages continue.
+
+Tender-scoped Gmail views:
+
+```bash
+curl "http://localhost:8000/tenders/RFP-2026-IT/gmail/supplier-responses"
+curl "http://localhost:8000/tenders/RFP-2026-IT/gmail/supplier-evaluations"
+curl "http://localhost:8000/tenders/RFP-2026-IT/gmail/latest-comparison"
+curl "http://localhost:8000/tenders/RFP-2026-IT/gmail/recommendation"
+```
+
+Manual assignment for unresolved or ambiguous supplier responses is explicit and traceable:
+
+```bash
+curl -X POST "http://localhost:8000/integrations/gmail/supplier-responses/RESPONSE_ID/assign-tender" \
+  -H "Content-Type: application/json" \
+  -d "{\"tender_reference\":\"RFP-2026-IT\",\"assigned_by\":\"buyer\",\"reason\":\"Supplier confirmed the reference.\"}"
+```
 
 Read processing history:
 
@@ -3161,13 +3238,19 @@ Configure Google Cloud Pub/Sub push delivery to:
 https://your-public-host.example.com/integrations/gmail/pubsub/notifications
 ```
 
-The Pub/Sub endpoint validates the push envelope, requires the incoming `subscription` to exactly match `GMAIL_PUBSUB_SUBSCRIPTION_NAME`, requires the notification `emailAddress` to match the Gmail account bound during watch registration, decodes the Gmail history notification, deduplicates by Gmail account identity, Pub/Sub message ID, and Gmail history ID, acknowledges valid notifications quickly, then processes new Gmail messages through the existing deterministic inbox-processing service. The Gmail history cursor is advanced only after safe processing or when there are no relevant new messages. If Gmail reports that the history cursor has expired, renew the watch and run a manual backfill.
+The Pub/Sub endpoint validates authenticated push OIDC tokens when `GMAIL_PUBSUB_OIDC_AUDIENCE` is configured, validates the push envelope, requires the incoming `subscription` to exactly match `GMAIL_PUBSUB_SUBSCRIPTION_NAME`, requires the notification `emailAddress` to match the Gmail account bound during watch registration, decodes the Gmail history notification, deduplicates by Gmail account identity, Pub/Sub message ID, and Gmail history ID, acknowledges valid notifications quickly, then processes new Gmail messages through the existing deterministic inbox-processing service. The Gmail history cursor is advanced only after safe processing or when there are no relevant new messages. If Gmail reports that the history cursor has expired, renew the watch and run a manual backfill.
 
-Accepted notifications are persisted before the HTTP `200` acknowledgement. `GmailWatchService.recover_pending_notifications()` can resume persisted `pending` or retryable `failed` notifications idempotently after an application restart. The current API uses FastAPI in-process background tasks after acknowledgement; production deployments should add a durable worker or scheduler for notification recovery and scheduled watch renewal. Full Google-signed OIDC JWT verification for authenticated Pub/Sub push is not implemented in this phase, so production deployments should add cryptographic validation for issuer, audience (`GMAIL_PUBSUB_WEBHOOK_URL`), and expected service account before exposing the webhook publicly.
+Accepted notifications are persisted before the HTTP `200` acknowledgement. FastAPI can start lightweight in-process maintenance loops that recover persisted `pending` or retryable `failed` notifications after restart and renew Gmail watches before expiration. Retryable failures use bounded backoff; terminal failures such as expired Gmail history cursors require watch renewal and manual backfill.
+
+Safe operational status:
+
+```bash
+curl "http://localhost:8000/integrations/gmail/pubsub/status"
+```
 
 Processing persistence tables are `gmail_inbox_processing_runs`, `gmail_inbox_processing_messages`, `gmail_inbox_processing_stages`, `gmail_watch_states`, and `gmail_pubsub_notifications`.
 
-More detail is available in [docs/gmail_oauth_integration.md](docs/gmail_oauth_integration.md).
+More detail is available in [docs/gmail_oauth_integration.md](docs/gmail_oauth_integration.md). For a live Gmail and Google Cloud Pub/Sub smoke test, use [docs/eva_smoke_test_checklist.md](docs/eva_smoke_test_checklist.md). Before release, use [docs/release_readiness_checklist.md](docs/release_readiness_checklist.md).
 
 Troubleshooting `ERR_CONNECTION_REFUSED` on `http://localhost:8000/docs`:
 

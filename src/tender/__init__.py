@@ -91,12 +91,19 @@ from .models import (
     TenderPortfolioSummary,
     TenderRegistryItem,
     TenderRegistryResult,
+    TenderResolutionResult,
+    TenderResolutionStatus,
 )
 from .registry_service import (
     TenderRegistryService,
     tender_portfolio_summary_to_dict,
     tender_registry_item_to_dict,
     tender_registry_result_to_dict,
+)
+from .tender_resolution_service import (
+    TenderResolutionError,
+    TenderResolutionService,
+    tender_resolution_result_to_dict,
 )
 
 __all__ = [
@@ -150,6 +157,10 @@ __all__ = [
     "TenderRegistryItem",
     "TenderRegistryResult",
     "TenderRegistryService",
+    "TenderResolutionError",
+    "TenderResolutionResult",
+    "TenderResolutionService",
+    "TenderResolutionStatus",
     "TenderSLAError",
     "TenderSLAEscalationEvent",
     "TenderSLAPolicy",
@@ -176,4 +187,5 @@ __all__ = [
     "tender_registry_result_to_dict",
     "tender_lifecycle_summary_to_dict",
     "tender_lifecycle_trace_to_dict",
+    "tender_resolution_result_to_dict",
 ]

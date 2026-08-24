@@ -128,12 +128,15 @@ class SQLiteGmailWatchRepository:
                     status,
                     processing_run_id,
                     safe_error,
+                    attempt_count,
+                    last_attempt_at,
+                    next_retry_at,
                     received_at,
                     updated_at,
                     payload_json,
                     notification_json
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 _notification_params(notification),
             )
@@ -153,6 +156,9 @@ class SQLiteGmailWatchRepository:
                 SET status = ?,
                     processing_run_id = ?,
                     safe_error = ?,
+                    attempt_count = ?,
+                    last_attempt_at = ?,
+                    next_retry_at = ?,
                     updated_at = ?,
                     payload_json = ?,
                     notification_json = ?
@@ -162,6 +168,9 @@ class SQLiteGmailWatchRepository:
                     canonical.status,
                     canonical.processing_run_id,
                     canonical.safe_error,
+                    canonical.attempt_count,
+                    canonical.last_attempt_at,
+                    canonical.next_retry_at,
                     canonical.updated_at,
                     json.dumps(canonical.payload, sort_keys=True),
                     json.dumps(gmail_pubsub_notification_to_dict(canonical), sort_keys=True),
@@ -213,6 +222,36 @@ class SQLiteGmailWatchRepository:
             ).fetchone()
         return int(row["count"])
 
+    def count_notifications_by_status(self) -> dict[str, int]:
+        """Return notification counts grouped by processing status."""
+
+        with self.database.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT status, COUNT(*) AS count
+                FROM gmail_pubsub_notifications
+                GROUP BY status
+                ORDER BY status ASC
+                """
+            ).fetchall()
+        return {str(row["status"]): int(row["count"]) for row in rows}
+
+    def get_last_notification_by_status(self, status: str) -> GmailPubSubNotification | None:
+        """Return the latest notification for a status."""
+
+        with self.database.connect() as connection:
+            row = connection.execute(
+                """
+                SELECT *
+                FROM gmail_pubsub_notifications
+                WHERE status = ?
+                ORDER BY updated_at DESC, notification_id ASC
+                LIMIT 1
+                """,
+                (status,),
+            ).fetchone()
+        return _row_to_notification(row)
+
     def list_notifications_by_statuses(
         self,
         statuses: list[str],
@@ -231,10 +270,11 @@ class SQLiteGmailWatchRepository:
                 SELECT *
                 FROM gmail_pubsub_notifications
                 WHERE status IN ({placeholders})
+                  AND (next_retry_at IS NULL OR next_retry_at <= ?)
                 ORDER BY received_at ASC, notification_id ASC
                 LIMIT ?
                 """,
-                (*clean_statuses, limit),
+                (*clean_statuses, datetime.now(UTC).isoformat(), limit),
             ).fetchall()
         return [
             notification
@@ -256,6 +296,9 @@ def _notification_params(notification: GmailPubSubNotification) -> tuple[Any, ..
         notification.status,
         notification.processing_run_id,
         notification.safe_error,
+        notification.attempt_count,
+        notification.last_attempt_at,
+        notification.next_retry_at,
         notification.received_at,
         notification.updated_at,
         json.dumps(notification.payload, sort_keys=True),
@@ -298,5 +341,8 @@ def _row_to_notification(row: Any) -> GmailPubSubNotification | None:
         safe_error=row["safe_error"],
         received_at=row["received_at"],
         updated_at=row["updated_at"],
+        attempt_count=int(row["attempt_count"] or 0),
+        last_attempt_at=row["last_attempt_at"],
+        next_retry_at=row["next_retry_at"],
         payload=dict(payload),
     )

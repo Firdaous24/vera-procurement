@@ -318,6 +318,7 @@ export type TenderRegistryItem = {
   pipeline_run_count: number;
   supplier_count: number;
   best_supplier_name: string | null;
+  validation_id?: string | null;
   validation_status: string | null;
   final_decision_status: string | null;
   selected_supplier_name: string | null;
@@ -352,6 +353,240 @@ export type TenderActionAuditTimeline = {
 export type TenderAuditResponse = {
   tender_reference: string;
   timelines: TenderActionAuditTimeline[];
+};
+
+export type TenderLifecycleSummary = TenderRegistryItem & {
+  final_decision_id?: string | null;
+  warnings: string[];
+};
+
+export type TenderPipelineEvent = {
+  event_id?: string;
+  pipeline_event_id?: string;
+  pipeline_run_id?: string;
+  event_type: string;
+  created_at: string;
+  sequence?: number;
+  payload?: Record<string, unknown>;
+};
+
+export type TenderLifecycleTrace = {
+  summary: TenderLifecycleSummary;
+  pipeline_runs: Array<Record<string, unknown>>;
+  pipeline_events: TenderPipelineEvent[];
+  ranking_snapshot: Record<string, unknown> | null;
+  award_recommendation_snapshot: Record<string, unknown> | null;
+  validation_record: ValidationRecord | null;
+  final_decision: Record<string, unknown> | null;
+};
+
+export type GmailSupplierResponseField = {
+  field: string;
+  value: unknown;
+  confidence: number;
+  source_type: string;
+  source_attachment_id: string | null;
+  evidence: string;
+};
+
+export type GmailSupplierResponseSource = {
+  source_type: string;
+  attachment_id: string | null;
+  filename: string | null;
+  mime_type: string | null;
+  extraction_status: string | null;
+  warning_count: number;
+};
+
+export type GmailSupplierResponseExtraction = {
+  response_id: string;
+  message_id: string;
+  supplier_classification: {
+    message_id: string;
+    is_supplier_email: boolean;
+    confidence: number;
+    matched_rules: string[];
+    matched_keywords: string[];
+  };
+  extracted_fields: GmailSupplierResponseField[];
+  missing_fields: string[];
+  warnings: string[];
+  extraction_status: string;
+  created_at: string;
+  source_message_id: string;
+  source_attachment_ids: string[];
+  sources: GmailSupplierResponseSource[];
+  tender_resolution_status: string | null;
+  resolved_tender_reference: string | null;
+  tender_resolution_evidence: string[];
+  tender_resolution_warnings: string[];
+  candidate_tender_references: string[];
+  requires_human_tender_assignment: boolean;
+  processing_run_id: string | null;
+  manual_assignment: Record<string, unknown> | null;
+};
+
+export type GmailSupplierResponseListResponse = {
+  tender_reference: string;
+  responses: GmailSupplierResponseExtraction[];
+  pagination: Pagination;
+};
+
+export type GmailSupplierEvaluationCriterionResult = {
+  criterion_id: string;
+  criterion_name: string;
+  criterion_type: string;
+  weight: number;
+  raw_value: unknown;
+  score: number;
+  maximum_score: number;
+  passed: boolean;
+  mandatory: boolean;
+  evidence_field: string | null;
+  explanation: string;
+};
+
+export type GmailSupplierResponseEvaluation = {
+  evaluation_id: string;
+  response_id: string;
+  message_id: string;
+  supplier_name: string | null;
+  supplier_email: string | null;
+  tender_reference: string | null;
+  criterion_results: GmailSupplierEvaluationCriterionResult[];
+  total_score: number;
+  maximum_score: number;
+  normalized_score: number;
+  mandatory_failures: string[];
+  missing_information: string[];
+  warnings: string[];
+  evaluation_status: string;
+  matrix_id: string;
+  matrix_version: string;
+  configuration_hash: string;
+  evaluated_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type GmailSupplierEvaluationListResponse = {
+  tender_reference: string;
+  evaluations: GmailSupplierResponseEvaluation[];
+  pagination: Pagination;
+};
+
+export type GmailRankedSupplier = {
+  rank: number;
+  evaluation_id: string;
+  response_id: string;
+  supplier_name: string | null;
+  supplier_email: string | null;
+  normalized_score: number;
+  mandatory_failure_count: number;
+  total_price: number | null;
+  currency: string | null;
+  delivery_days: number | null;
+  warranty_months: number | null;
+  response_completeness_score: number | null;
+  ranking_reason: string;
+};
+
+export type GmailSupplierComparison = {
+  comparison_id: string;
+  tender_reference: string | null;
+  evaluation_ids: string[];
+  evaluation_source_hash?: string | null;
+  ranked_suppliers: GmailRankedSupplier[];
+  winner: GmailRankedSupplier | null;
+  ranking_reason: string;
+  comparison_warnings: string[];
+  comparison_timestamp: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type GmailAwardRecommendation = {
+  recommendation_id: string;
+  comparison_id: string;
+  tender_reference: string | null;
+  recommended_supplier: string | null;
+  recommended_evaluation_id: string | null;
+  recommendation_status: "supported" | "supported_with_warnings" | "blocked" | "insufficient_data" | string;
+  recommendation_summary: string;
+  recommendation_reasons: string[];
+  recommendation_warnings: string[];
+  blocked_reasons: string[];
+  requires_human_validation: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type GmailSupplierResponseTenderAssignmentResponse = {
+  response: GmailSupplierResponseExtraction;
+  tender_resolution: Record<string, unknown>;
+};
+
+export type ValidationRecord = {
+  validation_id: string;
+  request: {
+    target_id: string;
+    validation_type: string;
+    requested_by?: string | null;
+    summary?: string;
+    metadata?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  status: "pending" | "approved" | "changes_requested" | "rejected" | string;
+  decision: {
+    status: string;
+    decided_by?: string | null;
+    comments?: string;
+    changes_requested?: string[];
+    metadata?: Record<string, unknown>;
+    decided_at?: string;
+  } | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type ValidationDecisionRequest = {
+  status: "approved" | "changes_requested" | "rejected";
+  decided_by: string;
+  comments?: string;
+  changes_requested?: string[];
+  metadata?: Record<string, unknown>;
+};
+
+export type EVACentralWorkflowState = {
+  workflow_id: string;
+  tender_reference: string | null;
+  status: string;
+  current_stage: string | null;
+  supplier_response_ids: string[];
+  evaluation_ids: string[];
+  comparison_id: string | null;
+  recommendation_id: string | null;
+  human_validation_id: string | null;
+  human_validation_status: string | null;
+  blocking_reasons: string[];
+  warnings: string[];
+  created_at: string;
+  updated_at: string;
+  [key: string]: unknown;
+};
+
+export type EVAWorkflowEvent = {
+  event_id: string;
+  workflow_id: string;
+  agent_name: string;
+  event_type: string;
+  status: string;
+  created_at: string;
+  payload?: Record<string, unknown>;
+};
+
+export type EVAWorkflowEventsResponse = {
+  events: EVAWorkflowEvent[];
 };
 
 export type QueryValue = string | number | boolean | null | undefined;

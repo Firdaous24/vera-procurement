@@ -38,6 +38,7 @@ from src.integrations.gmail.models import (
     GmailInboxProcessingTenderResult,
     GmailMessageSummary,
     GmailSupplierResponseEvaluation,
+    GmailSupplierResponseField,
 )
 from src.integrations.gmail.supplier_comparison import (
     GmailSupplierComparisonValidationError,
@@ -48,7 +49,6 @@ from src.integrations.gmail.supplier_response import (
     SupplierResponseExtractionService,
     gmail_supplier_response_extraction_to_dict,
 )
-
 DEFAULT_GMAIL_MAX_PROCESSING_MESSAGES = 100
 DEFAULT_GMAIL_PROCESSING_QUERY_MAX_CHARS = 500
 DEFAULT_GMAIL_PROCESSING_ERROR_MAX_CHARS = 500
@@ -242,6 +242,7 @@ class GmailInboxProcessingService:
         comparison_repository: SupplierComparisonRepository,
         recommendation_repository: AwardRecommendationRepository,
         processing_repository: GmailInboxProcessingRepository | None = None,
+        tender_resolution_service: Any | None = None,
         config: GmailInboxProcessingConfig | None = None,
     ) -> None:
         self.mailbox_service = mailbox_service
@@ -256,6 +257,7 @@ class GmailInboxProcessingService:
         self.comparison_repository = comparison_repository
         self.recommendation_repository = recommendation_repository
         self.processing_repository = processing_repository
+        self.tender_resolution_service = tender_resolution_service
         self.config = config or GmailInboxProcessingConfig()
 
     @classmethod
@@ -474,9 +476,55 @@ class GmailInboxProcessingService:
                 classification,
                 attachment_extractions,
             )
+            resolution = self._resolve_tender(response, full_message)
+            response = self._apply_tender_resolution(response, resolution, processing_run_id)
             response = self.response_repository.save_response(response)
             self._record_stage(result, STAGE_SUPPLIER_RESPONSE_EXTRACTION, "completed", len(response.warnings), None)
-            evaluation = self.evaluation_service.evaluate(response, {})
+            if (
+                self.tender_resolution_service is not None
+                and response.tender_resolution_status != "resolved"
+            ):
+                return self._complete_message(
+                    result,
+                    status="completed_with_warnings",
+                    completed=[
+                        STAGE_INBOX_METADATA,
+                        STAGE_FULL_MESSAGE,
+                        STAGE_SUPPLIER_CLASSIFICATION,
+                        STAGE_ATTACHMENTS,
+                        STAGE_DOCUMENT_EXTRACTION,
+                        STAGE_SUPPLIER_RESPONSE_EXTRACTION,
+                    ],
+                    skipped=[STAGE_SUPPLIER_EVALUATION],
+                    response_id=response.response_id,
+                    tender_reference=response.resolved_tender_reference,
+                    warnings=_dedupe(
+                        list(response.warnings)
+                        + ["Supplier response requires human tender assignment before evaluation."]
+                    ),
+                )
+            matrix_parameters = self._evaluation_parameters_for_tender(response)
+            if matrix_parameters is None:
+                return self._complete_message(
+                    result,
+                    status="completed_with_warnings",
+                    completed=[
+                        STAGE_INBOX_METADATA,
+                        STAGE_FULL_MESSAGE,
+                        STAGE_SUPPLIER_CLASSIFICATION,
+                        STAGE_ATTACHMENTS,
+                        STAGE_DOCUMENT_EXTRACTION,
+                        STAGE_SUPPLIER_RESPONSE_EXTRACTION,
+                    ],
+                    skipped=[STAGE_SUPPLIER_EVALUATION],
+                    response_id=response.response_id,
+                    tender_reference=response.resolved_tender_reference,
+                    warnings=_dedupe(
+                        list(response.warnings)
+                        + ["Tender evaluation matrix is missing or unusable; evaluation is pending."]
+                    ),
+                )
+            evaluation = self.evaluation_service.evaluate(response, matrix_parameters)
             evaluation = self.evaluation_repository.save_evaluation(evaluation)
             self._record_stage(result, STAGE_SUPPLIER_EVALUATION, "completed", len(evaluation.warnings), None)
             warnings = _dedupe(list(response.warnings) + list(evaluation.warnings))
@@ -510,6 +558,62 @@ class GmailInboxProcessingService:
                 failed_stage=failed_stage,
                 safe_error=safe_error,
             )
+
+    def _resolve_tender(self, response: Any, message: GmailFullMessage) -> Any:
+        if self.tender_resolution_service is None:
+            return None
+        fields = {field.field: field.value for field in response.extracted_fields}
+        return self.tender_resolution_service.resolve(
+            tender_reference=_str_or_none(fields.get("tender_reference")),
+            subject=message.subject,
+            quotation_reference=_str_or_none(fields.get("quotation_reference")),
+        )
+
+    def _apply_tender_resolution(
+        self,
+        response: Any,
+        resolution: Any,
+        processing_run_id: str,
+    ) -> Any:
+        if resolution is None:
+            return response
+        fields = [field for field in response.extracted_fields if field.field != "tender_reference"]
+        missing_fields = list(response.missing_fields)
+        resolved_reference = resolution.tender_reference
+        if _status_value(resolution.status) == "resolved" and resolved_reference:
+            fields.append(_response_field("tender_reference", resolved_reference))
+            missing_fields = [item for item in missing_fields if item != "tender_reference"]
+        elif "tender_reference" not in missing_fields:
+            missing_fields.append("tender_reference")
+        warnings = _dedupe(list(response.warnings) + list(resolution.warnings))
+        if _status_value(resolution.status) != "resolved":
+            warnings = _dedupe(warnings + ["Human tender assignment is required before evaluation."])
+        return replace(
+            response,
+            extracted_fields=fields,
+            missing_fields=missing_fields,
+            warnings=warnings,
+            tender_resolution_status=_status_value(resolution.status),
+            resolved_tender_reference=resolved_reference,
+            tender_resolution_evidence=list(resolution.evidence),
+            tender_resolution_warnings=list(resolution.warnings),
+            candidate_tender_references=list(resolution.candidate_tender_references),
+            requires_human_tender_assignment=_status_value(resolution.status) != "resolved",
+            processing_run_id=processing_run_id,
+        )
+
+    def _evaluation_parameters_for_tender(self, response: Any) -> dict[str, Any] | None:
+        if self.tender_resolution_service is None:
+            # Legacy direct-service callers that do not opt into tender resolution
+            # retain the historical local/default evaluation path.
+            return {}
+        tender_reference = response.resolved_tender_reference
+        if not tender_reference:
+            return None
+        matrix = self.tender_resolution_service.get_evaluation_matrix(tender_reference)
+        if not matrix:
+            return None
+        return matrix
 
     def _stage_metadata(self, result: GmailInboxProcessingMessageResult) -> Any:
         metadata = self.mailbox_service.get_message_metadata(result.message_id)
@@ -903,6 +1007,29 @@ def _safe_filename(filename: str, attachment_id: str) -> str:
         return sanitized[:180]
     token = re.sub(r"[^A-Za-z0-9_-]+", "_", attachment_id).strip("_") or "attachment"
     return f"gmail-attachment-{token}"[:180]
+
+
+def _response_field(field: str, value: Any) -> GmailSupplierResponseField:
+    return GmailSupplierResponseField(
+        field=field,
+        value=value,
+        confidence=1.0,
+        source_type="tender_resolution",
+        source_attachment_id=None,
+        evidence="Resolved against EVA Tender Registry",
+    )
+
+
+def _str_or_none(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _status_value(value: Any) -> str:
+    status = getattr(value, "value", value)
+    return str(status)
 
 
 def _normalized_unique_strings(values: list[str], name: str, *, maximum: int) -> list[str]:

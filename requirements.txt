@@ -10,6 +10,7 @@ fastapi
 uvicorn
 python-dotenv
 pydantic
+google-auth
 pypdf
 python-docx
 openpyxl

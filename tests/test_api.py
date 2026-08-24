@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from src.api.main import create_app
 from src.api.routes import (
+    get_central_eva_orchestrator,
     get_eva_database,
     get_eva_orchestrator,
     get_eva_service,
@@ -32,6 +34,8 @@ from src.api.routes import (
     get_tender_registry_service,
     get_validation_service,
 )
+from src.auth import EVAAuthService
+from src.auth.dependencies import get_auth_service
 from src.decision import SupplierAwardDecisionService
 from src.llm import LLMTimeoutError
 from src.llm.models import LLMResponse
@@ -39,6 +43,7 @@ from src.persistence import (
     EVADatabase,
     PersistenceError,
     SQLiteAwardDecisionRepository,
+    SQLiteEVAWorkflowRepository,
     SQLiteOrchestrationRepository,
     SQLiteSupplierPipelineRepository,
     SQLiteTenderActionAuditRepository,
@@ -47,6 +52,7 @@ from src.persistence import (
     SQLiteTenderSLARepository,
 )
 from src.orchestrator import (
+    CentralEVAOrchestrator,
     EVAOrchestrator,
     OrchestrationEvent,
     OrchestrationRun,
@@ -85,6 +91,35 @@ from src.tender import (
     TenderRegistryService,
 )
 from src.validation import ValidationService
+
+
+AUTH_HEADERS = {
+    "X-EVA-User-Id": "manager-1",
+    "X-EVA-User-Email": "procurement.manager@example.test",
+    "X-EVA-Username": "procurement.manager",
+    "X-EVA-Roles": "admin,procurement_manager",
+}
+
+REVIEWER_HEADERS = {
+    "X-EVA-User-Id": "reviewer-1",
+    "X-EVA-User-Email": "procurement.reviewer@example.test",
+    "X-EVA-Username": "procurement.reviewer",
+    "X-EVA-Roles": "reviewer",
+}
+
+PROCUREMENT_USER_HEADERS = {
+    "X-EVA-User-Id": "user-1",
+    "X-EVA-User-Email": "procurement.user@example.test",
+    "X-EVA-Username": "procurement.user",
+    "X-EVA-Roles": "procurement_user",
+}
+
+SECOND_MANAGER_HEADERS = {
+    "X-EVA-User-Id": "manager-2",
+    "X-EVA-User-Email": "procurement.manager.two@example.test",
+    "X-EVA-Username": "procurement.manager.two",
+    "X-EVA-Roles": "admin,procurement_manager",
+}
 
 
 class FakeEVAService:
@@ -323,11 +358,17 @@ class APITests(unittest.TestCase):
             supplier_pipeline_repository=self._supplier_pipeline_history_repository(),
         )
         self.app.dependency_overrides[get_eva_service] = lambda: self.service
+        self.app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         self.app.dependency_overrides[get_eva_database] = lambda: EVADatabase(
             self.database_path
         )
         self.app.dependency_overrides[get_orchestration_history_repository] = (
             lambda: self._history_repository()
+        )
+        self.app.dependency_overrides[get_central_eva_orchestrator] = (
+            lambda: CentralEVAOrchestrator(repository=self._eva_workflow_repository())
         )
         self.app.dependency_overrides[get_supplier_pipeline_history_repository] = (
             lambda: self._supplier_pipeline_history_repository()
@@ -448,6 +489,7 @@ class APITests(unittest.TestCase):
             lambda: self.orchestrator
         )
         self.client = TestClient(self.app)
+        self.client.headers.update(AUTH_HEADERS)
 
     def tearDown(self) -> None:
         self.app.dependency_overrides.clear()
@@ -461,8 +503,10 @@ class APITests(unittest.TestCase):
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["service"], "eva-api")
         self.assertEqual(payload["persistence"]["status"], "ok")
-        self.assertEqual(payload["persistence"]["database_path"], self.database_path)
+        self.assertNotIn("database_path", payload["persistence"])
         self.assertEqual(payload["neo4j"]["status"], "not_checked")
+        self.assertIn("configuration", payload)
+        self.assertIn("gmail_oauth", payload["configuration"])
 
     def test_health_reports_unavailable_persistence(self) -> None:
         class UnavailableDatabase:
@@ -479,7 +523,37 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payload["status"], "degraded")
         self.assertEqual(payload["persistence"]["status"], "unavailable")
+        self.assertNotIn("database_path", payload["persistence"])
         self.assertIn("SQLite health check failed", payload["persistence"]["error"])
+
+    def test_health_configuration_readiness_is_non_secret(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GOOGLE_CLIENT_ID": "client-id",
+                "GOOGLE_CLIENT_SECRET": "super-secret",
+                "GMAIL_OAUTH_REDIRECT_URI": "http://localhost:8000/integrations/gmail/oauth/callback",
+                "GMAIL_PUBSUB_TOPIC_NAME": "projects/demo/topics/eva",
+                "GMAIL_PUBSUB_SUBSCRIPTION_NAME": "projects/demo/subscriptions/eva",
+                "GMAIL_PUBSUB_WEBHOOK_URL": "https://eva.example/integrations/gmail/pubsub/notifications",
+                "EVA_DATABASE_PATH": self.database_path,
+                "EVA_CORS_ORIGINS": "http://localhost:5173",
+                "EVA_DISABLE_BACKGROUND_TASKS": "true",
+            },
+            clear=False,
+        ):
+            response = self.client.get("/health")
+
+        payload = response.json()
+        configuration = payload["configuration"]
+        serialized = json.dumps(configuration)
+        self.assertEqual(configuration["gmail_oauth"], "ready")
+        self.assertEqual(configuration["gmail_watch"], "ready")
+        self.assertEqual(configuration["pubsub"], "ready")
+        self.assertEqual(configuration["oidc"], "missing_configuration")
+        self.assertEqual(configuration["background_maintenance"], "disabled")
+        self.assertNotIn("super-secret", serialized)
+        self.assertIn("GMAIL_PUBSUB_OIDC_AUDIENCE", configuration["missing"]["oidc"])
 
     def test_analyze_need_endpoint(self) -> None:
         with patch.dict(os.environ, {"USE_LANGGRAPH_WORKFLOW": "false"}):
@@ -797,6 +871,86 @@ class APITests(unittest.TestCase):
             stored.json()["data"]["selected_operation"],
             "supplier_comparison",
         )
+
+    def test_central_eva_workflow_api_start_resume_and_events(self) -> None:
+        started = self.client.post(
+            "/eva/workflows",
+            json={
+                "tender_reference": "RFP-CENTRAL",
+                "metadata": {"evaluation_matrix": {"matrix_id": "m1"}},
+            },
+        )
+
+        self.assertEqual(started.status_code, 200)
+        workflow_id = started.json()["data"]["workflow_id"]
+        self.assertEqual(started.json()["data"]["status"], "blocked")
+
+        fetched = self.client.get(f"/eva/workflows/{workflow_id}")
+        events = self.client.get(f"/eva/workflows/{workflow_id}/events")
+        resumed = self.client.post(
+            f"/eva/workflows/{workflow_id}/resume",
+            json={"updates": {"human_validation_status": "approved"}},
+        )
+
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(events.status_code, 200)
+        self.assertGreater(len(events.json()["data"]["events"]), 0)
+        self.assertEqual(resumed.status_code, 200)
+        self.assertEqual(resumed.json()["data"]["status"], "blocked")
+        self.assertNotIn("award_decision_id", resumed.json()["data"]["metadata"])
+
+    def test_workflow_resume_records_authenticated_actor_only(self) -> None:
+        started = self.client.post(
+            "/eva/workflows",
+            json={
+                "tender_reference": "RFP-AUTH",
+                "metadata": {"evaluation_matrix": {"matrix_id": "m1"}},
+            },
+        )
+        workflow_id = started.json()["data"]["workflow_id"]
+
+        resumed = self.client.post(
+            f"/eva/workflows/{workflow_id}/resume",
+            json={
+                "updates": {
+                    "human_validation_status": "approved",
+                    "comparison_id": "GC-FORGED",
+                    "recommendation_id": "GAR-FORGED",
+                    "evaluation_ids": ["GE-FORGED"],
+                },
+                "human_action": {
+                    "action": "review",
+                    "performed_by": "attacker@example.test",
+                },
+            },
+        )
+        events = self.client.get(f"/eva/workflows/{workflow_id}/events")
+
+        self.assertEqual(resumed.status_code, 200)
+        self.assertEqual(resumed.json()["data"]["status"], "blocked")
+        human_events = [
+            event
+            for event in events.json()["data"]["events"]
+            if event["status"] == "human_action"
+        ]
+        self.assertEqual(len(human_events), 1)
+        self.assertEqual(
+            human_events[0]["human_action"]["performed_by"],
+            "procurement.manager@example.test",
+        )
+        self.assertNotIn("attacker@example.test", json.dumps(human_events[0]))
+
+    def test_central_eva_workflow_api_missing_workflow_returns_404(self) -> None:
+        state = self.client.get("/eva/workflows/missing")
+        events = self.client.get("/eva/workflows/missing/events")
+        resumed = self.client.post(
+            "/eva/workflows/missing/resume",
+            json={"updates": {}},
+        )
+
+        self.assertEqual(state.status_code, 404)
+        self.assertEqual(events.status_code, 404)
+        self.assertEqual(resumed.status_code, 404)
 
     def test_eva_run_history_endpoints(self) -> None:
         orchestrator = EVAOrchestrator(
@@ -1296,7 +1450,10 @@ class APITests(unittest.TestCase):
             validation["request"]["validation_type"],
             "supplier_award_recommendation",
         )
-        self.assertEqual(validation["request"]["requested_by"], "procurement")
+        self.assertEqual(
+            validation["request"]["requested_by"],
+            "procurement.manager@example.test",
+        )
         self.assertEqual(
             validation["request"]["target_id"],
             "supplier:Acme Cloud",
@@ -1779,6 +1936,7 @@ class APITests(unittest.TestCase):
         conflict = self.client.post(
             f"/tenders/actions/managed/reminders/{reminder_id}/acknowledge",
             json={"acknowledged_by": "buyer_2"},
+            headers=SECOND_MANAGER_HEADERS,
         )
         events = self.client.get(
             f"/tenders/actions/managed/reminders/{reminder_id}/events"
@@ -1968,6 +2126,7 @@ class APITests(unittest.TestCase):
         conflict = self.client.post(
             f"/tenders/actions/managed/{action_id}/acknowledge",
             json={"acknowledged_by": "buyer_2"},
+            headers=SECOND_MANAGER_HEADERS,
         )
         events = self.client.get(f"/tenders/actions/managed/{action_id}/events")
 
@@ -2403,6 +2562,162 @@ class APITests(unittest.TestCase):
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["data"]["status"], "pending")
         self.assertEqual(payload["data"]["request"]["target_id"], "REQ_API")
+        self.assertEqual(
+            payload["data"]["request"]["requested_by"],
+            "procurement.manager@example.test",
+        )
+
+    def test_sensitive_validation_route_requires_authentication(self) -> None:
+        anonymous_client = TestClient(self.app)
+
+        response = anonymous_client.post(
+            "/validation/request",
+            json={
+                "target_id": "REQ_API",
+                "validation_type": "recommendation_generation",
+                "requested_by": "procurement",
+                "summary": "Validate recommendation before award.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_dev_header_auth_disabled_rejects_admin_role_header(self) -> None:
+        self.app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=False
+        )
+        client = TestClient(self.app)
+        client.headers.update(AUTH_HEADERS)
+
+        response = client.post(
+            "/validation/request",
+            json={
+                "target_id": "REQ_API",
+                "validation_type": "recommendation_generation",
+            },
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_dev_header_auth_enabled_accepts_valid_development_principal(self) -> None:
+        self.app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
+        client = TestClient(self.app)
+        client.headers.update(REVIEWER_HEADERS)
+
+        response = client.post(
+            "/validation/request",
+            json={
+                "target_id": "REQ_API",
+                "validation_type": "recommendation_generation",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"]["request"]["requested_by"],
+            "procurement.reviewer@example.test",
+        )
+
+    def test_dev_header_auth_requires_user_id(self) -> None:
+        client = TestClient(self.app)
+        client.headers.update(
+            {
+                "X-EVA-User-Email": "admin@example.test",
+                "X-EVA-Roles": "admin",
+            }
+        )
+
+        response = client.post(
+            "/validation/request",
+            json={
+                "target_id": "REQ_API",
+                "validation_type": "recommendation_generation",
+            },
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_dev_header_auth_rejects_invalid_or_empty_roles(self) -> None:
+        for role_header in ("", "not_a_role"):
+            with self.subTest(role_header=role_header):
+                client = TestClient(self.app)
+                client.headers.update(
+                    {
+                        "X-EVA-User-Id": "user-1",
+                        "X-EVA-User-Email": "user@example.test",
+                        "X-EVA-Roles": role_header,
+                    }
+                )
+
+                response = client.post(
+                    "/validation/request",
+                    json={
+                        "target_id": "REQ_API",
+                        "validation_type": "recommendation_generation",
+                    },
+                )
+
+                self.assertEqual(response.status_code, 401)
+
+    def test_anonymous_user_never_becomes_admin(self) -> None:
+        anonymous_client = TestClient(self.app)
+
+        response = anonymous_client.post(
+            "/eva/runs/cleanup",
+            json={"older_than_days": 90, "statuses": ["completed"], "dry_run": True},
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_procurement_user_cannot_submit_validation_decision(self) -> None:
+        created = self.client.post(
+            "/validation/request",
+            json={
+                "target_id": "REQ_API",
+                "validation_type": "recommendation_generation",
+            },
+        )
+        validation_id = created.json()["data"]["validation_id"]
+
+        response = self.client.post(
+            f"/validation/{validation_id}/decision",
+            json={
+                "status": "approved",
+                "decided_by": "procurement_user",
+                "comments": "Looks acceptable.",
+            },
+            headers=PROCUREMENT_USER_HEADERS,
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_reviewer_decision_ignores_body_impersonation(self) -> None:
+        created = self.client.post(
+            "/validation/request",
+            json={
+                "target_id": "REQ_API",
+                "validation_type": "recommendation_generation",
+            },
+        )
+        validation_id = created.json()["data"]["validation_id"]
+
+        response = self.client.post(
+            f"/validation/{validation_id}/decision",
+            json={
+                "status": "approved",
+                "decided_by": "attacker@example.test",
+                "comments": "Approved after review.",
+            },
+            headers=REVIEWER_HEADERS,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["data"]["decision"]["decided_by"],
+            "procurement.reviewer@example.test",
+        )
 
     def test_update_validation_decision_endpoint(self) -> None:
         created = self.client.post(
@@ -2429,7 +2744,7 @@ class APITests(unittest.TestCase):
         self.assertEqual(payload["data"]["status"], "changes_requested")
         self.assertEqual(
             payload["data"]["decision"]["decided_by"],
-            "procurement_manager",
+            "procurement.manager@example.test",
         )
 
     def test_get_validation_record_endpoint(self) -> None:
@@ -2853,6 +3168,9 @@ class APITests(unittest.TestCase):
 
     def _history_repository(self) -> SQLiteOrchestrationRepository:
         return SQLiteOrchestrationRepository(EVADatabase(self.database_path))
+
+    def _eva_workflow_repository(self) -> SQLiteEVAWorkflowRepository:
+        return SQLiteEVAWorkflowRepository(EVADatabase(self.database_path))
 
     def _supplier_pipeline_history_repository(self) -> SQLiteSupplierPipelineRepository:
         return SQLiteSupplierPipelineRepository(EVADatabase(self.database_path))

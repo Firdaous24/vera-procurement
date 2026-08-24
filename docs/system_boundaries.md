@@ -19,8 +19,8 @@ This document defines what belongs inside EVA and which external systems interac
 | Agent Set | Inside EVA | Specialized agents for intake, retrieval, drafting, extraction, evaluation, recommendation, and audit. |
 | Knowledge Base | Inside EVA | Phase 1 JSON and documentation corpus. |
 | GraphRAG Layer | Inside EVA | Future retrieval layer built from KB chunks, graph entities, and relationships. |
-| Supplier Analysis | Inside EVA | Future extraction, normalization, compliance, and scoring support. |
-| Recommendation Engine | Inside EVA | Future ranking and recommendation generation component. |
+| Supplier Analysis | Inside EVA | Implemented deterministic Gmail supplier response extraction, normalization, tender-specific evaluation, and scoring support. |
+| Recommendation Engine | Inside EVA | Implemented deterministic supplier comparison and decision-support award recommendation; it never performs automatic award execution. |
 | Audit Trail | Inside EVA | Implemented for tender actions, supplier pipeline/orchestration history, and procurement sessions. |
 | Microsoft 365 Integration Layer | Inside EVA | Implemented modular backend layer for Graph, Outlook, SharePoint, OneDrive, Teams, scheduler hooks, configuration, and external action audit. |
 
@@ -67,12 +67,12 @@ The following actions must not cross from EVA to an external party without human
 | Architecture documentation | Available inside EVA repository. |
 | Workflow documentation | Available inside EVA repository. |
 | Runtime orchestration | Implemented for EVA workflows, supplier/tender operations, and backend procurement sessions. |
-| Mailbox access | Rule-based sample intake implemented; real provider connectivity is not implemented. |
+| Mailbox access | Rule-based sample intake and Gmail OAuth/inbox/PubSub processing are implemented; Google Cloud Pub/Sub infrastructure provisioning remains external. |
 | Microsoft 365 integration | First backend integration layer implemented for Microsoft Graph auth/client abstraction, Outlook send/poll, SharePoint/OneDrive upload, Teams notifications, scheduler hooks, non-secret config, and external action audit. |
 | LLM integration | NVIDIA-compatible provider abstraction implemented; procurement session agents currently use deterministic typed functions. |
 | Graph/vector storage | Neo4j import/query layer and GraphRAG retrieval implemented; vector search is not implemented. |
 | Enterprise AI Brain | Implemented for gated generation, structured AI validation, persisted specification versions, learning objects, explainability, quality scoring, and persistent metrics. |
-| Authentication / RBAC | Microsoft 365 Graph auth is implemented for service integrations; Entra ID SSO, group mapping, role mapping, organization mapping, and production RBAC enforcement are not yet replacing local development identity. |
+| Authentication / RBAC | EVA has a centralized backend principal and permission-guard layer for sensitive application routes. Local development identity headers are accepted only when `EVA_DEV_HEADER_AUTH_ENABLED=true`; the default is `false`, and `X-EVA-*` headers are not production authentication. Microsoft 365 Graph auth is implemented for service integrations. Entra ID SSO, group mapping, and organization mapping remain future production integrations. |
 | ERP or contract system integration | Not implemented. |
 
 ## Out Of Scope For EVA Core

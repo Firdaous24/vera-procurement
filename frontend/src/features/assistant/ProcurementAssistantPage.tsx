@@ -2,6 +2,7 @@ import { AlertTriangle, Bot, CheckCircle2, Download, FileText, Lightbulb, Refres
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { evaApi } from "../../api/client";
+import { useAuth } from "../../auth/AuthContext";
 import { ErrorState } from "../../components/ErrorState";
 import type { AIGenerationJob, AISpecification, AISpecificationSection, EVAAIResponse, GeneratedTenderSaveResponse } from "../../types/api";
 import type { ProcurementSession } from "../../types/api";
@@ -62,6 +63,7 @@ const initialMessages: ChatMessage[] = [
 ];
 
 export function ProcurementAssistantPage() {
+  const currentUser = useAuth();
   const restoredState = useMemo(() => loadProcurementState(), []);
   const initialQueue = useMemo(() => {
     const baseQueue = initialQuestionQueue();
@@ -528,7 +530,7 @@ export function ProcurementAssistantPage() {
     <>
       <header className="assistant-hero">
         <span>EVA Procurement Assistant</span>
-        <h1>Hi Firdaous, I'm EVA.</h1>
+        <h1>Hi {currentUser.display_name}, I'm EVA.</h1>
         <p>Let's work together to prepare a complete procurement specification.</p>
       </header>
 
@@ -704,6 +706,12 @@ export function ProcurementAssistantPage() {
               <span>Saved tender</span>
               <strong>{savedTender.tender_reference}</strong>
               <small>Pipeline run {savedTender.pipeline_run_id}</small>
+              <a
+                className="workspace-open-link"
+                href={`/admin/tenders/${encodeURIComponent(savedTender.tender_reference)}`}
+              >
+                Open Tender Workspace
+              </a>
             </div>
           ) : null}
         </div>

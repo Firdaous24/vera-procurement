@@ -22,7 +22,7 @@ describe("AppRoutes", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: /hi firdaous, i'm eva/i })
+      await screen.findByRole("heading", { name: /hi development user, i'm eva/i })
     ).toBeInTheDocument();
   });
 
@@ -34,7 +34,7 @@ describe("AppRoutes", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: /hi firdaous, i'm eva/i })
+      await screen.findByRole("heading", { name: /hi development user, i'm eva/i })
     ).toBeInTheDocument();
 
     const sidebar = screen.getByLabelText(/main navigation/i);
@@ -89,7 +89,7 @@ describe("AppRoutes", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: /hi firdaous, i'm eva/i })
+      await screen.findByRole("heading", { name: /hi development user, i'm eva/i })
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("link", { name: /admin dashboard/i }));
@@ -99,7 +99,7 @@ describe("AppRoutes", () => {
 
     await userEvent.click(screen.getByRole("link", { name: /^assistant$/i }));
     expect(
-      await screen.findByRole("heading", { name: /hi firdaous, i'm eva/i })
+      await screen.findByRole("heading", { name: /hi development user, i'm eva/i })
     ).toBeInTheDocument();
   });
 
@@ -114,6 +114,30 @@ describe("AppRoutes", () => {
 
     expect(await screen.findByRole("heading", { name: /managed action detail/i })).toBeInTheDocument();
     expect(screen.getByText("RFP-2026-IT:review_validation")).toBeInTheDocument();
+  });
+
+  it("opens a tender workspace from the Tender Registry route", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/tenders"]} future={routerFuture}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    const draftLinks = await screen.findAllByRole("link", { name: /rfp-2026-draft/i });
+    await userEvent.click(draftLinks[0]);
+
+    expect(await screen.findByRole("heading", { name: "RFP-2026-DRAFT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /supplier responses/i })).toBeInTheDocument();
+  });
+
+  it("redirects legacy tender detail URLs to the admin workspace", async () => {
+    render(
+      <MemoryRouter initialEntries={["/tenders/RFP-2026-DRAFT"]} future={routerFuture}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole("heading", { name: "RFP-2026-DRAFT" })).toBeInTheDocument();
   });
 
   it("opens and closes the empty notification popover", async () => {
@@ -178,7 +202,7 @@ describe("AppRoutes", () => {
     expect(screen.queryByRole("button", { name: /settings and theme/i })).not.toBeInTheDocument();
     const accountButton = screen.getByRole("button", { name: /open account menu/i });
 
-    await userEvent.click(within(accountButton).getByText("Firdaous"));
+    await userEvent.click(within(accountButton).getByText("Development User"));
 
     expect(accountButton).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("menu", { name: /account menu/i })).toBeInTheDocument();
@@ -197,7 +221,7 @@ describe("AppRoutes", () => {
 
     const accountButton = screen.getByRole("button", { name: /open account menu/i });
 
-    await userEvent.click(within(accountButton).getByText("F"));
+    await userEvent.click(within(accountButton).getByText("DU"));
     expect(screen.getByRole("menu", { name: /account menu/i })).toBeInTheDocument();
 
     await userEvent.click(accountButton);

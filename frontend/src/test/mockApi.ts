@@ -3,10 +3,19 @@ import type {
   ManagedActionsResponse,
   AIGenerationJob,
   EVAAIResponse,
+  EVACentralWorkflowState,
+  EVAWorkflowEventsResponse,
+  GmailAwardRecommendation,
+  GmailSupplierComparison,
+  GmailSupplierEvaluationListResponse,
+  GmailSupplierResponseListResponse,
   TenderActionAuditTimeline,
   TenderAuditResponse,
+  TenderLifecycleSummary,
+  TenderLifecycleTrace,
   TenderSLAResponse,
-  TenderRegistryResponse
+  TenderRegistryResponse,
+  ValidationRecord
 } from "../types/api";
 
 export const aiResponseFixture: EVAAIResponse = {
@@ -230,6 +239,321 @@ export const tendersFixture: TenderRegistryResponse = {
   pagination: { limit: 20, offset: 0, returned: 2, total: 2, has_more: false }
 };
 
+export const tenderLifecycleFixture: TenderLifecycleSummary = {
+  tender_reference: "RFP-2026-DRAFT",
+  lifecycle_status: "pending_validation",
+  latest_pipeline_run_id: "PIPE-DRAFT",
+  pipeline_run_count: 1,
+  supplier_count: 2,
+  best_supplier_name: "Alpha Supplies",
+  validation_id: "VAL-001",
+  validation_status: "pending",
+  final_decision_status: null,
+  selected_supplier_name: null,
+  created_at: "2026-07-24T15:20:00+00:00",
+  updated_at: "2026-07-24T16:20:00+00:00",
+  warning_count: 1,
+  warnings: ["manual_assignment_required"]
+};
+
+export const supplierResponsesFixture: GmailSupplierResponseListResponse = {
+  tender_reference: "RFP-2026-DRAFT",
+  responses: [
+    {
+      response_id: "GSR-ALPHA",
+      message_id: "MSG-ALPHA",
+      supplier_classification: {
+        message_id: "MSG-ALPHA",
+        is_supplier_email: true,
+        confidence: 0.9,
+        matched_rules: ["subject_keyword_match", "attachment_keyword_match"],
+        matched_keywords: ["offer", "quotation"]
+      },
+      extracted_fields: [
+        { field: "supplier_name", value: "Alpha Supplies", confidence: 0.9, source_type: "message", source_attachment_id: null, evidence: "Supplier: Alpha Supplies" },
+        { field: "supplier_email", value: "sales@alpha.example", confidence: 0.9, source_type: "message", source_attachment_id: null, evidence: "From header" },
+        { field: "quotation_reference", value: "Q-ALPHA-2026", confidence: 0.8, source_type: "attachment", source_attachment_id: "ATT-ALPHA", evidence: "Quotation: Q-ALPHA-2026" },
+        { field: "tender_reference", value: "RFP-2026-DRAFT", confidence: 0.95, source_type: "attachment", source_attachment_id: "ATT-ALPHA", evidence: "Tender: RFP-2026-DRAFT" },
+        { field: "total_price", value: 1000, confidence: 0.9, source_type: "attachment", source_attachment_id: "ATT-ALPHA", evidence: "Total: 1000 MAD" },
+        { field: "currency", value: "MAD", confidence: 0.9, source_type: "attachment", source_attachment_id: "ATT-ALPHA", evidence: "Total: 1000 MAD" },
+        { field: "delivery_lead_time", value: "10 days", confidence: 0.75, source_type: "attachment", source_attachment_id: "ATT-ALPHA", evidence: "Delivery: 10 days" },
+        { field: "warranty", value: "36 months", confidence: 0.75, source_type: "attachment", source_attachment_id: "ATT-ALPHA", evidence: "Warranty: 36 months" }
+      ],
+      missing_fields: [],
+      warnings: [],
+      extraction_status: "completed",
+      created_at: "2026-07-24T16:00:00+00:00",
+      source_message_id: "MSG-ALPHA",
+      source_attachment_ids: ["ATT-ALPHA"],
+      sources: [
+        { source_type: "message", attachment_id: null, filename: null, mime_type: null, extraction_status: "completed", warning_count: 0 },
+        { source_type: "attachment", attachment_id: "ATT-ALPHA", filename: "technical_offer.pdf", mime_type: "application/pdf", extraction_status: "completed", warning_count: 0 }
+      ],
+      tender_resolution_status: "resolved",
+      resolved_tender_reference: "RFP-2026-DRAFT",
+      tender_resolution_evidence: ["Exact tender reference match"],
+      tender_resolution_warnings: [],
+      candidate_tender_references: ["RFP-2026-DRAFT"],
+      requires_human_tender_assignment: false,
+      processing_run_id: "GIP-001",
+      manual_assignment: null
+    },
+    {
+      response_id: "GSR-BETA",
+      message_id: "MSG-BETA",
+      supplier_classification: {
+        message_id: "MSG-BETA",
+        is_supplier_email: true,
+        confidence: 0.72,
+        matched_rules: ["snippet_keyword_match"],
+        matched_keywords: ["proposal"]
+      },
+      extracted_fields: [
+        { field: "supplier_name", value: "Beta Group", confidence: 0.8, source_type: "message", source_attachment_id: null, evidence: "Supplier: Beta Group" },
+        { field: "supplier_email", value: "offers@beta.example", confidence: 0.8, source_type: "message", source_attachment_id: null, evidence: "From header" },
+        { field: "total_price", value: 1200, confidence: 0.8, source_type: "attachment", source_attachment_id: "ATT-BETA", evidence: "Total: 1200 MAD" },
+        { field: "currency", value: "MAD", confidence: 0.8, source_type: "attachment", source_attachment_id: "ATT-BETA", evidence: "Total: 1200 MAD" }
+      ],
+      missing_fields: ["tender_reference", "delivery_lead_time", "warranty"],
+      warnings: ["Tender reference was not found in the supplier response."],
+      extraction_status: "completed_with_warnings",
+      created_at: "2026-07-24T16:05:00+00:00",
+      source_message_id: "MSG-BETA",
+      source_attachment_ids: ["ATT-BETA"],
+      sources: [
+        { source_type: "attachment", attachment_id: "ATT-BETA", filename: "commercial_offer.xlsx", mime_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extraction_status: "completed", warning_count: 1 }
+      ],
+      tender_resolution_status: "ambiguous",
+      resolved_tender_reference: null,
+      tender_resolution_evidence: ["Supplier mentioned several references"],
+      tender_resolution_warnings: ["Human assignment is required."],
+      candidate_tender_references: ["RFP-2026-DRAFT", "RFP-2026-RUNTIME-UI"],
+      requires_human_tender_assignment: true,
+      processing_run_id: "GIP-001",
+      manual_assignment: null
+    }
+  ],
+  pagination: { limit: 100, offset: 0, returned: 2, total: 2, has_more: false }
+};
+
+export const supplierEvaluationsFixture: GmailSupplierEvaluationListResponse = {
+  tender_reference: "RFP-2026-DRAFT",
+  evaluations: [
+    {
+      evaluation_id: "GSE-ALPHA",
+      response_id: "GSR-ALPHA",
+      message_id: "MSG-ALPHA",
+      supplier_name: "Alpha Supplies",
+      supplier_email: "sales@alpha.example",
+      tender_reference: "RFP-2026-DRAFT",
+      total_score: 86,
+      maximum_score: 100,
+      normalized_score: 86,
+      mandatory_failures: [],
+      missing_information: [],
+      warnings: [],
+      evaluation_status: "completed",
+      matrix_id: "MATRIX-RFP-2026-DRAFT",
+      matrix_version: "v1",
+      configuration_hash: "hidden-from-ui",
+      evaluated_at: "2026-07-24T16:10:00+00:00",
+      created_at: "2026-07-24T16:10:00+00:00",
+      updated_at: "2026-07-24T16:10:00+00:00",
+      criterion_results: [
+        { criterion_id: "total_price", criterion_name: "Commercial price", criterion_type: "maximum_threshold", weight: 35, raw_value: 1000, score: 33, maximum_score: 35, passed: true, mandatory: true, evidence_field: "total_price", explanation: "Price is within the tender budget." },
+        { criterion_id: "attachment_evidence_presence", criterion_name: "Attachment evidence presence", criterion_type: "presence_required", weight: 20, raw_value: ["ATT-ALPHA"], score: 20, maximum_score: 20, passed: true, mandatory: false, evidence_field: "source_attachment_ids", explanation: "Supplier provided attachment evidence; this does not establish technical compliance." }
+      ]
+    },
+    {
+      evaluation_id: "GSE-BETA",
+      response_id: "GSR-BETA",
+      message_id: "MSG-BETA",
+      supplier_name: "Beta Group",
+      supplier_email: "offers@beta.example",
+      tender_reference: "RFP-2026-DRAFT",
+      total_score: 62,
+      maximum_score: 100,
+      normalized_score: 62,
+      mandatory_failures: ["delivery_lead_time"],
+      missing_information: ["delivery_lead_time", "warranty"],
+      warnings: ["Evaluation completed with missing information."],
+      evaluation_status: "completed_with_warnings",
+      matrix_id: "MATRIX-RFP-2026-DRAFT",
+      matrix_version: "v1",
+      configuration_hash: "hidden-from-ui",
+      evaluated_at: "2026-07-24T16:12:00+00:00",
+      created_at: "2026-07-24T16:12:00+00:00",
+      updated_at: "2026-07-24T16:12:00+00:00",
+      criterion_results: [
+        { criterion_id: "total_price", criterion_name: "Commercial price", criterion_type: "maximum_threshold", weight: 35, raw_value: 1200, score: 26, maximum_score: 35, passed: true, mandatory: true, evidence_field: "total_price", explanation: "Price is within the comparable range." },
+        { criterion_id: "delivery_lead_time", criterion_name: "Delivery lead time", criterion_type: "duration_lower_is_better", weight: 15, raw_value: null, score: 0, maximum_score: 15, passed: false, mandatory: true, evidence_field: "delivery_lead_time", explanation: "Delivery lead time is mandatory and missing." }
+      ]
+    }
+  ],
+  pagination: { limit: 100, offset: 0, returned: 2, total: 2, has_more: false }
+};
+
+export const supplierComparisonFixture: GmailSupplierComparison = {
+  comparison_id: "GSC-DRAFT",
+  tender_reference: "RFP-2026-DRAFT",
+  evaluation_ids: ["GSE-ALPHA", "GSE-BETA"],
+  evaluation_source_hash: "hash-not-rendered",
+  ranked_suppliers: [
+    {
+      rank: 1,
+      evaluation_id: "GSE-ALPHA",
+      response_id: "GSR-ALPHA",
+      supplier_name: "Alpha Supplies",
+      supplier_email: "sales@alpha.example",
+      normalized_score: 86,
+      mandatory_failure_count: 0,
+      total_price: 1000,
+      currency: "MAD",
+      delivery_days: 10,
+      warranty_months: 36,
+      response_completeness_score: 100,
+      ranking_reason: "Highest normalized score with no mandatory failures."
+    },
+    {
+      rank: 2,
+      evaluation_id: "GSE-BETA",
+      response_id: "GSR-BETA",
+      supplier_name: "Beta Group",
+      supplier_email: "offers@beta.example",
+      normalized_score: 62,
+      mandatory_failure_count: 1,
+      total_price: 1200,
+      currency: "MAD",
+      delivery_days: null,
+      warranty_months: null,
+      response_completeness_score: 70,
+      ranking_reason: "Mandatory failure ranks below compliant responses."
+    }
+  ],
+  winner: null,
+  ranking_reason: "Suppliers ranked by normalized score, mandatory failures, commercial price, delivery, and warranty.",
+  comparison_warnings: [],
+  comparison_timestamp: "2026-07-24T16:15:00+00:00",
+  created_at: "2026-07-24T16:15:00+00:00",
+  updated_at: "2026-07-24T16:15:00+00:00"
+};
+
+export const awardRecommendationFixture: GmailAwardRecommendation = {
+  recommendation_id: "GAR-DRAFT",
+  comparison_id: "GSC-DRAFT",
+  tender_reference: "RFP-2026-DRAFT",
+  recommended_supplier: "Alpha Supplies",
+  recommended_evaluation_id: "GSE-ALPHA",
+  recommendation_status: "supported",
+  recommendation_summary: "Alpha Supplies can be put forward for human validation as decision support.",
+  recommendation_reasons: ["Ranked first with no mandatory failures.", "Evaluation status is completed."],
+  recommendation_warnings: [],
+  blocked_reasons: [],
+  requires_human_validation: true,
+  created_at: "2026-07-24T16:16:00+00:00",
+  updated_at: "2026-07-24T16:16:00+00:00"
+};
+
+export const validationRecordFixture: ValidationRecord = {
+  validation_id: "VAL-001",
+  request: {
+    target_id: "GAR-DRAFT",
+    validation_type: "eva_central_orchestration_checkpoint",
+    requested_by: "procurement",
+    summary: "Human validation required before final supplier decision.",
+    metadata: { workflow_id: "EVA-WF-001", recommendation_id: "GAR-DRAFT" }
+  },
+  status: "pending",
+  decision: null,
+  created_at: "2026-07-24T16:17:00+00:00",
+  updated_at: "2026-07-24T16:17:00+00:00"
+};
+
+export const workflowFixture: EVACentralWorkflowState = {
+  workflow_id: "EVA-WF-001",
+  tender_reference: "RFP-2026-DRAFT",
+  status: "awaiting_award_validation",
+  current_stage: "human_validation",
+  supplier_response_ids: ["GSR-ALPHA", "GSR-BETA"],
+  evaluation_ids: ["GSE-ALPHA", "GSE-BETA"],
+  comparison_id: "GSC-DRAFT",
+  recommendation_id: "GAR-DRAFT",
+  human_validation_id: "VAL-001",
+  human_validation_status: "pending",
+  blocking_reasons: ["Human validation status is pending; workflow cannot complete."],
+  warnings: [],
+  created_at: "2026-07-24T16:00:00+00:00",
+  updated_at: "2026-07-24T16:17:00+00:00"
+};
+
+export const workflowEventsFixture: EVAWorkflowEventsResponse = {
+  events: [
+    {
+      event_id: "WF-EVT-001",
+      workflow_id: "EVA-WF-001",
+      agent_name: "evaluation_agent",
+      event_type: "agent_completed",
+      status: "completed",
+      created_at: "2026-07-24T16:12:00+00:00",
+      payload: {}
+    },
+    {
+      event_id: "WF-EVT-002",
+      workflow_id: "EVA-WF-001",
+      agent_name: "human_validation_agent",
+      event_type: "validation_created",
+      status: "blocked",
+      created_at: "2026-07-24T16:17:00+00:00",
+      payload: { validation_id: "VAL-001" }
+    }
+  ]
+};
+
+export const tenderTraceFixture: TenderLifecycleTrace = {
+  summary: tenderLifecycleFixture,
+  pipeline_runs: [
+    {
+      pipeline_run_id: "PIPE-DRAFT",
+      tender_reference: "RFP-2026-DRAFT",
+      status: "completed",
+      supplier_count: 2,
+      best_supplier_name: "Alpha Supplies",
+      validation_id: "VAL-001",
+      generated_specification_snapshot: {
+        title: "Cybersecurity Monitoring Procurement",
+        version: "1.0",
+        generated_at: "2026-07-24T15:30:00+00:00",
+        sections: [
+          { title: "Context and objectives", text: "Acquire a managed cybersecurity monitoring and response service." },
+          { title: "Evaluation criteria", text: "Technical quality, commercial price, delivery readiness, and support." }
+        ]
+      }
+    }
+  ],
+  pipeline_events: [
+    {
+      pipeline_event_id: "PIPE-EVT-001",
+      pipeline_run_id: "PIPE-DRAFT",
+      event_type: "generated_tender_saved",
+      created_at: "2026-07-24T15:30:00+00:00",
+      sequence: 1,
+      payload: { metadata: { workflow_id: "EVA-WF-001" } }
+    },
+    {
+      pipeline_event_id: "PIPE-EVT-002",
+      pipeline_run_id: "PIPE-DRAFT",
+      event_type: "ranking_completed",
+      created_at: "2026-07-24T16:15:00+00:00",
+      sequence: 2,
+      payload: { comparison_id: "GSC-DRAFT" }
+    }
+  ],
+  ranking_snapshot: supplierComparisonFixture,
+  award_recommendation_snapshot: awardRecommendationFixture,
+  validation_record: validationRecordFixture,
+  final_decision: null
+};
+
 export const actionAuditFixture: TenderActionAuditTimeline = {
   action_id: "RFP-2026-IT:review_validation",
   tender_reference: "RFP-2026-IT",
@@ -346,6 +670,103 @@ export function mockFetch() {
     }
     if (url.includes("/tenders/actions/managed/dashboard")) {
       return response(dashboardFixture);
+    }
+    if (url.includes("/tenders/RFP-MISSING/")) {
+      return response({ detail: "Tender not found" }, 404);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/lifecycle")) {
+      return response(tenderLifecycleFixture);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/trace")) {
+      return response(tenderTraceFixture);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/gmail/supplier-responses")) {
+      return response(supplierResponsesFixture);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/gmail/supplier-evaluations")) {
+      return response(supplierEvaluationsFixture);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/gmail/latest-comparison")) {
+      return response(supplierComparisonFixture);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/gmail/recommendation")) {
+      return response(awardRecommendationFixture);
+    }
+    if (url.includes("/tenders/RFP-2026-DRAFT/audit")) {
+      return response({
+        tender_reference: "RFP-2026-DRAFT",
+        timelines: [
+          {
+            action_id: "RFP-2026-DRAFT:review_validation",
+            tender_reference: "RFP-2026-DRAFT",
+            events: [
+              {
+                audit_event_id: "AUD-DRAFT-001",
+                action_id: "RFP-2026-DRAFT:review_validation",
+                tender_reference: "RFP-2026-DRAFT",
+                event_type: "action_generated",
+                performed_by: "system",
+                performed_role: null,
+                created_at: "2026-07-24T16:17:00+00:00",
+                sequence: 1,
+                payload: { validation_id: "VAL-001" }
+              }
+            ]
+          }
+        ]
+      });
+    }
+    if (url.includes("/integrations/gmail/supplier-responses/GSR-BETA/assign-tender") && method === "POST") {
+      return response({
+        response: {
+          ...supplierResponsesFixture.responses[1],
+          tender_resolution_status: "resolved",
+          resolved_tender_reference: "RFP-2026-DRAFT",
+          requires_human_tender_assignment: false,
+          manual_assignment: {
+            assigned_by: "procurement.assignee",
+            assigned_at: "2026-07-24T16:30:00+00:00",
+            reason: "Manual procurement review from Tender Workspace."
+          }
+        },
+        tender_resolution: {
+          tender_reference: "RFP-2026-DRAFT",
+          status: "resolved",
+          evidence: ["Manual assignment"]
+        }
+      });
+    }
+    if (url.includes("/validation/VAL-001/decision") && method === "POST") {
+      return response({
+        ...validationRecordFixture,
+        status: "approved",
+        decision: {
+          status: "approved",
+          decided_by: "procurement.reviewer",
+          comments: "Approved after procurement review.",
+          changes_requested: [],
+          metadata: { source: "tender_workspace" },
+          decided_at: "2026-07-24T16:35:00+00:00"
+        },
+        updated_at: "2026-07-24T16:35:00+00:00"
+      });
+    }
+    if (url.includes("/validation/VAL-001")) {
+      return response(validationRecordFixture);
+    }
+    if (url.includes("/eva/workflows/EVA-WF-001/events")) {
+      return response(workflowEventsFixture);
+    }
+    if (url.includes("/eva/workflows/EVA-WF-001/resume") && method === "POST") {
+      return response({
+        ...workflowFixture,
+        status: "completed",
+        human_validation_status: "approved",
+        updated_at: "2026-07-24T16:36:00+00:00"
+      });
+    }
+    if (url.includes("/eva/workflows/EVA-WF-001")) {
+      return response(workflowFixture);
     }
     if (url.includes("/tenders/actions/managed/sla")) {
       return response(slaFixture);

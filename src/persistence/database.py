@@ -158,6 +158,68 @@ class EVADatabase:
             )
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS eva_workflow_states (
+                    workflow_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    current_stage TEXT,
+                    state_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS eva_workflow_events (
+                    event_id TEXT PRIMARY KEY,
+                    workflow_id TEXT NOT NULL,
+                    agent_name TEXT NOT NULL,
+                    stage TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    sequence INTEGER NOT NULL,
+                    started_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    input_reference_ids_json TEXT NOT NULL,
+                    output_reference_ids_json TEXT NOT NULL,
+                    warnings_json TEXT NOT NULL,
+                    errors_json TEXT NOT NULL,
+                    human_action_json TEXT,
+                    FOREIGN KEY(workflow_id) REFERENCES eva_workflow_states(workflow_id)
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_eva_workflow_states_status
+                ON eva_workflow_states(status)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_eva_workflow_states_current_stage
+                ON eva_workflow_states(current_stage)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_eva_workflow_events_workflow_id
+                ON eva_workflow_events(workflow_id)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_eva_workflow_events_agent_name
+                ON eva_workflow_events(agent_name)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_eva_workflow_events_sequence
+                ON eva_workflow_events(sequence)
+                """
+            )
+            connection.execute(
+                """
                 CREATE TABLE IF NOT EXISTS procurement_sessions (
                     session_id TEXT PRIMARY KEY,
                     user_id TEXT NOT NULL,
@@ -595,6 +657,9 @@ class EVADatabase:
                     status TEXT NOT NULL,
                     processing_run_id TEXT,
                     safe_error TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    last_attempt_at TEXT,
+                    next_retry_at TEXT,
                     received_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
@@ -602,6 +667,9 @@ class EVADatabase:
                 )
                 """
             )
+            _ensure_column(connection, "gmail_pubsub_notifications", "attempt_count", "INTEGER NOT NULL DEFAULT 0")
+            _ensure_column(connection, "gmail_pubsub_notifications", "last_attempt_at", "TEXT")
+            _ensure_column(connection, "gmail_pubsub_notifications", "next_retry_at", "TEXT")
             for column_name in [
                 "account_identity",
                 "history_id",
@@ -622,6 +690,7 @@ class EVADatabase:
                 "history_id",
                 "status",
                 "processing_run_id",
+                "next_retry_at",
                 "received_at",
             ]:
                 connection.execute(

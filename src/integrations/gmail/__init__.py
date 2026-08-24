@@ -144,6 +144,16 @@ from src.integrations.gmail.watch import (
     gmail_watch_state_to_dict,
     notification_dedupe_key,
 )
+from src.integrations.gmail.pubsub_auth import (
+    GmailPubSubOIDCConfig,
+    GmailPubSubOIDCService,
+    GooglePubSubOIDCVerifier,
+    PubSubOIDCVerifier,
+)
+from src.integrations.gmail.maintenance import (
+    GmailMaintenanceConfig,
+    GmailMaintenanceRuntime,
+)
 from src.integrations.gmail.oauth import (
     DEFAULT_GMAIL_OAUTH_STATE_TTL_MINUTES,
     GOOGLE_AUTHORIZATION_ENDPOINT,
@@ -212,6 +222,8 @@ __all__ = [
     "GmailOAuthService",
     "GmailOAuthToken",
     "GmailPubSubNotification",
+    "GmailPubSubOIDCConfig",
+    "GmailPubSubOIDCService",
     "GmailAwardRecommendationError",
     "GmailAwardRecommendationValidationError",
     "GmailRankedSupplier",
@@ -239,9 +251,12 @@ __all__ = [
     "GmailWatchRepository",
     "GmailWatchService",
     "GmailWatchState",
+    "GmailMaintenanceConfig",
+    "GmailMaintenanceRuntime",
     "GMAIL_INBOX_PROCESSING_MESSAGE_STATUSES",
     "GMAIL_INBOX_PROCESSING_RUN_STATUSES",
     "GoogleOAuthCredentials",
+    "GooglePubSubOIDCVerifier",
     "GoogleOAuthState",
     "GoogleOAuthTokenResponse",
     "MAX_GMAIL_OAUTH_STATE_TTL_MINUTES",
@@ -253,6 +268,7 @@ __all__ = [
     "MIN_GMAIL_HISTORY_MAX_MESSAGES",
     "MIN_GMAIL_WATCH_RENEWAL_LEAD_HOURS",
     "OAuthTokenTransport",
+    "PubSubOIDCVerifier",
     "AwardRecommendationService",
     "SupplierEmailClassifier",
     "SupplierEmailClassifierConfig",

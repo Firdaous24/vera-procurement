@@ -552,6 +552,14 @@ def gmail_supplier_response_extraction_to_dict(
             }
             for source in response.sources
         ],
+        "tender_resolution_status": response.tender_resolution_status,
+        "resolved_tender_reference": response.resolved_tender_reference,
+        "tender_resolution_evidence": list(response.tender_resolution_evidence),
+        "tender_resolution_warnings": list(response.tender_resolution_warnings),
+        "candidate_tender_references": list(response.candidate_tender_references),
+        "requires_human_tender_assignment": response.requires_human_tender_assignment,
+        "processing_run_id": response.processing_run_id,
+        "manual_assignment": response.manual_assignment,
     }
 
 

@@ -12,10 +12,31 @@ from .models import (
     OrchestrationRequest,
     normalize_orchestration_operation,
 )
+from .shared_state import (
+    EVAAgentExecutionEvent,
+    EVASharedState,
+    EVAWorkflowStage,
+    EVAWorkflowStatus,
+    eva_agent_execution_event_to_dict,
+    eva_shared_state_to_dict,
+)
+from .central_orchestrator import (
+    CentralEVAOrchestrator,
+    EVAWorkflowNotFoundError,
+    EVAWorkflowTransitionError,
+    default_agents,
+)
 from .orchestrator import EVAOrchestrator
 
 __all__ = [
+    "CentralEVAOrchestrator",
+    "EVAAgentExecutionEvent",
     "EVAOrchestrator",
+    "EVASharedState",
+    "EVAWorkflowNotFoundError",
+    "EVAWorkflowStage",
+    "EVAWorkflowStatus",
+    "EVAWorkflowTransitionError",
     "OrchestrationDecision",
     "OrchestrationEvent",
     "OrchestrationOperation",
@@ -23,5 +44,8 @@ __all__ = [
     "OrchestrationRun",
     "OrchestrationRunStatus",
     "RunCleanupResult",
+    "default_agents",
+    "eva_agent_execution_event_to_dict",
+    "eva_shared_state_to_dict",
     "normalize_orchestration_operation",
 ]

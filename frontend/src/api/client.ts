@@ -4,7 +4,14 @@ import type {
   AIGenerationStartResponse,
   AISectionReviewRecord,
   EVAAIResponse,
+  EVACentralWorkflowState,
+  EVAWorkflowEventsResponse,
   GeneratedTenderSaveResponse,
+  GmailAwardRecommendation,
+  GmailSupplierComparison,
+  GmailSupplierEvaluationListResponse,
+  GmailSupplierResponseListResponse,
+  GmailSupplierResponseTenderAssignmentResponse,
   ManagedActionDashboard,
   ManagedAction,
   ManagedActionsResponse,
@@ -16,10 +23,15 @@ import type {
   TenderActionAssignRequest,
   TenderActionResolutionRequest,
   TenderAuditResponse,
+  TenderLifecycleSummary,
+  TenderLifecycleTrace,
   TenderSLA,
   TenderSLAResponse,
-  TenderRegistryResponse
+  TenderRegistryResponse,
+  ValidationDecisionRequest,
+  ValidationRecord
 } from "../types/api";
+import { getAuthHeaders } from "../auth/session";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -49,7 +61,7 @@ export function buildQuery(params: Record<string, QueryValue>): string {
 async function get<T>(path: string, params: Record<string, QueryValue> = {}): Promise<T> {
   const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
     credentials: "include",
-    headers: { Accept: "application/json" }
+    headers: { Accept: "application/json", ...getAuthHeaders() }
   });
 
   let body: unknown = null;
@@ -77,7 +89,8 @@ async function post<T>(path: string, body?: unknown, options: { signal?: AbortSi
     signal: options.signal,
     headers: {
       Accept: "application/json",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      ...getAuthHeaders()
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -107,7 +120,8 @@ async function patch<T>(path: string, body?: unknown, options: { signal?: AbortS
     signal: options.signal,
     headers: {
       Accept: "application/json",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      ...getAuthHeaders()
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -215,6 +229,42 @@ export const evaApi = {
   getDashboard: () => get<ManagedActionDashboard>("/tenders/actions/managed/dashboard"),
   getTenders: (params: Record<string, QueryValue>) =>
     get<TenderRegistryResponse>("/tenders", params),
+  getTenderLifecycle: (tenderReference: string) =>
+    get<TenderLifecycleSummary>(`/tenders/${encodeURIComponent(tenderReference)}/lifecycle`),
+  getTenderTrace: (tenderReference: string) =>
+    get<TenderLifecycleTrace>(`/tenders/${encodeURIComponent(tenderReference)}/trace`),
+  getTenderSupplierResponses: (tenderReference: string, params: Record<string, QueryValue>) =>
+    get<GmailSupplierResponseListResponse>(
+      `/tenders/${encodeURIComponent(tenderReference)}/gmail/supplier-responses`,
+      params
+    ),
+  getTenderSupplierEvaluations: (tenderReference: string, params: Record<string, QueryValue>) =>
+    get<GmailSupplierEvaluationListResponse>(
+      `/tenders/${encodeURIComponent(tenderReference)}/gmail/supplier-evaluations`,
+      params
+    ),
+  getTenderLatestComparison: (tenderReference: string) =>
+    get<GmailSupplierComparison>(`/tenders/${encodeURIComponent(tenderReference)}/gmail/latest-comparison`),
+  getTenderRecommendation: (tenderReference: string) =>
+    get<GmailAwardRecommendation>(`/tenders/${encodeURIComponent(tenderReference)}/gmail/recommendation`),
+  assignGmailSupplierResponseToTender: (
+    responseId: string,
+    body: { tender_reference: string; assigned_by: string; reason?: string }
+  ) =>
+    post<GmailSupplierResponseTenderAssignmentResponse>(
+      `/integrations/gmail/supplier-responses/${encodeURIComponent(responseId)}/assign-tender`,
+      body
+    ),
+  getValidationRecord: (validationId: string) =>
+    get<ValidationRecord>(`/validation/${encodeURIComponent(validationId)}`),
+  updateValidationDecision: (validationId: string, request: ValidationDecisionRequest) =>
+    post<ValidationRecord>(`/validation/${encodeURIComponent(validationId)}/decision`, request),
+  getWorkflow: (workflowId: string) =>
+    get<EVACentralWorkflowState>(`/eva/workflows/${encodeURIComponent(workflowId)}`),
+  getWorkflowEvents: (workflowId: string) =>
+    get<EVAWorkflowEventsResponse>(`/eva/workflows/${encodeURIComponent(workflowId)}/events`),
+  resumeWorkflow: (workflowId: string, body: Record<string, unknown>) =>
+    post<EVACentralWorkflowState>(`/eva/workflows/${encodeURIComponent(workflowId)}/resume`, body),
   getManagedActions: (params: Record<string, QueryValue>) =>
     get<ManagedActionsResponse>("/tenders/actions/managed", params),
   getManagedAction: (actionId: string) =>

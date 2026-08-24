@@ -176,12 +176,12 @@ class GmailOAuthService:
         )
         logger.warning(
             "Gmail OAuth authorize state generated state_hash=%s "
-            "created_at=%s expires_at=%s state_id=%s database_path=%s",
+            "created_at=%s expires_at=%s state_id=%s persistence=%s",
             state_hash,
             saved_state.created_at,
             saved_state.expires_at,
             saved_state.state_id,
-            _repository_database_path(self.state_repository),
+            _repository_persistence_label(self.state_repository),
         )
         params = {
             "client_id": self.credentials.client_id,
@@ -245,7 +245,7 @@ class GmailOAuthService:
         logger.warning(
             "Gmail OAuth callback state received state_hash=%s "
             "lookup_result=%s state_id=%s created_at=%s expires_at=%s "
-            "current_at=%s expired=%s used_at=%s database_path=%s",
+            "current_at=%s expired=%s used_at=%s persistence=%s",
             state_hash,
             "found" if stored is not None else "missing",
             stored.state_id if stored is not None else None,
@@ -254,7 +254,7 @@ class GmailOAuthService:
             _datetime_to_iso(current_time),
             expired,
             stored.used_at if stored is not None else None,
-            _repository_database_path(self.state_repository),
+            _repository_persistence_label(self.state_repository),
         )
         if stored is None:
             raise GmailOAuthError("Invalid OAuth state.")
@@ -315,7 +315,6 @@ def _parse_iso(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
-def _repository_database_path(repository: Any) -> str | None:
+def _repository_persistence_label(repository: Any) -> str:
     database = getattr(repository, "database", None)
-    database_path = getattr(database, "database_path", None)
-    return str(database_path) if database_path is not None else None
+    return "sqlite" if database is not None else "memory"

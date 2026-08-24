@@ -6,6 +6,7 @@ import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActi
 import { ManagedActionsPage } from "../features/managed-actions/ManagedActionsPage";
 import { SLAManagementPage } from "../features/sla/SLAManagementPage";
 import { AppLayout } from "../layouts/AppLayout";
+import { TenderDetailPage } from "../pages/TenderDetailPage";
 import { TendersPage } from "../pages/TendersPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
@@ -17,12 +18,14 @@ export function AppRoutes() {
         <Route path="/assistant" element={<Navigate to="/" replace />} />
         <Route path="/admin/dashboard" element={<DashboardPage />} />
         <Route path="/admin/tenders" element={<TendersPage />} />
+        <Route path="/admin/tenders/:tenderReference" element={<TenderDetailPage />} />
         <Route path="/admin/actions" element={<ManagedActionsPage />} />
         <Route path="/admin/actions/:actionId" element={<ManagedActionDetailPage />} />
         <Route path="/admin/sla" element={<SLAManagementPage />} />
         <Route path="/admin/audit" element={<AuditTimelinePage />} />
         <Route path="/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="/tenders" element={<Navigate to="/admin/tenders" replace />} />
+        <Route path="/tenders/:tenderReference" element={<LegacyTenderRedirect />} />
         <Route path="/actions" element={<Navigate to="/admin/actions" replace />} />
         <Route path="/actions/:actionId" element={<LegacyActionRedirect />} />
         <Route path="/sla" element={<Navigate to="/admin/sla" replace />} />
@@ -36,4 +39,9 @@ export function AppRoutes() {
 function LegacyActionRedirect() {
   const { actionId = "" } = useParams();
   return <Navigate to={`/admin/actions/${encodeURIComponent(actionId)}`} replace />;
+}
+
+function LegacyTenderRedirect() {
+  const { tenderReference = "" } = useParams();
+  return <Navigate to={`/admin/tenders/${encodeURIComponent(tenderReference)}`} replace />;
 }

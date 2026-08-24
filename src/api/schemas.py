@@ -56,6 +56,22 @@ class RunCleanupRequest(BaseModel):
     )
 
 
+class EVACentralWorkflowStartRequest(BaseModel):
+    """Request body for starting the central shared-state workflow."""
+
+    procurement_project_id: str | None = Field(default=None)
+    tender_reference: str | None = Field(default=None)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    run_until_checkpoint: bool = Field(default=True)
+
+
+class EVACentralWorkflowResumeRequest(BaseModel):
+    """Request body for resuming a central shared-state workflow."""
+
+    updates: dict[str, Any] = Field(default_factory=dict)
+    human_action: dict[str, Any] | None = Field(default=None)
+
+
 class EmailAttachmentPayload(BaseModel):
     """Attachment payload for supplier pipeline sample emails."""
 
@@ -293,6 +309,14 @@ class GmailInboxProcessingRunRequest(BaseModel):
     force_reprocess: bool = Field(default=False)
 
 
+class GmailSupplierResponseTenderAssignmentRequest(BaseModel):
+    """Request body for manually assigning a Gmail supplier response to a tender."""
+
+    tender_reference: str = Field(..., min_length=1)
+    assigned_by: str = Field(..., min_length=1)
+    reason: str | None = Field(default=None)
+
+
 class TenderActionAssignPayload(BaseModel):
     """Request body for assigning a managed tender action."""
 
@@ -348,6 +372,7 @@ class HealthResponse(BaseModel):
     service: str
     persistence: dict[str, Any] | None = None
     neo4j: dict[str, Any] | None = None
+    configuration: dict[str, Any] | None = None
 
 
 class ValidationRequestPayload(BaseModel):

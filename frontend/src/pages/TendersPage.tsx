@@ -12,6 +12,7 @@ import {
   X
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { evaApi } from "../api/client";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
@@ -229,13 +230,16 @@ function TenderRow({ tender }: { tender: TenderRegistryItem }) {
   return (
     <tr>
       <td>
-        <div className="tender-reference-cell">
+        <Link
+          className="tender-reference-cell"
+          to={`/admin/tenders/${encodeURIComponent(tender.tender_reference)}`}
+        >
           <FileText size={20} aria-hidden="true" />
           <span>
             <strong>{tender.tender_reference}</strong>
             <small>{tender.tender_reference}</small>
           </span>
-        </div>
+        </Link>
       </td>
       <td>
         <span className="tender-lifecycle-pill">
@@ -268,9 +272,13 @@ function TenderRow({ tender }: { tender: TenderRegistryItem }) {
         </span>
       </td>
       <td>
-        <button type="button" className="tender-row-menu" aria-label={`Open actions for ${tender.tender_reference}`}>
+        <Link
+          className="tender-row-menu"
+          to={`/admin/tenders/${encodeURIComponent(tender.tender_reference)}`}
+          aria-label={`Open tender workspace for ${tender.tender_reference}`}
+        >
           <MoreVertical size={18} aria-hidden="true" />
-        </button>
+        </Link>
       </td>
     </tr>
   );

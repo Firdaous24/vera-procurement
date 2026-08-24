@@ -217,6 +217,8 @@ class TenderActionManagementService:
         self,
         action_id: str,
         assignment: TenderActionAssignment,
+        *,
+        assigned_by: str | None = None,
     ) -> TenderActionRecord:
         """Assign or reassign an action."""
 
@@ -257,18 +259,20 @@ class TenderActionManagementService:
             {
                 "assigned_to": assigned_to,
                 "assigned_role": assigned_role,
+                "assigned_by": assigned_by,
             },
         )
         self._audit(
             updated,
             event_type,
-            performed_by=assigned_to,
+            performed_by=assigned_by or assigned_to,
             performed_role=assigned_role,
             payload={
                 "from_assigned_to": record.assigned_to,
                 "from_assigned_role": record.assigned_role,
                 "assigned_to": assigned_to,
                 "assigned_role": assigned_role,
+                "assigned_by": assigned_by,
             },
         )
         return updated
@@ -324,7 +328,12 @@ class TenderActionManagementService:
         )
         return updated
 
-    def start_action(self, action_id: str) -> TenderActionRecord:
+    def start_action(
+        self,
+        action_id: str,
+        *,
+        performed_by: str | None = None,
+    ) -> TenderActionRecord:
         """Move an open or acknowledged action to in_progress."""
 
         record = self.get_action(action_id)
@@ -333,13 +342,19 @@ class TenderActionManagementService:
             {TenderActionState.OPEN, TenderActionState.ACKNOWLEDGED},
             "start",
         )
-        return self._transition(record, TenderActionState.IN_PROGRESS, "action_started")
+        return self._transition(
+            record,
+            TenderActionState.IN_PROGRESS,
+            "action_started",
+            performed_by=performed_by,
+        )
 
     def resolve_action(
         self,
         action_id: str,
         *,
         resolution_note: str = "",
+        performed_by: str | None = None,
     ) -> TenderActionRecord:
         """Resolve an action."""
 
@@ -358,6 +373,7 @@ class TenderActionManagementService:
             TenderActionState.RESOLVED,
             "action_resolved",
             resolution_note=resolution_note,
+            performed_by=performed_by,
         )
 
     def dismiss_action(
@@ -365,6 +381,7 @@ class TenderActionManagementService:
         action_id: str,
         *,
         resolution_note: str = "",
+        performed_by: str | None = None,
     ) -> TenderActionRecord:
         """Dismiss an action."""
 
@@ -383,9 +400,15 @@ class TenderActionManagementService:
             TenderActionState.DISMISSED,
             "action_dismissed",
             resolution_note=resolution_note,
+            performed_by=performed_by,
         )
 
-    def reopen_action(self, action_id: str) -> TenderActionRecord:
+    def reopen_action(
+        self,
+        action_id: str,
+        *,
+        performed_by: str | None = None,
+    ) -> TenderActionRecord:
         """Explicitly reopen a resolved or dismissed action."""
 
         record = self.get_action(action_id)
@@ -399,6 +422,7 @@ class TenderActionManagementService:
             TenderActionState.OPEN,
             "action_reopened",
             resolution_note="",
+            performed_by=performed_by,
         )
 
     def get_action_events(self, action_id: str) -> list[TenderActionHistoryEvent]:
@@ -414,6 +438,7 @@ class TenderActionManagementService:
         event_type: str,
         *,
         resolution_note: str | None = None,
+        performed_by: str | None = None,
     ) -> TenderActionRecord:
         updated = replace(
             record,
@@ -429,6 +454,7 @@ class TenderActionManagementService:
             self._audit(
                 updated,
                 audit_event_type,
+                performed_by=performed_by,
                 payload={
                     **_event_payload(updated),
                     "old_state": record.state.value,
@@ -440,6 +466,7 @@ class TenderActionManagementService:
             self._audit(
                 updated,
                 "state_changed",
+                performed_by=performed_by,
                 payload={"old_state": record.state.value, "new_state": state.value},
             )
         if state in {TenderActionState.RESOLVED, TenderActionState.DISMISSED}:

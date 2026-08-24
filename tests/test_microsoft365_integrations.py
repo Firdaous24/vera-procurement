@@ -14,6 +14,8 @@ from src.api.routes import (
     get_sharepoint_document_service,
     get_teams_notification_service,
 )
+from src.auth import EVAAuthService
+from src.auth.dependencies import get_auth_service
 from src.integrations.microsoft365 import (
     ExternalAuditService,
     GraphCredentials,
@@ -39,6 +41,14 @@ from src.integrations.microsoft365 import (
 )
 from src.integrations.microsoft365.outlook import IncomingMailSyncService
 from src.persistence import EVADatabase
+
+
+AUTH_HEADERS = {
+    "X-EVA-User-Id": "admin-1",
+    "X-EVA-User-Email": "admin@example.test",
+    "X-EVA-Username": "admin",
+    "X-EVA-Roles": "admin",
+}
 
 
 class FakeOAuthTransport:
@@ -245,6 +255,9 @@ class Microsoft365IntegrationTests(unittest.TestCase):
 class Microsoft365APITests(unittest.TestCase):
     def test_configuration_and_mock_action_endpoints(self) -> None:
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         audit = ExternalAuditService()
         config_service = Microsoft365ConfigurationService(audit_service=audit)
         app.dependency_overrides[get_microsoft365_configuration_service] = lambda: config_service
@@ -268,6 +281,7 @@ class Microsoft365APITests(unittest.TestCase):
         scheduler = Microsoft365SchedulerService(audit_service=audit)
         app.dependency_overrides[get_microsoft365_scheduler_service] = lambda: scheduler
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         config = client.post(
             "/integrations/microsoft365/configuration",

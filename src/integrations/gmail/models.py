@@ -187,6 +187,14 @@ class GmailSupplierResponseExtraction:
     source_message_id: str
     source_attachment_ids: list[str] = field(default_factory=list)
     sources: list[GmailSupplierResponseSource] = field(default_factory=list)
+    tender_resolution_status: str | None = None
+    resolved_tender_reference: str | None = None
+    tender_resolution_evidence: list[str] = field(default_factory=list)
+    tender_resolution_warnings: list[str] = field(default_factory=list)
+    candidate_tender_references: list[str] = field(default_factory=list)
+    requires_human_tender_assignment: bool = False
+    processing_run_id: str | None = None
+    manual_assignment: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -391,6 +399,9 @@ class GmailPubSubNotification:
     safe_error: str | None
     received_at: str
     updated_at: str
+    attempt_count: int = 0
+    last_attempt_at: str | None = None
+    next_retry_at: str | None = None
     payload: dict[str, Any] = field(default_factory=dict)
 
 

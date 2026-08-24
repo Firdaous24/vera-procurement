@@ -20,7 +20,7 @@ describe("ProcurementAssistantPage", () => {
   it("renders without calling the backend immediately", () => {
     render(<ProcurementAssistantPage />);
 
-    expect(screen.getByRole("heading", { name: /hi firdaous, i'm eva/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /hi development user, i'm eva/i })).toBeInTheDocument();
     expect(screen.getByText(/eva procurement assistant/i)).toBeInTheDocument();
     expect(screen.getByText(/let's work together to prepare/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /process map/i })).not.toBeInTheDocument();
@@ -318,6 +318,10 @@ describe("ProcurementAssistantPage", () => {
 
     expect(await screen.findByText(/saved tender/i)).toBeInTheDocument();
     expect(screen.getByText(/pipe-generated-001/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /open tender workspace/i })).toHaveAttribute(
+      "href",
+      "/admin/tenders/RFP-2026-DRAFT"
+    );
     const calls = fetchCalls();
     expect(calls.some((call) => call.includes("/tenders/generated-specification"))).toBe(true);
   }, 30000);

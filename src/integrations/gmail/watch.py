@@ -37,10 +37,13 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_GMAIL_WATCH_RENEWAL_LEAD_HOURS = 24
 DEFAULT_GMAIL_HISTORY_MAX_MESSAGES = 100
+DEFAULT_GMAIL_NOTIFICATION_MAX_ATTEMPTS = 5
 MIN_GMAIL_WATCH_RENEWAL_LEAD_HOURS = 1
 MAX_GMAIL_WATCH_RENEWAL_LEAD_HOURS = 168
 MIN_GMAIL_HISTORY_MAX_MESSAGES = 1
 MAX_GMAIL_HISTORY_MAX_MESSAGES = 500
+MIN_GMAIL_NOTIFICATION_MAX_ATTEMPTS = 1
+MAX_GMAIL_NOTIFICATION_MAX_ATTEMPTS = 20
 
 NOTIFICATION_PENDING = "pending"
 NOTIFICATION_DUPLICATE = "duplicate"
@@ -48,6 +51,7 @@ NOTIFICATION_IGNORED = "ignored"
 NOTIFICATION_PROCESSING = "processing"
 NOTIFICATION_PROCESSED = "processed"
 NOTIFICATION_FAILED = "failed"
+NOTIFICATION_TERMINAL = "terminal_failed"
 
 
 class GmailWatchError(RuntimeError):
@@ -73,6 +77,7 @@ class GmailWatchConfig:
     label_ids: tuple[str, ...] = ("INBOX",)
     renewal_lead_hours: int = DEFAULT_GMAIL_WATCH_RENEWAL_LEAD_HOURS
     history_max_messages: int = DEFAULT_GMAIL_HISTORY_MAX_MESSAGES
+    notification_max_attempts: int = DEFAULT_GMAIL_NOTIFICATION_MAX_ATTEMPTS
 
 
 class GmailWatchRepository(Protocol):
@@ -103,6 +108,12 @@ class GmailWatchRepository(Protocol):
         limit: int = 50,
     ) -> list[GmailPubSubNotification]:
         """Return notifications that can be recovered later."""
+
+    def count_notifications_by_status(self) -> dict[str, int]:
+        """Return notification counts keyed by status."""
+
+    def get_last_notification_by_status(self, status: str) -> GmailPubSubNotification | None:
+        """Return the latest notification with the requested status."""
 
 
 class GmailWatchAPITransport(Protocol):
@@ -220,6 +231,12 @@ class GmailWatchService:
                 MIN_GMAIL_HISTORY_MAX_MESSAGES,
                 MAX_GMAIL_HISTORY_MAX_MESSAGES,
             ),
+            notification_max_attempts=_int_from_env(
+                "GMAIL_PUBSUB_NOTIFICATION_MAX_ATTEMPTS",
+                DEFAULT_GMAIL_NOTIFICATION_MAX_ATTEMPTS,
+                MIN_GMAIL_NOTIFICATION_MAX_ATTEMPTS,
+                MAX_GMAIL_NOTIFICATION_MAX_ATTEMPTS,
+            ),
         )
 
     def register_watch(self) -> GmailWatchState:
@@ -314,6 +331,9 @@ class GmailWatchService:
             status=NOTIFICATION_PENDING,
             processing_run_id=None,
             safe_error=None,
+            attempt_count=0,
+            last_attempt_at=None,
+            next_retry_at=None,
             received_at=now,
             updated_at=now,
             payload={
@@ -342,8 +362,17 @@ class GmailWatchService:
             raise GmailWatchError("Gmail Pub/Sub notification was not found.")
         if notification.status in {NOTIFICATION_PROCESSED, NOTIFICATION_DUPLICATE, NOTIFICATION_IGNORED}:
             return notification
+        now = _utc_now()
+        attempt_count = notification.attempt_count + 1
         notification = self.repository.update_notification(
-            replace(notification, status=NOTIFICATION_PROCESSING, updated_at=_utc_now())
+            replace(
+                notification,
+                status=NOTIFICATION_PROCESSING,
+                attempt_count=attempt_count,
+                last_attempt_at=now,
+                next_retry_at=None,
+                updated_at=now,
+            )
         )
         state = self.repository.get_watch_state(notification.account_identity)
         if state is None:
@@ -370,6 +399,11 @@ class GmailWatchService:
                         max_messages=max(1, min(len(message_ids), self.config.history_max_messages)),
                     )
                 )
+                if processing_run.failed_message_count > 0:
+                    return self._fail_notification(
+                        notification,
+                        "Gmail inbox processing completed with message failures; notification will be retried.",
+                    )
             updated_state = replace(
                 state,
                 email_address=notification.email_address or state.email_address,
@@ -391,6 +425,7 @@ class GmailWatchService:
                 notification,
                 "Gmail history cursor expired; renew the watch and run manual backfill.",
                 exc,
+                terminal=True,
             )
         except (GmailWatchError, GmailMailboxError, GmailInboxProcessingConfigurationError) as exc:
             return self._fail_notification(notification, _safe_error(exc), exc)
@@ -420,6 +455,26 @@ class GmailWatchService:
         for notification in notifications:
             recovered.append(self.process_notification(notification.notification_id))
         return recovered
+
+    def operational_status(self) -> dict[str, Any]:
+        """Return safe Gmail watch and Pub/Sub operational status."""
+
+        state = self.repository.get_watch_state(self.config.account_identity)
+        counts = self.repository.count_notifications_by_status()
+        last_successful = self.repository.get_last_notification_by_status(NOTIFICATION_PROCESSED)
+        retryable = counts.get(NOTIFICATION_PENDING, 0) + counts.get(NOTIFICATION_FAILED, 0)
+        return {
+            "account_identity": self.config.account_identity,
+            "watch_registered": state is not None and state.active,
+            "watch_expiration": state.expiration if state else None,
+            "watch_email_bound": bool(state.email_address) if state else False,
+            "last_successful_pubsub_notification_at": last_successful.updated_at if last_successful else None,
+            "pending_notification_count": counts.get(NOTIFICATION_PENDING, 0),
+            "retryable_notification_count": retryable,
+            "failed_notification_count": counts.get(NOTIFICATION_FAILED, 0),
+            "terminal_notification_count": counts.get(NOTIFICATION_TERMINAL, 0),
+            "processed_notification_count": counts.get(NOTIFICATION_PROCESSED, 0),
+        }
 
     def get_history_since(self, start_history_id: str) -> GmailHistoryResult:
         """Return newly added Gmail messages since a stored cursor."""
@@ -481,6 +536,8 @@ class GmailWatchService:
         notification: GmailPubSubNotification,
         safe_error: str,
         exc: Exception | None = None,
+        *,
+        terminal: bool = False,
     ) -> GmailPubSubNotification:
         if exc is not None:
             logger.warning(
@@ -488,11 +545,17 @@ class GmailWatchService:
                 notification.notification_id,
                 type(exc).__name__,
             )
+        status = NOTIFICATION_TERMINAL if terminal else NOTIFICATION_FAILED
+        next_retry_at = _next_retry_timestamp(notification.attempt_count)
+        if terminal or notification.attempt_count >= self.config.notification_max_attempts:
+            status = NOTIFICATION_TERMINAL
+            next_retry_at = None
         return self.repository.update_notification(
             replace(
                 notification,
-                status=NOTIFICATION_FAILED,
+                status=status,
                 safe_error=safe_error,
+                next_retry_at=next_retry_at,
                 updated_at=_utc_now(),
             )
         )
@@ -569,6 +632,9 @@ def gmail_pubsub_notification_to_dict(notification: GmailPubSubNotification) -> 
         "status": notification.status,
         "processing_run_id": notification.processing_run_id,
         "safe_error": notification.safe_error,
+        "attempt_count": notification.attempt_count,
+        "last_attempt_at": notification.last_attempt_at,
+        "next_retry_at": notification.next_retry_at,
         "received_at": notification.received_at,
         "updated_at": notification.updated_at,
     }
@@ -747,6 +813,11 @@ def _safe_error(exc: Exception) -> str:
     text = re.sub(r"(?i)(access_token|refresh_token|client_secret|authorization)[^,\s]*", r"\1[redacted]", text)
     text = "".join(ch if ch.isprintable() else " " for ch in text)
     return " ".join(text.split())[:500]
+
+
+def _next_retry_timestamp(attempt_count: int) -> str:
+    delay_seconds = min(3600, 60 * (2 ** max(0, attempt_count - 1)))
+    return (datetime.now(UTC) + timedelta(seconds=delay_seconds)).isoformat()
 
 
 def _dedupe(values: list[str]) -> list[str]:

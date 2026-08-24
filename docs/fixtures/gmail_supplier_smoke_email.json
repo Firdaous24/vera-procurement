@@ -1,0 +1,24 @@
+{
+  "fixture_name": "eva_gmail_supplier_smoke_email",
+  "tender_reference": "RFP-EVA-SMOKE-001",
+  "supplier": {
+    "name": "Demo Supplier One",
+    "email": "demo.supplier@example.test"
+  },
+  "email": {
+    "subject": "Commercial Offer for RFP-EVA-SMOKE-001",
+    "body": "Hello EVA procurement team,\n\nPlease find our commercial and technical proposal for the laptop supply tender.\n\nSupplier: Demo Supplier One\nTender Reference: RFP-EVA-SMOKE-001\nQuotation Reference: QUO-SMOKE-001\nTotal: 12500 MAD\nDelivery: 10 days\nWarranty: 36 months\nOffer validity: 30 days\n\nRegards,\nDemo Supplier One"
+  },
+  "attachment_text": "Supplier: Demo Supplier One\nTender Reference: RFP-EVA-SMOKE-001\nQuotation Reference: QUO-SMOKE-001\nTotal: 12500 MAD\nDelivery: 10 days\nWarranty: 36 months\nOffer validity: 30 days",
+  "expected_extracted_fields": {
+    "supplier_name": "Demo Supplier One",
+    "supplier_email": "demo.supplier@example.test",
+    "tender_reference": "RFP-EVA-SMOKE-001",
+    "quotation_reference": "QUO-SMOKE-001",
+    "total_price": 12500,
+    "currency": "MAD",
+    "delivery_lead_time": "10 days",
+    "warranty": "36 months",
+    "offer_validity": "30 days"
+  }
+}

@@ -67,6 +67,23 @@ describe("TendersPage", () => {
     expect(screen.getByRole("link", { name: /tender registry/i })).toHaveAttribute("aria-current", "page");
   });
 
+  it("links registry rows to the Tender Detail Workspace", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin/tenders"]} future={routerFuture}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("link", { name: /rfp-2026-draft/i })[0]).toHaveAttribute(
+      "href",
+      "/admin/tenders/RFP-2026-DRAFT"
+    );
+    expect(
+      screen.getByRole("link", { name: /open tender workspace for rfp-2026-draft/i })
+    ).toHaveAttribute("href", "/admin/tenders/RFP-2026-DRAFT");
+  });
+
   it("keeps search wired to the existing tender query parameter", async () => {
     const user = userEvent.setup();
     render(

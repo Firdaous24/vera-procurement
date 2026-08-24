@@ -265,4 +265,12 @@ def _row_to_response(row: Any) -> GmailSupplierResponseExtraction | None:
             )
             for item in data["sources"]
         ],
+        tender_resolution_status=data.get("tender_resolution_status"),
+        resolved_tender_reference=data.get("resolved_tender_reference"),
+        tender_resolution_evidence=list(data.get("tender_resolution_evidence", [])),
+        tender_resolution_warnings=list(data.get("tender_resolution_warnings", [])),
+        candidate_tender_references=list(data.get("candidate_tender_references", [])),
+        requires_human_tender_assignment=bool(data.get("requires_human_tender_assignment", False)),
+        processing_run_id=data.get("processing_run_id"),
+        manual_assignment=data.get("manual_assignment"),
     )

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -66,7 +66,6 @@ describe("ManagedActionDetailPage", () => {
     renderPage();
 
     await screen.findByText("RFP-2026-IT:review_validation");
-    await userEvent.type(screen.getByLabelText(/acknowledging user/i), "buyer_2");
     await userEvent.click(screen.getByRole("button", { name: /acknowledge action/i }));
 
     expect(await screen.findByText("buyer_2")).toBeInTheDocument();
@@ -125,7 +124,6 @@ describe("ManagedActionDetailPage", () => {
     renderPage();
 
     await screen.findByText("RFP-2026-IT:review_validation");
-    await userEvent.type(screen.getByLabelText(/acknowledging user/i), "buyer_2");
     await userEvent.click(screen.getByRole("button", { name: /acknowledge action/i }));
 
     expect(await screen.findByText(/only open actions can be acknowledged/i)).toBeInTheDocument();
@@ -138,7 +136,6 @@ describe("ManagedActionDetailPage", () => {
     renderPage();
 
     await screen.findByText("RFP-2026-IT:review_validation");
-    await userEvent.type(screen.getByLabelText(/acknowledging user/i), "buyer_2");
     await userEvent.click(screen.getByRole("button", { name: /acknowledge action/i }));
     await userEvent.click(screen.getByRole("button", { name: /acknowledging/i }));
 
@@ -148,16 +145,21 @@ describe("ManagedActionDetailPage", () => {
     });
   });
 
-  it("validates required operation fields before submission", async () => {
+  it("records acknowledgement as the current authenticated user", async () => {
     const fetchSpy = installDetailMock();
 
     renderPage();
 
     await screen.findByText("RFP-2026-IT:review_validation");
+    expect(screen.queryByLabelText(/acknowledging user/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/acknowledgement will be recorded as development user/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /acknowledge action/i }));
 
-    expect(await screen.findByText(/acknowledging user is required/i)).toBeInTheDocument();
-    expect(countCalls(fetchSpy, `${actionPath}/acknowledge`)).toBe(0);
+    await waitFor(() => {
+      expect(countCalls(fetchSpy, `${actionPath}/acknowledge`)).toBe(1);
+    });
+    const acknowledgeCall = fetchSpy.mock.calls.find((call) => String(call[0]).includes(`${actionPath}/acknowledge`));
+    expect(JSON.stringify(acknowledgeCall?.[1]?.body)).toContain("development.user@eva.local");
   });
 });
 

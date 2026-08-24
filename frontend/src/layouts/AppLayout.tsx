@@ -24,6 +24,7 @@ import {
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import { clearProcurementState } from "../features/assistant/procurementState";
 
 type NavigationItem = {
@@ -52,14 +53,10 @@ type ThemeMode = "light" | "dark";
 type AccountPanel = "profile" | "settings" | "preferences" | "signed-out" | null;
 
 const themeStorageKey = "eva.theme";
-const currentUser = {
-  name: "Firdaous",
-  role: "Procurement Team",
-  initials: "F"
-};
 const notifications: Array<{ id: string; title: string; body: string; unread: boolean }> = [];
 
 export function AppLayout() {
+  const currentUser = useAuth();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -199,7 +196,7 @@ export function AppLayout() {
               <Sparkles size={20} />
             </span>
             <div className="topbar-title">
-              <strong>Welcome back, Firdaous 👋</strong>
+              <strong>Welcome back, {currentUser.display_name} 👋</strong>
               <span>Your intelligent procurement guide</span>
             </div>
           </div>
@@ -247,8 +244,8 @@ export function AppLayout() {
                   {currentUser.initials}
                 </span>
                 <span className="user-info">
-                  <strong>{currentUser.name}</strong>
-                  <span>{currentUser.role}</span>
+                  <strong>{currentUser.display_name}</strong>
+                  <span>{currentUser.role_label}</span>
                 </span>
                 <ChevronDown size={16} aria-hidden="true" className="account-chevron" />
               </button>
@@ -324,6 +321,7 @@ function AccountMenu({
   onOpenPreferences: () => void;
   onSignOut: () => void;
 }) {
+  const currentUser = useAuth();
   return (
     <section id="account-menu-popover" className="header-popover account-popover" role="menu" aria-label="Account menu">
       <header>
@@ -331,8 +329,8 @@ function AccountMenu({
           {currentUser.initials}
         </span>
         <div>
-          <h2>{currentUser.name}</h2>
-          <span>{currentUser.role}</span>
+          <h2>{currentUser.display_name}</h2>
+          <span>{currentUser.role_label}</span>
         </div>
       </header>
       <MenuButton icon={<UserRound size={17} />} label="My profile" onClick={onOpenProfile} />
@@ -363,6 +361,7 @@ function MenuButton({
 }
 
 function AccountPanelModal({ panel, onClose }: { panel: Exclude<AccountPanel, null>; onClose: () => void }) {
+  const currentUser = useAuth();
   const titleByPanel = {
     profile: "My profile",
     settings: "Account settings",
@@ -396,8 +395,8 @@ function AccountPanelModal({ panel, onClose }: { panel: Exclude<AccountPanel, nu
             {currentUser.initials}
           </span>
           <p>
-            <strong>{currentUser.name}</strong>
-            <span>{currentUser.role}</span>
+            <strong>{currentUser.display_name}</strong>
+            <span>{currentUser.role_label}{currentUser.development_only ? " - development identity" : ""}</span>
           </p>
         </div>
         <p>{bodyByPanel[panel]}</p>

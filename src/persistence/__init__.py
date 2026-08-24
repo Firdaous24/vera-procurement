@@ -30,6 +30,11 @@ from .orchestration_repository import (
     orchestration_run_to_dict,
     run_cleanup_result_to_dict,
 )
+from .eva_workflow_repository import (
+    SQLiteEVAWorkflowRepository,
+    eva_workflow_event_to_dict,
+    eva_workflow_state_to_dict,
+)
 from .procurement_session_repository import SQLiteProcurementSessionRepository
 from .procurement_learning_repository import SQLiteProcurementLearningRepository
 from .supplier_pipeline_repository import (
@@ -73,6 +78,7 @@ __all__ = [
     "SQLiteGmailAwardRecommendationRepository",
     "SQLiteGmailInboxProcessingRepository",
     "SQLiteGmailWatchRepository",
+    "SQLiteEVAWorkflowRepository",
     "SQLiteMicrosoftGraphNotificationRepository",
     "SQLiteOrchestrationRepository",
     "SQLiteProcurementLearningRepository",
@@ -88,6 +94,8 @@ __all__ = [
     "ai_section_review_to_dict",
     "gmail_oauth_state_to_dict",
     "gmail_oauth_token_to_safe_dict",
+    "eva_workflow_event_to_dict",
+    "eva_workflow_state_to_dict",
     "incoming_supplier_email_notification_to_dict",
     "orchestration_event_to_dict",
     "orchestration_run_to_dict",

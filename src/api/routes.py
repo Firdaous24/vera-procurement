@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
+from src.auth import AuthenticatedPrincipal, Permission, require_permission
 from src.ai_brain import (
     AIGenerationInvalidStateError,
     AIGenerationJobNotFoundError,
@@ -63,6 +64,7 @@ from src.integrations.gmail import (
     GmailWatchConfigurationError,
     GmailWatchError,
     GmailWatchService,
+    GmailPubSubOIDCService,
     GmailAwardRecommendationValidationError,
     GmailSupplierEvaluationConfigurationError,
     GmailSupplierComparisonValidationError,
@@ -117,8 +119,11 @@ from src.integrations.microsoft365 import (
 )
 from src.integrations.microsoft365.outlook import IncomingMailSyncService
 from src.orchestrator import (
+    CentralEVAOrchestrator,
     EVAOrchestrator,
+    EVAWorkflowNotFoundError,
     OrchestrationRequest,
+    default_agents,
     normalize_orchestration_operation,
 )
 from src.orchestrator.history import OrchestrationRunStatus
@@ -127,6 +132,7 @@ from src.persistence import (
     PersistenceError,
     SQLiteAISpecificationRepository,
     SQLiteAwardDecisionRepository,
+    SQLiteEVAWorkflowRepository,
     SQLiteGmailOAuthStateRepository,
     SQLiteGmailOAuthTokenRepository,
     SQLiteGmailAwardRecommendationRepository,
@@ -148,6 +154,8 @@ from src.persistence import (
     ai_generation_job_to_dict,
     ai_specification_run_to_dict,
     ai_section_review_to_dict,
+    eva_workflow_event_to_dict,
+    eva_workflow_state_to_dict,
     gmail_oauth_token_to_safe_dict,
     orchestration_event_to_dict,
     orchestration_run_to_dict,
@@ -216,6 +224,8 @@ from src.tender import (
     TenderLifecycleService,
     TenderLifecycleStatus,
     TenderRegistryService,
+    TenderResolutionError,
+    TenderResolutionService,
     tender_action_analytics_result_to_dict,
     tender_action_dashboard_to_dict,
     tender_action_operational_report_to_csv,
@@ -229,6 +239,7 @@ from src.tender import (
     tender_action_queue_summary_to_dict,
     tender_portfolio_summary_to_dict,
     tender_registry_result_to_dict,
+    tender_resolution_result_to_dict,
 )
 from src.validation import (
     ValidationDecision,
@@ -247,11 +258,14 @@ from src.workflows import (
 
 from .schemas import (
     EVAAPIResponse,
+    EVACentralWorkflowResumeRequest,
+    EVACentralWorkflowStartRequest,
     EVARunRequest,
     EVATextRequest,
     GeneratedTenderPayload,
     GmailAwardRecommendationRequest,
     GmailInboxProcessingRunRequest,
+    GmailSupplierResponseTenderAssignmentRequest,
     GmailSupplierComparisonRequest,
     GmailSupplierEvaluationRequest,
     HealthResponse,
@@ -303,6 +317,7 @@ def health(database: EVADatabase = Depends(get_eva_database)) -> HealthResponse:
         service="eva-api",
         persistence=persistence,
         neo4j={"status": "not_checked"},
+        configuration=_configuration_readiness(),
     )
 
 
@@ -381,6 +396,41 @@ def get_orchestration_history_repository() -> SQLiteOrchestrationRepository:
     """Return the SQLite-backed orchestration history repository."""
 
     return SQLiteOrchestrationRepository(get_eva_database())
+
+
+@lru_cache(maxsize=1)
+def get_eva_workflow_repository() -> SQLiteEVAWorkflowRepository:
+    """Return the SQLite-backed central EVA workflow repository."""
+
+    return SQLiteEVAWorkflowRepository(get_eva_database())
+
+
+@lru_cache(maxsize=1)
+def get_central_eva_orchestrator() -> CentralEVAOrchestrator:
+    """Return the central shared-state EVA orchestrator."""
+
+    return CentralEVAOrchestrator(
+        repository=get_eva_workflow_repository(),
+        agents=default_agents(
+            procurement_session_service=get_procurement_session_service(),
+            specification_service=get_enterprise_ai_brain_service(),
+            specification_repository=get_ai_specification_repository(),
+            tender_repository=get_supplier_pipeline_history_repository(),
+            tender_action_service=get_tender_action_management_service(),
+            gmail_processing_service=get_gmail_inbox_processing_service(),
+            gmail_processing_repository=get_gmail_inbox_processing_repository(),
+            response_repository=get_gmail_supplier_response_repository(),
+            tender_resolution_service=get_tender_resolution_service(),
+            evaluation_service=get_gmail_supplier_response_evaluation_service(),
+            evaluation_repository=get_gmail_supplier_evaluation_repository(),
+            comparison_service=get_gmail_supplier_comparison_service(),
+            comparison_repository=get_gmail_supplier_comparison_repository(),
+            recommendation_service=get_gmail_award_recommendation_service(),
+            recommendation_repository=get_gmail_award_recommendation_repository(),
+            validation_service=get_validation_service(),
+        ),
+        validation_service=get_validation_service(),
+    )
 
 
 @lru_cache(maxsize=1)
@@ -632,6 +682,12 @@ def get_gmail_inbox_processing_repository() -> SQLiteGmailInboxProcessingReposit
     return SQLiteGmailInboxProcessingRepository(get_eva_database())
 
 
+def get_tender_resolution_service() -> TenderResolutionService:
+    """Return deterministic tender resolution service."""
+
+    return TenderResolutionService(get_supplier_pipeline_history_repository())
+
+
 def get_gmail_inbox_processing_service() -> GmailInboxProcessingService:
     """Return the deterministic Gmail inbox processing service."""
 
@@ -653,6 +709,7 @@ def get_gmail_inbox_processing_service() -> GmailInboxProcessingService:
         comparison_repository=get_gmail_supplier_comparison_repository(),
         recommendation_repository=get_gmail_award_recommendation_repository(),
         processing_repository=get_gmail_inbox_processing_repository(),
+        tender_resolution_service=get_tender_resolution_service(),
         config=config,
     )
 
@@ -677,6 +734,17 @@ def get_gmail_watch_service() -> GmailWatchService:
         repository=get_gmail_watch_repository(),
         config=config,
     )
+
+
+def get_gmail_pubsub_oidc_service() -> GmailPubSubOIDCService:
+    """Return optional Google Pub/Sub authenticated-push verifier."""
+
+    load_dotenv()
+    try:
+        config = GmailPubSubOIDCService.config_from_env()
+    except GmailWatchConfigurationError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return GmailPubSubOIDCService(config)
 
 
 @lru_cache(maxsize=1)
@@ -1112,6 +1180,89 @@ def run_eva(
             )
         ),
         request.text,
+    )
+
+
+@router.post("/eva/workflows", response_model=EVAAPIResponse)
+def start_central_eva_workflow(
+    request: EVACentralWorkflowStartRequest,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.WORKFLOW_START)
+    ),
+    orchestrator: CentralEVAOrchestrator = Depends(get_central_eva_orchestrator),
+) -> EVAAPIResponse:
+    """Start the central shared-state EVA workflow."""
+
+    state = orchestrator.start(
+        procurement_project_id=request.procurement_project_id,
+        tender_reference=request.tender_reference,
+        metadata={
+            **request.metadata,
+            "started_by": principal.actor_id,
+            "started_by_user_id": principal.user_id,
+        },
+        run_until_checkpoint=request.run_until_checkpoint,
+    )
+    return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
+
+
+@router.get("/eva/workflows/{workflow_id}", response_model=EVAAPIResponse)
+def get_central_eva_workflow(
+    workflow_id: str,
+    orchestrator: CentralEVAOrchestrator = Depends(get_central_eva_orchestrator),
+) -> EVAAPIResponse:
+    """Return current central workflow shared state."""
+
+    try:
+        state = orchestrator.get_state(workflow_id)
+    except EVAWorkflowNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+    return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
+
+
+@router.post("/eva/workflows/{workflow_id}/resume", response_model=EVAAPIResponse)
+def resume_central_eva_workflow(
+    workflow_id: str,
+    request: EVACentralWorkflowResumeRequest,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.WORKFLOW_RESUME)
+    ),
+    orchestrator: CentralEVAOrchestrator = Depends(get_central_eva_orchestrator),
+) -> EVAAPIResponse:
+    """Resume the central workflow after a human/configuration checkpoint."""
+
+    human_action = dict(request.human_action or {})
+    if human_action:
+        human_action["performed_by"] = principal.actor_id
+        human_action["performed_by_user_id"] = principal.user_id
+    try:
+        state = orchestrator.resume(
+            workflow_id,
+            updates=request.updates,
+            human_action=human_action or None,
+        )
+    except EVAWorkflowNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+    return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
+
+
+@router.get("/eva/workflows/{workflow_id}/events", response_model=EVAAPIResponse)
+def get_central_eva_workflow_events(
+    workflow_id: str,
+    orchestrator: CentralEVAOrchestrator = Depends(get_central_eva_orchestrator),
+) -> EVAAPIResponse:
+    """Return ordered central workflow agent execution events."""
+
+    try:
+        events = orchestrator.get_events(workflow_id)
+    except EVAWorkflowNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+    return EVAAPIResponse(
+        status="ok",
+        data={
+            "workflow_id": workflow_id,
+            "events": [eva_workflow_event_to_dict(event) for event in events],
+        },
     )
 
 
@@ -1870,6 +2021,9 @@ def get_gmail_inbox(
 
 @router.post("/integrations/gmail/watch", response_model=EVAAPIResponse)
 def register_gmail_watch(
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: GmailWatchService = Depends(get_gmail_watch_service),
 ) -> EVAAPIResponse:
     """Register Gmail users.watch for automatic Pub/Sub triggering."""
@@ -1883,6 +2037,9 @@ def register_gmail_watch(
 
 @router.post("/integrations/gmail/watch/renew", response_model=EVAAPIResponse)
 def renew_gmail_watch(
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: GmailWatchService = Depends(get_gmail_watch_service),
 ) -> EVAAPIResponse:
     """Renew the Gmail watch when it is missing or close to expiration."""
@@ -1899,10 +2056,12 @@ async def receive_gmail_pubsub_notification(
     request: Request,
     background_tasks: BackgroundTasks,
     service: GmailWatchService = Depends(get_gmail_watch_service),
+    oidc_service: GmailPubSubOIDCService = Depends(get_gmail_pubsub_oidc_service),
 ) -> EVAAPIResponse:
     """Receive Gmail Pub/Sub push notifications and trigger processing."""
 
     try:
+        oidc_service.verify_authorization_header(request.headers.get("Authorization"))
         payload = await request.json()
         if not isinstance(payload, dict):
             raise GmailWatchError("Pub/Sub notification payload must be a JSON object.")
@@ -1914,9 +2073,27 @@ async def receive_gmail_pubsub_notification(
     return EVAAPIResponse(status="ok", data=gmail_pubsub_notification_to_dict(notification))
 
 
+@router.get("/integrations/gmail/pubsub/status", response_model=EVAAPIResponse)
+def get_gmail_pubsub_status(
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
+    service: GmailWatchService = Depends(get_gmail_watch_service),
+) -> EVAAPIResponse:
+    """Return safe Gmail Pub/Sub/watch operational status."""
+
+    try:
+        return EVAAPIResponse(status="ok", data=service.operational_status())
+    except (GmailWatchConfigurationError, GmailWatchError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/integrations/gmail/inbox-processing-runs", response_model=EVAAPIResponse)
 def create_gmail_inbox_processing_run(
     request: GmailInboxProcessingRunRequest,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: GmailInboxProcessingService = Depends(get_gmail_inbox_processing_service),
 ) -> EVAAPIResponse:
     """Manually trigger deterministic Gmail inbox processing."""
@@ -2040,6 +2217,9 @@ def get_gmail_message_processing_history(
 )
 def extract_gmail_supplier_response(
     message_id: str,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_EVALUATE)
+    ),
     mailbox_service: GmailMailboxService = Depends(get_gmail_mailbox_service),
     classifier: SupplierEmailClassifier = Depends(get_supplier_email_classifier),
     document_extractor: GmailDocumentExtractionService = Depends(
@@ -2157,6 +2337,9 @@ def list_gmail_supplier_responses(
 def evaluate_gmail_supplier_response(
     response_id: str,
     request: GmailSupplierEvaluationRequest | None = None,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_EVALUATE)
+    ),
     response_repository: SQLiteGmailSupplierResponseRepository = Depends(
         get_gmail_supplier_response_repository
     ),
@@ -2280,6 +2463,9 @@ def get_latest_gmail_supplier_response_evaluation(
 @router.post("/integrations/gmail/supplier-comparisons", response_model=EVAAPIResponse)
 def create_gmail_supplier_comparison(
     request: GmailSupplierComparisonRequest,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_EVALUATE)
+    ),
     evaluation_repository: SQLiteGmailSupplierEvaluationRepository = Depends(
         get_gmail_supplier_evaluation_repository
     ),
@@ -2390,6 +2576,9 @@ def get_gmail_supplier_comparison(
 @router.post("/integrations/gmail/award-recommendations", response_model=EVAAPIResponse)
 def create_gmail_award_recommendation(
     request: GmailAwardRecommendationRequest,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_EVALUATE)
+    ),
     comparison_repository: SQLiteGmailSupplierComparisonRepository = Depends(
         get_gmail_supplier_comparison_repository
     ),
@@ -2538,6 +2727,183 @@ def get_gmail_supplier_response(
     )
 
 
+@router.post(
+    "/integrations/gmail/supplier-responses/{response_id}/assign-tender",
+    response_model=EVAAPIResponse,
+)
+def assign_gmail_supplier_response_to_tender(
+    response_id: str,
+    request: GmailSupplierResponseTenderAssignmentRequest,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_ASSIGN)
+    ),
+    response_repository: SQLiteGmailSupplierResponseRepository = Depends(
+        get_gmail_supplier_response_repository
+    ),
+    tender_resolution_service: TenderResolutionService = Depends(
+        get_tender_resolution_service
+    ),
+) -> EVAAPIResponse:
+    """Manually assign an unresolved Gmail supplier response to an existing tender."""
+
+    response = response_repository.get_response(response_id)
+    if response is None:
+        raise HTTPException(status_code=404, detail="Gmail supplier response not found.")
+    try:
+        updated, resolution = tender_resolution_service.assign_response(
+            response,
+            tender_reference=request.tender_reference,
+            assigned_by=principal.actor_id,
+            reason=request.reason,
+        )
+        updated = response_repository.save_response(updated)
+    except TenderResolutionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EVAAPIResponse(
+        status="ok",
+        data={
+            "response": gmail_supplier_response_extraction_to_dict(updated),
+            "tender_resolution": tender_resolution_result_to_dict(resolution),
+        },
+    )
+
+
+@router.get("/tenders/{tender_reference}/gmail/supplier-responses", response_model=EVAAPIResponse)
+def list_tender_gmail_supplier_responses(
+    tender_reference: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    repository: SQLiteGmailSupplierResponseRepository = Depends(
+        get_gmail_supplier_response_repository
+    ),
+    tender_resolution_service: TenderResolutionService = Depends(
+        get_tender_resolution_service
+    ),
+) -> EVAAPIResponse:
+    """List Gmail supplier responses linked to one tender."""
+
+    if tender_resolution_service.repository.count_runs(tender_reference=tender_reference) == 0:
+        raise HTTPException(status_code=404, detail="Tender reference not found.")
+    responses = repository.list_responses(
+        limit=limit,
+        offset=offset,
+        tender_reference=tender_reference,
+    )
+    total = repository.count_responses(tender_reference=tender_reference)
+    return EVAAPIResponse(
+        status="ok",
+        data={
+            "tender_reference": tender_reference,
+            "responses": [gmail_supplier_response_extraction_to_dict(item) for item in responses],
+            "pagination": {
+                "limit": limit,
+                "offset": offset,
+                "returned": len(responses),
+                "total": total,
+                "has_more": offset + len(responses) < total,
+            },
+        },
+    )
+
+
+@router.get("/tenders/{tender_reference}/gmail/supplier-evaluations", response_model=EVAAPIResponse)
+def list_tender_gmail_supplier_evaluations(
+    tender_reference: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    repository: SQLiteGmailSupplierEvaluationRepository = Depends(
+        get_gmail_supplier_evaluation_repository
+    ),
+    tender_resolution_service: TenderResolutionService = Depends(
+        get_tender_resolution_service
+    ),
+) -> EVAAPIResponse:
+    """List Gmail supplier evaluations linked to one tender."""
+
+    if tender_resolution_service.repository.count_runs(tender_reference=tender_reference) == 0:
+        raise HTTPException(status_code=404, detail="Tender reference not found.")
+    evaluations = repository.list_evaluations(
+        limit=limit,
+        offset=offset,
+        tender_reference=tender_reference,
+    )
+    total = repository.count_evaluations(tender_reference=tender_reference)
+    return EVAAPIResponse(
+        status="ok",
+        data={
+            "tender_reference": tender_reference,
+            "evaluations": [gmail_supplier_response_evaluation_to_dict(item) for item in evaluations],
+            "pagination": {
+                "limit": limit,
+                "offset": offset,
+                "returned": len(evaluations),
+                "total": total,
+                "has_more": offset + len(evaluations) < total,
+            },
+        },
+    )
+
+
+@router.get("/tenders/{tender_reference}/gmail/latest-comparison", response_model=EVAAPIResponse)
+def get_tender_gmail_latest_comparison(
+    tender_reference: str,
+    repository: SQLiteGmailSupplierComparisonRepository = Depends(
+        get_gmail_supplier_comparison_repository
+    ),
+    tender_resolution_service: TenderResolutionService = Depends(
+        get_tender_resolution_service
+    ),
+) -> EVAAPIResponse:
+    """Return the latest Gmail supplier comparison for one tender."""
+
+    if tender_resolution_service.repository.count_runs(tender_reference=tender_reference) == 0:
+        raise HTTPException(status_code=404, detail="Tender reference not found.")
+    comparisons = repository.list_comparisons(
+        limit=1,
+        offset=0,
+        tender_reference=tender_reference,
+    )
+    if not comparisons:
+        raise HTTPException(status_code=404, detail="Gmail supplier comparison not found.")
+    return EVAAPIResponse(
+        status="ok",
+        data=gmail_supplier_comparison_to_dict(comparisons[0]),
+    )
+
+
+@router.get("/tenders/{tender_reference}/gmail/recommendation", response_model=EVAAPIResponse)
+def get_tender_gmail_latest_recommendation(
+    tender_reference: str,
+    comparison_repository: SQLiteGmailSupplierComparisonRepository = Depends(
+        get_gmail_supplier_comparison_repository
+    ),
+    recommendation_repository: SQLiteGmailAwardRecommendationRepository = Depends(
+        get_gmail_award_recommendation_repository
+    ),
+    tender_resolution_service: TenderResolutionService = Depends(
+        get_tender_resolution_service
+    ),
+) -> EVAAPIResponse:
+    """Return latest Gmail recommendation support for one tender."""
+
+    if tender_resolution_service.repository.count_runs(tender_reference=tender_reference) == 0:
+        raise HTTPException(status_code=404, detail="Tender reference not found.")
+    comparisons = comparison_repository.list_comparisons(
+        limit=1,
+        offset=0,
+        tender_reference=tender_reference,
+    )
+    if not comparisons:
+        raise HTTPException(status_code=404, detail="Gmail supplier comparison not found.")
+    recommendation = recommendation_repository.get_by_comparison_id(comparisons[0].comparison_id)
+    if recommendation is None:
+        raise HTTPException(status_code=404, detail="Gmail award recommendation not found.")
+    return EVAAPIResponse(
+        status="ok",
+        data=gmail_award_recommendation_to_dict(recommendation),
+    )
+
+
 @router.get(
     "/integrations/gmail/messages/{message_id}/attachments/{attachment_id}/extract",
     response_model=EVAAPIResponse,
@@ -2645,6 +3011,9 @@ def get_microsoft365_configuration(
 @router.post("/integrations/microsoft365/configuration", response_model=EVAAPIResponse)
 def save_microsoft365_configuration(
     request: Microsoft365ConfigurationPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: Microsoft365ConfigurationService = Depends(
         get_microsoft365_configuration_service
     ),
@@ -2716,6 +3085,9 @@ async def receive_microsoft_graph_notifications(
 @router.post("/integrations/microsoft365/outlook/send-email", response_model=EVAAPIResponse)
 def send_microsoft365_procurement_email(
     request: Microsoft365EmailPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: OutlookEmailService = Depends(get_outlook_email_service),
 ) -> EVAAPIResponse:
     """Send a procurement email through Outlook/Microsoft Graph."""
@@ -2747,6 +3119,9 @@ def send_microsoft365_procurement_email(
 @router.post("/integrations/microsoft365/outlook/sync-inbox", response_model=EVAAPIResponse)
 def sync_microsoft365_inbox(
     request: Microsoft365InboxSyncPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: IncomingMailSyncService = Depends(get_incoming_mail_sync_service),
 ) -> EVAAPIResponse:
     """Poll the procurement mailbox and classify incoming messages."""
@@ -2758,6 +3133,9 @@ def sync_microsoft365_inbox(
 @router.post("/integrations/microsoft365/sharepoint/upload", response_model=EVAAPIResponse)
 def upload_microsoft365_sharepoint_document(
     request: Microsoft365SharePointUploadPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: SharePointDocumentService = Depends(get_sharepoint_document_service),
 ) -> EVAAPIResponse:
     """Upload a procurement document to SharePoint or OneDrive drive storage."""
@@ -2783,6 +3161,9 @@ def upload_microsoft365_sharepoint_document(
 @router.post("/integrations/microsoft365/teams/notify", response_model=EVAAPIResponse)
 def send_microsoft365_teams_notification(
     request: Microsoft365TeamsNotificationPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: TeamsNotificationService = Depends(get_teams_notification_service),
 ) -> EVAAPIResponse:
     """Send a procurement notification to Microsoft Teams."""
@@ -2803,6 +3184,9 @@ def send_microsoft365_teams_notification(
 @router.post("/integrations/microsoft365/scheduler/jobs", response_model=EVAAPIResponse)
 def register_microsoft365_scheduler_job(
     request: Microsoft365SchedulerJobPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: Microsoft365SchedulerService = Depends(
         get_microsoft365_scheduler_service
     ),
@@ -2822,6 +3206,9 @@ def register_microsoft365_scheduler_job(
 
 @router.post("/integrations/microsoft365/scheduler/run", response_model=EVAAPIResponse)
 def run_microsoft365_scheduler(
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     service: Microsoft365SchedulerService = Depends(
         get_microsoft365_scheduler_service
     ),
@@ -2857,6 +3244,9 @@ def list_microsoft365_external_audit_events(
 @router.post("/tenders/generated-specification", response_model=EVAAPIResponse)
 def save_generated_specification_as_tender(
     request: GeneratedTenderPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.TENDER_CREATE)
+    ),
     repository: SQLiteSupplierPipelineRepository = Depends(
         get_supplier_pipeline_history_repository
     ),
@@ -2889,9 +3279,21 @@ def save_generated_specification_as_tender(
         {
             "tender_reference": tender_reference,
             "title": request.title.strip(),
-            "requested_by": request.requested_by,
+            "requested_by": principal.actor_id,
+            "requested_by_user_id": principal.user_id,
+            "request_body_requested_by": request.requested_by,
             "source_ids": request.source_ids,
             "confidence_score": request.confidence_score,
+            "department": request.procurement_request.get("department"),
+            "business_owner": request.procurement_request.get("business_owner"),
+            "scope": request.procurement_request.get("scope"),
+            "budget": request.procurement_request.get("budget"),
+            "currency": request.procurement_request.get("currency"),
+            "evaluation_matrix": (
+                request.metadata.get("evaluation_matrix")
+                or request.procurement_request.get("evaluation_matrix")
+                or request.specification.get("evaluation_matrix")
+            ),
             "metadata": request.metadata,
         },
     )
@@ -3011,6 +3413,9 @@ def list_eva_runs(
 @router.post("/eva/runs/cleanup", response_model=EVAAPIResponse)
 def cleanup_eva_runs(
     request: RunCleanupRequest,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ADMIN_ACCESS)
+    ),
     repository: SQLiteOrchestrationRepository = Depends(
         get_orchestration_history_repository
     ),
@@ -3240,6 +3645,9 @@ def get_supplier_pipeline_trace(
 
 @router.post("/tenders/actions/sync", response_model=EVAAPIResponse)
 def sync_tender_actions(
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
@@ -3416,6 +3824,9 @@ def get_managed_tender_action_analytics_trends(
 @router.post("/tenders/actions/managed/reminders/sync", response_model=EVAAPIResponse)
 def sync_managed_tender_action_reminders(
     request: TenderActionReminderSyncPayload,
+    _principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     reminder_service: TenderActionReminderService = Depends(
         get_tender_action_reminder_service
     ),
@@ -3502,6 +3913,9 @@ def get_managed_tender_action_reminder(
 def acknowledge_managed_tender_action_reminder(
     reminder_id: str,
     request: TenderActionReminderAcknowledgePayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     reminder_service: TenderActionReminderService = Depends(
         get_tender_action_reminder_service
     ),
@@ -3511,7 +3925,7 @@ def acknowledge_managed_tender_action_reminder(
     try:
         record = reminder_service.acknowledge_reminder(
             reminder_id,
-            acknowledged_by=request.acknowledged_by,
+            acknowledged_by=principal.actor_id,
         )
     except TenderActionReminderNotFoundError as exc:
         _raise_reminder_not_found(reminder_id, exc)
@@ -3532,6 +3946,9 @@ def acknowledge_managed_tender_action_reminder(
 def dismiss_managed_tender_action_reminder(
     reminder_id: str,
     request: TenderActionReminderDismissPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     reminder_service: TenderActionReminderService = Depends(
         get_tender_action_reminder_service
     ),
@@ -3541,7 +3958,7 @@ def dismiss_managed_tender_action_reminder(
     try:
         record = reminder_service.dismiss_reminder(
             reminder_id,
-            dismissed_by=request.dismissed_by,
+            dismissed_by=principal.actor_id,
             reason=request.reason,
         )
     except TenderActionReminderNotFoundError as exc:
@@ -3760,6 +4177,9 @@ def get_managed_tender_action_events(
 def assign_managed_tender_action(
     action_id: str,
     request: TenderActionAssignPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
@@ -3773,6 +4193,7 @@ def assign_managed_tender_action(
                 assigned_to=request.assigned_to,
                 assigned_role=request.assigned_role,
             ),
+            assigned_by=principal.actor_id,
         )
     except TenderActionNotFoundError as exc:
         _raise_action_not_found(action_id, exc)
@@ -3788,6 +4209,9 @@ def assign_managed_tender_action(
 def acknowledge_managed_tender_action(
     action_id: str,
     request: TenderActionAcknowledgePayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
@@ -3797,7 +4221,7 @@ def acknowledge_managed_tender_action(
     try:
         record = management_service.acknowledge_action(
             action_id,
-            acknowledged_by=request.acknowledged_by,
+            acknowledged_by=principal.actor_id,
         )
     except TenderActionNotFoundError as exc:
         _raise_action_not_found(action_id, exc)
@@ -3811,13 +4235,22 @@ def acknowledge_managed_tender_action(
 @router.post("/tenders/actions/managed/{action_id}/start", response_model=EVAAPIResponse)
 def start_managed_tender_action(
     action_id: str,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
 ) -> EVAAPIResponse:
     """Start work on a managed tender action."""
 
-    return _managed_action_transition(management_service.start_action, action_id)
+    return _managed_action_transition(
+        lambda item_id: management_service.start_action(
+            item_id,
+            performed_by=principal.actor_id,
+        ),
+        action_id,
+    )
 
 
 @router.post(
@@ -3827,6 +4260,9 @@ def start_managed_tender_action(
 def resolve_managed_tender_action(
     action_id: str,
     request: TenderActionResolutionPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
@@ -3837,6 +4273,7 @@ def resolve_managed_tender_action(
         lambda item_id: management_service.resolve_action(
             item_id,
             resolution_note=request.resolution_note,
+            performed_by=principal.actor_id,
         ),
         action_id,
     )
@@ -3849,6 +4286,9 @@ def resolve_managed_tender_action(
 def dismiss_managed_tender_action(
     action_id: str,
     request: TenderActionResolutionPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
@@ -3859,6 +4299,7 @@ def dismiss_managed_tender_action(
         lambda item_id: management_service.dismiss_action(
             item_id,
             resolution_note=request.resolution_note,
+            performed_by=principal.actor_id,
         ),
         action_id,
     )
@@ -3867,13 +4308,22 @@ def dismiss_managed_tender_action(
 @router.post("/tenders/actions/managed/{action_id}/reopen", response_model=EVAAPIResponse)
 def reopen_managed_tender_action(
     action_id: str,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.ACTION_MANAGE)
+    ),
     management_service: TenderActionManagementService = Depends(
         get_tender_action_management_service
     ),
 ) -> EVAAPIResponse:
     """Reopen a resolved or dismissed managed tender action."""
 
-    return _managed_action_transition(management_service.reopen_action, action_id)
+    return _managed_action_transition(
+        lambda item_id: management_service.reopen_action(
+            item_id,
+            performed_by=principal.actor_id,
+        ),
+        action_id,
+    )
 
 
 @router.get("/tenders/actions/summary", response_model=EVAAPIResponse)
@@ -4100,6 +4550,9 @@ def get_tender_lifecycle_trace(
 @router.post("/supplier/pipeline", response_model=EVAAPIResponse)
 def run_supplier_pipeline(
     request: SupplierPipelineRequest,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_EVALUATE)
+    ),
     mailbox_service: ProcurementMailboxService = Depends(
         get_procurement_mailbox_service
     ),
@@ -4220,7 +4673,7 @@ def run_supplier_pipeline(
                     validation_type=(
                         request.validation_type or "supplier_award_recommendation"
                     ),
-                    requested_by=request.requested_by,
+                    requested_by=principal.actor_id,
                     summary="Validate supplier ranking and award recommendation.",
                     eva_response={
                         "ranking_result": response_data["ranking_result"],
@@ -4229,6 +4682,8 @@ def run_supplier_pipeline(
                     metadata={
                         "source": "supplier_pipeline",
                         "pipeline_run_id": tracker.pipeline_run_id,
+                        "requested_by_user_id": principal.user_id,
+                        "request_body_requested_by": request.requested_by,
                         "detected_submission_count": len(
                             scan_result.detected_supplier_submissions
                         ),
@@ -4251,6 +4706,9 @@ def run_supplier_pipeline(
 @router.post("/supplier/award-decision", response_model=EVAAPIResponse)
 def create_supplier_award_decision(
     request: SupplierAwardDecisionPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.VALIDATION_DECIDE)
+    ),
     decision_service: SupplierAwardDecisionService = Depends(
         get_supplier_award_decision_service
     ),
@@ -4276,10 +4734,14 @@ def create_supplier_award_decision(
                 selected_supplier_name=request.selected_supplier_name,
                 selected_supplier_email=request.selected_supplier_email,
                 tender_reference=request.tender_reference,
-                decided_by=request.decided_by,
+                decided_by=principal.actor_id,
                 decision_status=decision_status,
                 comments=request.comments,
-                metadata=request.metadata,
+                metadata={
+                    **request.metadata,
+                    "decided_by_user_id": principal.user_id,
+                    "request_body_decided_by": request.decided_by,
+                },
             )
         )
     except ValidationRecordNotFoundError as exc:
@@ -4387,6 +4849,9 @@ def get_supplier_award_decision(
 @router.post("/validation/request", response_model=EVAAPIResponse)
 def create_validation_request(
     request: ValidationRequestPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.VALIDATION_DECIDE)
+    ),
     validation_service: ValidationService = Depends(get_validation_service),
 ) -> EVAAPIResponse:
     """Create an explicit pending human validation request."""
@@ -4395,10 +4860,14 @@ def create_validation_request(
         ValidationRequest(
             target_id=request.target_id,
             validation_type=request.validation_type,
-            requested_by=request.requested_by,
+            requested_by=principal.actor_id,
             summary=request.summary,
             eva_response=request.eva_response,
-            metadata=request.metadata,
+            metadata={
+                **request.metadata,
+                "requested_by_user_id": principal.user_id,
+                "request_body_requested_by": request.requested_by,
+            },
         )
     )
     return EVAAPIResponse(status="ok", data=record_to_dict(record))
@@ -4408,6 +4877,9 @@ def create_validation_request(
 def update_validation_decision(
     validation_id: str,
     decision: ValidationDecisionPayload,
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.VALIDATION_DECIDE)
+    ),
     validation_service: ValidationService = Depends(get_validation_service),
 ) -> EVAAPIResponse:
     """Record an explicit human validation decision."""
@@ -4428,10 +4900,14 @@ def update_validation_decision(
             validation_id,
             ValidationDecision(
                 status=status,
-                decided_by=decision.decided_by,
+                decided_by=principal.actor_id,
                 comments=decision.comments,
                 changes_requested=decision.changes_requested,
-                metadata=decision.metadata,
+                metadata={
+                    **decision.metadata,
+                    "decided_by_user_id": principal.user_id,
+                    "request_body_decided_by": decision.decided_by,
+                },
             ),
         )
     except ValidationRecordNotFoundError as exc:
@@ -4506,13 +4982,71 @@ def _persistence_health(database: Any) -> dict[str, Any]:
     except PersistenceError as exc:
         return {
             "status": "unavailable",
-            "database_path": None,
             "error": str(exc),
         }
     return {
         "status": "ok" if healthy else "unavailable",
-        "database_path": database.database_path,
     }
+
+
+def _configuration_readiness() -> dict[str, Any]:
+    """Return non-secret runtime readiness for real Gmail/PubSub smoke tests."""
+
+    gmail_oauth_required = [
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET",
+        "GMAIL_OAUTH_REDIRECT_URI",
+    ]
+    gmail_watch_required = [
+        "GMAIL_PUBSUB_TOPIC_NAME",
+        "GMAIL_PUBSUB_SUBSCRIPTION_NAME",
+        "GMAIL_PUBSUB_WEBHOOK_URL",
+    ]
+    pubsub_oidc_required = [
+        "GMAIL_PUBSUB_OIDC_AUDIENCE",
+        "GMAIL_PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL",
+    ]
+    application_required = [
+        "EVA_DATABASE_PATH",
+        "EVA_CORS_ORIGINS",
+    ]
+    oauth_missing = _missing_env(gmail_oauth_required)
+    watch_missing = _missing_env(gmail_watch_required)
+    oidc_missing = _missing_env(pubsub_oidc_required)
+    app_missing = _missing_env(application_required)
+    background_disabled = _truthy_env("EVA_DISABLE_BACKGROUND_TASKS")
+    return {
+        "gmail_oauth": _readiness_status(oauth_missing),
+        "gmail_watch": _readiness_status(watch_missing),
+        "pubsub": _readiness_status(watch_missing),
+        "oidc": _readiness_status(oidc_missing),
+        "background_maintenance": "disabled" if background_disabled else "enabled",
+        "application": _readiness_status(app_missing),
+        "frontend": {
+            "status": "ready"
+            if os.getenv("VITE_EVA_API_BASE_URL", "").strip()
+            else "local_default",
+        },
+        "missing": {
+            "gmail_oauth": oauth_missing,
+            "gmail_watch": watch_missing,
+            "pubsub": watch_missing,
+            "oidc": oidc_missing,
+            "application": app_missing,
+        },
+    }
+
+
+def _missing_env(names: list[str]) -> list[str]:
+    return [name for name in names if not os.getenv(name, "").strip()]
+
+
+def _readiness_status(missing: list[str]) -> str:
+    return "ready" if not missing else "missing_configuration"
+
+
+def _truthy_env(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _validate_pagination(limit: int, offset: int) -> None:

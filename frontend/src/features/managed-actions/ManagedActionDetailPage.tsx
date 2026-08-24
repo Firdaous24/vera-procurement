@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiError, evaApi } from "../../api/client";
+import { useAuth, usePermission } from "../../auth/AuthContext";
 import { EmptyState } from "../../components/EmptyState";
 import { ErrorState } from "../../components/ErrorState";
 import { Field } from "../../components/Field";
@@ -30,6 +31,8 @@ const ALLOWED_OPERATIONS = {
 } as const satisfies Record<TenderActionState, readonly OperationName[]>;
 
 export function ManagedActionDetailPage() {
+  const currentUser = useAuth();
+  const canManageActions = usePermission("action.manage");
   const { actionId = "" } = useParams();
   const decodedActionId = actionId;
   const location = useLocation();
@@ -144,10 +147,13 @@ export function ManagedActionDetailPage() {
 
       <section className="operation-panel" aria-label="Lifecycle operations">
         <h2>Lifecycle Operations</h2>
+        {!canManageActions ? (
+          <p>You do not have permission to perform managed action lifecycle operations.</p>
+        ) : null}
         {isClosed ? (
           <p>This action is closed. Assignment, acknowledgement, start, resolve, and dismiss operations are unavailable.</p>
         ) : null}
-        <div className="operation-grid">
+        {canManageActions ? <div className="operation-grid">
           {allowedOperations.has("assign") ? (
             <AssignForm
               action={action}
@@ -160,6 +166,8 @@ export function ManagedActionDetailPage() {
           ) : null}
           {allowedOperations.has("acknowledge") ? (
             <AcknowledgeForm
+              currentActor={currentUser.email ?? currentUser.username ?? currentUser.user_id}
+              displayName={currentUser.display_name}
               disabled={activeOperation !== null}
               busy={activeOperation === "acknowledge"}
               onSubmit={(acknowledgedBy) =>
@@ -220,7 +228,7 @@ export function ManagedActionDetailPage() {
               }
             />
           ) : null}
-        </div>
+        </div> : null}
       </section>
 
       <section className="details-panel" aria-label="Action metadata">
@@ -305,25 +313,21 @@ function AssignForm({
 }
 
 function AcknowledgeForm({
+  currentActor,
+  displayName,
   busy,
   disabled,
   onSubmit
 }: {
+  currentActor: string;
+  displayName: string;
   busy: boolean;
   disabled: boolean;
   onSubmit: (acknowledgedBy: string) => void;
 }) {
-  const [acknowledgedBy, setAcknowledgedBy] = useState("");
-  const [error, setError] = useState("");
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!acknowledgedBy.trim()) {
-      setError("Acknowledging user is required.");
-      return;
-    }
-    setError("");
-    onSubmit(acknowledgedBy.trim());
+    onSubmit(currentActor);
   }
 
   return (
@@ -332,10 +336,7 @@ function AcknowledgeForm({
         <ClipboardCheck size={16} aria-hidden="true" />
         Acknowledge
       </h3>
-      <Field label="Acknowledging user">
-        <input value={acknowledgedBy} onChange={(event) => setAcknowledgedBy(event.target.value)} disabled={disabled} />
-      </Field>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <p className="workspace-note">Acknowledgement will be recorded as {displayName}.</p>
       <button type="submit" disabled={disabled}>
         {busy ? "Acknowledging..." : "Acknowledge action"}
       </button>

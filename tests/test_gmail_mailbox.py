@@ -1,5 +1,7 @@
 import base64
+import asyncio
 import io
+import os
 import tempfile
 import unittest
 import urllib.error
@@ -21,6 +23,7 @@ from src.api.routes import (
     get_gmail_inbox_processing_repository,
     get_gmail_inbox_processing_service,
     get_gmail_mailbox_service,
+    get_gmail_pubsub_oidc_service,
     get_gmail_watch_service,
     get_gmail_award_recommendation_repository,
     get_gmail_award_recommendation_service,
@@ -30,8 +33,11 @@ from src.api.routes import (
     get_gmail_supplier_response_evaluation_service,
     get_gmail_supplier_response_extraction_service,
     get_gmail_supplier_response_repository,
+    get_tender_resolution_service,
     get_supplier_email_classifier,
 )
+from src.auth import EVAAuthService
+from src.auth.dependencies import get_auth_service
 import src.integrations.gmail.document_extractor as gmail_document_extractor
 from src.integrations.gmail import (
     GMAIL_READONLY_SCOPE,
@@ -46,7 +52,12 @@ from src.integrations.gmail import (
     GmailInboxProcessingConfigurationError,
     GmailInboxProcessingRequest,
     GmailInboxProcessingService,
+    GmailMaintenanceConfig,
+    GmailMaintenanceRuntime,
+    GmailPubSubOIDCConfig,
+    GmailPubSubOIDCService,
     GmailWatchConfig,
+    GmailWatchConfigurationError,
     GmailWatchError,
     GmailWatchService,
     GmailMailboxError,
@@ -76,8 +87,19 @@ from src.persistence import (
     SQLiteGmailSupplierComparisonRepository,
     SQLiteGmailSupplierEvaluationRepository,
     SQLiteGmailSupplierResponseRepository,
+    SQLiteSupplierPipelineRepository,
 )
 from src.integrations.gmail.inbox_processing import processing_identity_for_message
+from src.supplier_pipeline import SupplierPipelineEvent, SupplierPipelineRun, SupplierPipelineRunStatus
+from src.tender import TenderResolutionService, TenderResolutionStatus
+
+
+AUTH_HEADERS = {
+    "X-EVA-User-Id": "manager-1",
+    "X-EVA-User-Email": "procurement.manager@example.test",
+    "X-EVA-Username": "procurement.manager",
+    "X-EVA-Roles": "admin,procurement_manager",
+}
 
 
 class FakeRefreshTransport:
@@ -154,6 +176,15 @@ class FakeMailboxRepository:
     ) -> dict[str, object]:
         self.get_calls.append((access_token, f"{message_id}:{attachment_id}"))
         return {"data": _b64("fake attachment bytes")}
+
+
+class RecordingEvaluationService:
+    def __init__(self) -> None:
+        self.calls: list[tuple[object, dict[str, object]]] = []
+
+    def evaluate(self, response: object, parameters: dict[str, object]):
+        self.calls.append((response, dict(parameters)))
+        return SupplierResponseEvaluationService().evaluate(response, parameters)
 
 
 class PagedMailboxRepository:
@@ -437,6 +468,35 @@ class FakeGmailWatchTransport:
         return dict(self.history_response)
 
 
+class FakeOIDCVerifier:
+    def __init__(
+        self,
+        *,
+        expected_audience: str = "https://eva.example/webhook",
+        email: str = "push@project.iam.gserviceaccount.com",
+        error: Exception | None = None,
+    ) -> None:
+        self.expected_audience = expected_audience
+        self.email = email
+        self.error = error
+
+    def verify(self, token: str, audience: str) -> dict[str, object]:
+        if self.error is not None:
+            raise self.error
+        if not token or audience != self.expected_audience:
+            raise GmailWatchError("Pub/Sub OIDC token could not be verified.")
+        return {
+            "iss": "https://accounts.google.com",
+            "aud": audience,
+            "email": self.email,
+            "sub": "service-account-subject",
+        }
+
+
+def asyncio_run(coro):
+    return asyncio.run(coro)
+
+
 class EchoDocumentExtractor:
     def extract(self, download: GmailAttachmentDownload) -> GmailDocumentExtractionResult:
         text = download.content.decode("utf-8")
@@ -541,6 +601,12 @@ class GmailMailboxTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.database = EVADatabase(f"{self.tmp.name}/eva.db")
         self.token_repository = SQLiteGmailOAuthTokenRepository(self.database)
+        self._background_patch = patch.dict(
+            "os.environ",
+            {"EVA_DISABLE_BACKGROUND_TASKS": "true"},
+            clear=False,
+        )
+        self._background_patch.start()
         self.credentials = GoogleOAuthCredentials(
             client_id="google-client-id",
             client_secret="google-client-secret",
@@ -548,6 +614,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
 
     def tearDown(self) -> None:
+        self._background_patch.stop()
         self.tmp.cleanup()
 
     def test_service_refreshes_access_token_and_reads_messages(self) -> None:
@@ -1195,8 +1262,12 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/inbox")
 
@@ -1217,8 +1288,12 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/inbox?limit=2")
 
@@ -1240,8 +1315,12 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-001")
 
@@ -1263,8 +1342,12 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-001")
 
@@ -1605,9 +1688,13 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: SupplierEmailClassifier()
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-001/classification")
 
@@ -1655,9 +1742,13 @@ class GmailMailboxTests(unittest.TestCase):
         )
         classifier = CapturingSupplierEmailClassifier()
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: classifier
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-RFP-2026/classification")
 
@@ -1708,9 +1799,13 @@ class GmailMailboxTests(unittest.TestCase):
         )
         classifier = CapturingSupplierEmailClassifier()
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: classifier
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-NEWS/classification")
 
@@ -1736,9 +1831,13 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         app.dependency_overrides[get_supplier_email_classifier] = lambda: SupplierEmailClassifier()
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-001/classification")
 
@@ -2381,8 +2480,12 @@ class GmailMailboxTests(unittest.TestCase):
             content=b"%PDF-1.4",
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-001/attachments/ATT-001")
 
@@ -2401,8 +2504,12 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/messages/MSG-001/attachments/ATT-001")
 
@@ -2421,11 +2528,15 @@ class GmailMailboxTests(unittest.TestCase):
             content=b"Supplier response text",
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_gmail_document_extraction_service] = (
             lambda: GmailDocumentExtractionService()
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get(
             "/integrations/gmail/messages/MSG-001/attachments/ATT-001/extract"
@@ -2457,11 +2568,15 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
             lambda: GmailDocumentExtractionService()
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get(
             "/integrations/gmail/messages/MSG-001/attachments/ATT-001/extract"
@@ -2969,6 +3084,9 @@ class GmailMailboxTests(unittest.TestCase):
         )
         repository = SQLiteGmailSupplierResponseRepository(self.database)
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -2979,6 +3097,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
         app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: repository
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/messages/MSG-001/supplier-response/extract"
@@ -3010,6 +3129,9 @@ class GmailMailboxTests(unittest.TestCase):
         )
         classifier = SupplierEmailClassifier()
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: classifier
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3022,6 +3144,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierResponseRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/messages/MSG-001/supplier-response/extract"
@@ -3040,6 +3163,9 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         app.dependency_overrides[get_supplier_email_classifier] = lambda: SupplierEmailClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3052,6 +3178,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierResponseRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/messages/MSG-001/supplier-response/extract"
@@ -3073,6 +3200,9 @@ class GmailMailboxTests(unittest.TestCase):
             ]
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3087,6 +3217,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierResponseRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/messages/MSG-001/supplier-response/extract"
@@ -3116,6 +3247,9 @@ class GmailMailboxTests(unittest.TestCase):
             failing_attachment_ids={"ATT-001"},
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3128,6 +3262,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierResponseRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/messages/MSG-001/supplier-response/extract"
@@ -3150,6 +3285,9 @@ class GmailMailboxTests(unittest.TestCase):
             failing_attachment_ids={"ATT-001", "ATT-002"},
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3162,6 +3300,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierResponseRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/messages/MSG-001/supplier-response/extract"
@@ -3512,6 +3651,9 @@ class GmailMailboxTests(unittest.TestCase):
             )
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: response_repository
         app.dependency_overrides[get_gmail_supplier_response_evaluation_service] = (
             lambda: SupplierResponseEvaluationService()
@@ -3520,6 +3662,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: evaluation_repository
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         evaluated = client.post(
             f"/integrations/gmail/supplier-responses/{persisted_response.response_id}/evaluate",
@@ -3551,6 +3694,9 @@ class GmailMailboxTests(unittest.TestCase):
         response_repository = SQLiteGmailSupplierResponseRepository(self.database)
         response = response_repository.save_response(_supplier_response_from_text("Total: 1000 EUR"))
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: response_repository
         app.dependency_overrides[get_gmail_supplier_response_evaluation_service] = (
             lambda: SupplierResponseEvaluationService()
@@ -3559,6 +3705,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierEvaluationRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         result = client.post(
             f"/integrations/gmail/supplier-responses/{response.response_id}/evaluate",
@@ -3882,10 +4029,14 @@ class GmailMailboxTests(unittest.TestCase):
                 )
             )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: evaluation_repository
         app.dependency_overrides[get_gmail_supplier_comparison_service] = lambda: SupplierComparisonService()
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: comparison_repository
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         created = client.post(
             "/integrations/gmail/supplier-comparisons",
@@ -3918,6 +4069,9 @@ class GmailMailboxTests(unittest.TestCase):
 
     def test_api_gmail_supplier_comparison_safe_errors(self) -> None:
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = (
             lambda: SQLiteGmailSupplierEvaluationRepository(self.database)
         )
@@ -3926,6 +4080,7 @@ class GmailMailboxTests(unittest.TestCase):
             lambda: SQLiteGmailSupplierComparisonRepository(self.database)
         )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         result = client.post(
             "/integrations/gmail/supplier-comparisons",
@@ -3955,10 +4110,14 @@ class GmailMailboxTests(unittest.TestCase):
         evaluation_repository.save_evaluation(first)
         evaluation_repository.save_evaluation(replace(second, matrix_id="other-matrix"))
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: evaluation_repository
         app.dependency_overrides[get_gmail_supplier_comparison_service] = lambda: SupplierComparisonService()
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: comparison_repository
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         result = client.post(
             "/integrations/gmail/supplier-comparisons",
@@ -4505,11 +4664,15 @@ class GmailMailboxTests(unittest.TestCase):
             SupplierComparisonService().compare(evaluations, tender_reference="RFP-REC-API")
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: evaluation_repository
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: comparison_repository
         app.dependency_overrides[get_gmail_award_recommendation_service] = lambda: AwardRecommendationService()
         app.dependency_overrides[get_gmail_award_recommendation_repository] = lambda: recommendation_repository
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         created = client.post(
             "/integrations/gmail/award-recommendations",
@@ -4559,6 +4722,9 @@ class GmailMailboxTests(unittest.TestCase):
             )
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = (
             lambda: SQLiteGmailSupplierEvaluationRepository(self.database)
         )
@@ -4566,6 +4732,7 @@ class GmailMailboxTests(unittest.TestCase):
         app.dependency_overrides[get_gmail_award_recommendation_service] = lambda: AwardRecommendationService()
         app.dependency_overrides[get_gmail_award_recommendation_repository] = lambda: recommendation_repository
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         result = client.post(
             "/integrations/gmail/award-recommendations",
@@ -5016,6 +5183,90 @@ class GmailMailboxTests(unittest.TestCase):
         self.assertEqual(notification.status, "pending")
         self.assertEqual(repository.count_notifications(status="pending"), 1)
 
+    def test_gmail_pubsub_oidc_missing_authorization_rejected(self) -> None:
+        service = GmailPubSubOIDCService(GmailPubSubOIDCConfig(audience="https://eva.example/webhook", service_account_email=None))
+
+        with self.assertRaises(GmailWatchError):
+            service.verify_authorization_header(None)
+
+    def test_gmail_pubsub_oidc_invalid_token_rejected(self) -> None:
+        service = GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(audience="https://eva.example/webhook", service_account_email=None),
+            verifier=FakeOIDCVerifier(error=GmailWatchError("invalid")),
+        )
+
+        with self.assertRaises(GmailWatchError):
+            service.verify_authorization_header("Bearer bad-token")
+
+    def test_gmail_pubsub_oidc_wrong_audience_rejected_by_verifier(self) -> None:
+        service = GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(audience="https://eva.example/webhook", service_account_email=None),
+            verifier=FakeOIDCVerifier(expected_audience="https://other.example/webhook"),
+        )
+
+        with self.assertRaises(GmailWatchError):
+            service.verify_authorization_header("Bearer token")
+
+    def test_gmail_pubsub_oidc_wrong_service_account_rejected(self) -> None:
+        service = GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(
+                audience="https://eva.example/webhook",
+                service_account_email="push@project.iam.gserviceaccount.com",
+            ),
+            verifier=FakeOIDCVerifier(email="other@project.iam.gserviceaccount.com"),
+        )
+
+        with self.assertRaises(GmailWatchError):
+            service.verify_authorization_header("Bearer token")
+
+    def test_gmail_pubsub_oidc_expired_token_rejected(self) -> None:
+        service = GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(audience="https://eva.example/webhook", service_account_email=None),
+            verifier=FakeOIDCVerifier(error=GmailWatchError("expired")),
+        )
+
+        with self.assertRaises(GmailWatchError):
+            service.verify_authorization_header("Bearer token")
+
+    def test_gmail_pubsub_oidc_valid_authenticated_push(self) -> None:
+        service = GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(
+                audience="https://eva.example/webhook",
+                service_account_email="push@project.iam.gserviceaccount.com",
+            ),
+            verifier=FakeOIDCVerifier(email="push@project.iam.gserviceaccount.com"),
+        )
+
+        claims = service.verify_authorization_header("Bearer token")
+
+        self.assertEqual(claims["email"], "push@project.iam.gserviceaccount.com")
+
+    def test_api_gmail_pubsub_oidc_invalid_push_is_rejected_before_persistence(self) -> None:
+        app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        app.dependency_overrides[get_gmail_watch_service] = lambda: service
+        app.dependency_overrides[get_gmail_pubsub_oidc_service] = lambda: GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(audience="https://eva.example/webhook", service_account_email=None),
+            verifier=FakeOIDCVerifier(error=GmailWatchError("invalid")),
+        )
+        client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
+
+        response = client.post(
+            "/integrations/gmail/pubsub/notifications",
+            headers={"Authorization": "Bearer invalid"},
+            json=_pubsub_payload("PUB-AUTH-BLOCK", "105"),
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(repository.count_notifications(), 0)
+        self.assertNotIn("invalid", response.text)
+        app.dependency_overrides.clear()
+
     def test_gmail_pubsub_mailbox_mismatch_rejected(self) -> None:
         service, repository, _transport, _processing, _mailbox = self._watch_service()
         service.register_watch()
@@ -5112,8 +5363,10 @@ class GmailMailboxTests(unittest.TestCase):
 
         processed = service.process_notification(notification.notification_id)
 
-        self.assertEqual(processed.status, "processed")
-        run = service.processing_service.processing_repository.get_run(processed.processing_run_id)
+        self.assertEqual(processed.status, "failed")
+        self.assertIsNotNone(processed.next_retry_at)
+        self.assertEqual(service.repository.get_watch_state("gmail-default").history_id, "100")
+        run = service.processing_service.processing_repository.list_runs()[0]
         self.assertEqual(run.processing_status, "partially_failed")
         self.assertEqual(run.failed_message_count, 1)
         self.assertEqual(run.processed_message_count, 1)
@@ -5140,9 +5393,150 @@ class GmailMailboxTests(unittest.TestCase):
 
         processed = service.process_notification(notification.notification_id)
 
-        self.assertEqual(processed.status, "failed")
+        self.assertEqual(processed.status, "terminal_failed")
         self.assertIn("history cursor expired", processed.safe_error)
         self.assertEqual(repository.get_watch_state("gmail-default").history_id, "100")
+        self.assertIsNone(processed.next_retry_at)
+
+    def test_gmail_pubsub_retryable_failure_retried_after_backoff(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service(
+            failing_full_messages={"MSG-PROC-1"}
+        )
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-RETRY", "105"))
+        failed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(failed.status, "failed")
+        self.assertEqual(service.recover_pending_notifications(), [])
+        ready = replace(failed, next_retry_at="2026-01-01T00:00:00+00:00")
+        repository.update_notification(ready)
+        recovered = service.recover_pending_notifications()
+
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(recovered[0].attempt_count, 2)
+
+    def test_gmail_pubsub_terminal_failure_not_retried(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-TERMINAL", "105"))
+        terminal = replace(
+            notification,
+            status="terminal_failed",
+            attempt_count=1,
+            safe_error="Permanent notification failure.",
+        )
+        repository.update_notification(terminal)
+
+        self.assertEqual(service.recover_pending_notifications(), [])
+
+    def test_gmail_pubsub_recovery_batch_size_respected(self) -> None:
+        service, _repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        first = service.receive_pubsub_notification(_pubsub_payload("PUB-BATCH-1", "105"))
+        second = service.receive_pubsub_notification(_pubsub_payload("PUB-BATCH-2", "106"))
+
+        recovered = service.recover_pending_notifications(limit=1)
+
+        self.assertEqual(len(recovered), 1)
+        self.assertIn(recovered[0].notification_id, {first.notification_id, second.notification_id})
+
+    def test_gmail_watch_operational_status_is_safe(self) -> None:
+        service, _repository, _transport, _processing, _mailbox = self._watch_service()
+        state = service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-STATUS", "105"))
+        service.process_notification(notification.notification_id)
+
+        status = service.operational_status()
+
+        self.assertTrue(status["watch_registered"])
+        self.assertEqual(status["watch_expiration"], state.expiration)
+        self.assertEqual(status["processed_notification_count"], 1)
+        self.assertNotIn("refresh_token", str(status))
+        self.assertNotIn("access_token", str(status))
+
+    def test_api_gmail_pubsub_status_endpoint_returns_safe_counts(self) -> None:
+        app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
+        service, _repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        app.dependency_overrides[get_gmail_watch_service] = lambda: service
+        client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
+
+        response = client.get("/integrations/gmail/pubsub/status")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["data"]["watch_registered"])
+        self.assertNotIn("token", response.text.lower())
+        app.dependency_overrides.clear()
+
+    def test_gmail_maintenance_recovery_loop_runs_once(self) -> None:
+        class RuntimeService:
+            def __init__(self) -> None:
+                self.recovered_limits: list[int] = []
+
+            def recover_pending_notifications(self, *, limit: int = 50, statuses=None):
+                _ = statuses
+                self.recovered_limits.append(limit)
+                return [object()]
+
+        runtime_service = RuntimeService()
+        runtime = GmailMaintenanceRuntime(
+            service_factory=lambda: runtime_service,
+            config=GmailMaintenanceConfig(
+                recovery_enabled=True,
+                recovery_interval_seconds=60,
+                recovery_batch_size=7,
+                watch_auto_renew_enabled=False,
+            ),
+        )
+
+        recovered = asyncio_run(runtime.run_recovery_once())
+
+        self.assertEqual(recovered, 1)
+        self.assertEqual(runtime_service.recovered_limits, [7])
+        self.assertIsNotNone(runtime.last_recovery_run_at)
+
+    def test_gmail_maintenance_watch_renewal_runs_once(self) -> None:
+        class RuntimeService:
+            def __init__(self) -> None:
+                self.renewed = 0
+
+            def renew_watch_if_needed(self):
+                self.renewed += 1
+                return object()
+
+        runtime_service = RuntimeService()
+        runtime = GmailMaintenanceRuntime(
+            service_factory=lambda: runtime_service,
+            config=GmailMaintenanceConfig(recovery_enabled=False, watch_auto_renew_enabled=True),
+        )
+
+        renewed = asyncio_run(runtime.run_watch_renewal_once())
+
+        self.assertTrue(renewed)
+        self.assertEqual(runtime_service.renewed, 1)
+
+    def test_gmail_maintenance_config_validation(self) -> None:
+        with patch.dict("os.environ", {"GMAIL_PUBSUB_RECOVERY_BATCH_SIZE": "0"}, clear=True):
+            with self.assertRaises(GmailWatchConfigurationError):
+                GmailMaintenanceRuntime.config_from_env()
+
+    def test_gmail_maintenance_disabled_config_does_nothing(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "GMAIL_PUBSUB_RECOVERY_ENABLED": "false",
+                "GMAIL_WATCH_AUTO_RENEW_ENABLED": "false",
+            },
+            clear=True,
+        ):
+            config = GmailMaintenanceRuntime.config_from_env()
+
+        self.assertFalse(config.recovery_enabled)
+        self.assertFalse(config.watch_auto_renew_enabled)
 
     def test_gmail_watch_account_isolation(self) -> None:
         service_a, repository, _transport_a, _processing_a, _mailbox_a = self._watch_service(
@@ -5163,10 +5557,17 @@ class GmailMailboxTests(unittest.TestCase):
 
     def test_api_gmail_pubsub_notification_endpoint_acknowledges_and_processes(self) -> None:
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         service, repository, _transport, _processing, _mailbox = self._watch_service()
         service.register_watch()
         app.dependency_overrides[get_gmail_watch_service] = lambda: service
+        app.dependency_overrides[get_gmail_pubsub_oidc_service] = lambda: GmailPubSubOIDCService(
+            GmailPubSubOIDCConfig(audience=None, service_account_email=None)
+        )
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.post(
             "/integrations/gmail/pubsub/notifications",
@@ -5212,9 +5613,13 @@ class GmailMailboxTests(unittest.TestCase):
         )
         repository = SQLiteGmailInboxProcessingRepository(self.database)
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_inbox_processing_service] = lambda: service
         app.dependency_overrides[get_gmail_inbox_processing_repository] = lambda: repository
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         created = client.post(
             "/integrations/gmail/inbox-processing-runs",
@@ -5257,13 +5662,255 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
 
         response = client.get("/integrations/gmail/inbox")
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("OAuth authorization is required", response.json()["detail"])
+        app.dependency_overrides.clear()
+
+    def test_tender_resolution_exact_reference(self) -> None:
+        resolver = self._tender_resolver_with_tenders(["RFP-PROC"])
+
+        result = resolver.resolve(tender_reference="RFP-PROC")
+
+        self.assertEqual(result.status, TenderResolutionStatus.RESOLVED)
+        self.assertEqual(result.tender_reference, "RFP-PROC")
+        self.assertIn("explicit_tender_reference", result.evidence)
+
+    def test_tender_resolution_unresolved_reference(self) -> None:
+        resolver = self._tender_resolver_with_tenders(["RFP-OTHER"])
+
+        result = resolver.resolve(tender_reference="RFP-MISSING")
+
+        self.assertEqual(result.status, TenderResolutionStatus.UNRESOLVED)
+        self.assertIsNone(result.tender_reference)
+        self.assertTrue(result.warnings)
+
+    def test_tender_resolution_ambiguous_reference(self) -> None:
+        resolver = self._tender_resolver_with_tenders(["RFP-2026-A", "RFP-2026-B"])
+
+        result = resolver.resolve(tender_reference="RFP-2026")
+
+        self.assertEqual(result.status, TenderResolutionStatus.AMBIGUOUS)
+        self.assertEqual(result.candidate_tender_references, ["RFP-2026-A", "RFP-2026-B"])
+
+    def test_gmail_processing_links_response_to_resolved_tender_and_uses_matrix(self) -> None:
+        evaluation_service = RecordingEvaluationService()
+        resolver = self._tender_resolver_with_tenders(
+            ["RFP-PROC"],
+            matrix={
+                "matrix_id": "matrix-rfp-proc",
+                "matrix_version": "v7",
+                "budget": 1200,
+                "currency": "EUR",
+                "maximum_delivery_days": 15,
+                "minimum_warranty_months": 12,
+            },
+        )
+        service, repositories, _mailbox = self._processing_service(
+            {"MSG-PROC-1": _processing_supplier_message("MSG-PROC-1")},
+            tender_resolution_service=resolver,
+            evaluation_service=evaluation_service,
+        )
+
+        run = service.process(GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"]))
+
+        response = repositories["responses"].list_responses(tender_reference="RFP-PROC")[0]
+        evaluation = repositories["evaluations"].get_evaluation(run.message_results[0].evaluation_id)
+        self.assertEqual(response.resolved_tender_reference, "RFP-PROC")
+        self.assertEqual(response.tender_resolution_status, "resolved")
+        self.assertFalse(response.requires_human_tender_assignment)
+        self.assertEqual(evaluation.tender_reference, "RFP-PROC")
+        self.assertEqual(evaluation.matrix_id, "matrix-rfp-proc")
+        self.assertEqual(evaluation.matrix_version, "v7")
+        self.assertEqual(len(evaluation_service.calls), 1)
+        self.assertEqual(evaluation_service.calls[0][1]["matrix_id"], "matrix-rfp-proc")
+        self.assertEqual(evaluation_service.calls[0][1]["matrix_version"], "v7")
+
+    def test_gmail_processing_missing_matrix_blocks_evaluation_safely(self) -> None:
+        evaluation_service = RecordingEvaluationService()
+        resolver = self._tender_resolver_with_tenders(["RFP-PROC"])
+        service, repositories, _mailbox = self._processing_service(
+            {"MSG-PROC-1": _processing_supplier_message("MSG-PROC-1")},
+            tender_resolution_service=resolver,
+            evaluation_service=evaluation_service,
+        )
+
+        run = service.process(GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"]))
+
+        self.assertIsNone(run.message_results[0].evaluation_id)
+        self.assertIn("supplier_evaluation", run.message_results[0].skipped_stages)
+        self.assertEqual(repositories["evaluations"].count_evaluations(), 0)
+        self.assertIn("evaluation matrix is missing", " ".join(run.message_results[0].warnings))
+        self.assertEqual(evaluation_service.calls, [])
+
+    def test_gmail_processing_unresolved_tender_requires_manual_assignment(self) -> None:
+        evaluation_service = RecordingEvaluationService()
+        resolver = self._tender_resolver_with_tenders(["RFP-OTHER"])
+        service, repositories, _mailbox = self._processing_service(
+            {"MSG-PROC-1": _processing_supplier_message("MSG-PROC-1")},
+            tender_resolution_service=resolver,
+            evaluation_service=evaluation_service,
+        )
+
+        run = service.process(GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"]))
+
+        response = repositories["responses"].get_response(run.message_results[0].response_id)
+        self.assertEqual(response.tender_resolution_status, "unresolved")
+        self.assertTrue(response.requires_human_tender_assignment)
+        self.assertIsNone(run.message_results[0].evaluation_id)
+        self.assertEqual(evaluation_service.calls, [])
+
+    def test_manual_tender_assignment_preserves_evidence_and_is_idempotent(self) -> None:
+        resolver = self._tender_resolver_with_tenders(["RFP-PROC"])
+        service, repositories, _mailbox = self._processing_service(
+            {"MSG-PROC-1": _processing_supplier_message("MSG-PROC-1")},
+            tender_resolution_service=self._tender_resolver_with_tenders(["RFP-OTHER"]),
+        )
+        run = service.process(GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"]))
+        response = repositories["responses"].get_response(run.message_results[0].response_id)
+
+        assigned, resolution = resolver.assign_response(
+            response,
+            tender_reference="RFP-PROC",
+            assigned_by="buyer",
+            reason="Supplier confirmed the tender reference.",
+        )
+        persisted = repositories["responses"].save_response(assigned)
+        persisted_again = repositories["responses"].save_response(assigned)
+
+        self.assertEqual(resolution.status, TenderResolutionStatus.RESOLVED)
+        self.assertEqual(persisted.resolved_tender_reference, "RFP-PROC")
+        self.assertEqual(persisted_again.created_at, persisted.created_at)
+        self.assertFalse(persisted.requires_human_tender_assignment)
+        self.assertEqual(persisted.manual_assignment["assigned_by"], "buyer")
+
+    def test_manual_tender_reassignment_preserves_assignment_history(self) -> None:
+        resolver = self._tender_resolver_with_tenders(["RFP-FIRST", "RFP-SECOND"])
+        service, repositories, _mailbox = self._processing_service(
+            {
+                "MSG-PROC-1": _processing_supplier_message(
+                    "MSG-PROC-1",
+                    tender_reference="RFP-MISSING",
+                )
+            },
+            tender_resolution_service=resolver,
+        )
+        run = service.process(GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"]))
+        response = repositories["responses"].get_response(run.message_results[0].response_id)
+
+        first_assignment, _first_resolution = resolver.assign_response(
+            response,
+            tender_reference="RFP-FIRST",
+            assigned_by="buyer-one",
+            reason="Initial manual assignment.",
+        )
+        second_assignment, _second_resolution = resolver.assign_response(
+            first_assignment,
+            tender_reference="RFP-SECOND",
+            assigned_by="buyer-two",
+            reason="Supplier corrected the tender reference.",
+        )
+
+        history = second_assignment.manual_assignment["assignment_history"]
+        self.assertEqual(second_assignment.resolved_tender_reference, "RFP-SECOND")
+        self.assertEqual(second_assignment.manual_assignment["assigned_by"], "buyer-two")
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["assigned_by"], "buyer-one")
+        self.assertEqual(history[0]["previous_resolution_status"], "unresolved")
+        self.assertEqual(
+            second_assignment.manual_assignment["previous_resolved_tender_reference"],
+            "RFP-FIRST",
+        )
+
+    def test_gmail_comparison_remains_same_tender_scoped(self) -> None:
+        resolver_it = self._tender_resolver_with_tenders(
+            ["RFP-PROC", "RFP-OTHER"],
+            matrix={"matrix_id": "matrix-common", "matrix_version": "v1", "budget": 2000},
+        )
+        messages = {
+            "MSG-PROC-1": _processing_supplier_message("MSG-PROC-1", total="1000"),
+            "MSG-PROC-2": _processing_supplier_message("MSG-PROC-2", sender="Bravo <bravo@example.com>", total="900"),
+            "MSG-OTHER": _processing_supplier_message("MSG-OTHER", tender_reference="RFP-OTHER", total="800"),
+        }
+        service, _repositories, _mailbox = self._processing_service(
+            messages,
+            tender_resolution_service=resolver_it,
+        )
+
+        run = service.process(GmailInboxProcessingRequest(message_ids=list(messages)))
+
+        by_tender = {item.tender_reference: item for item in run.tender_results}
+        self.assertIn("RFP-PROC", by_tender)
+        self.assertIn("RFP-OTHER", by_tender)
+        self.assertEqual(len(by_tender["RFP-PROC"].evaluation_ids), 2)
+        self.assertEqual(len(by_tender["RFP-OTHER"].evaluation_ids), 1)
+        self.assertNotIn(
+            by_tender["RFP-OTHER"].evaluation_ids[0],
+            by_tender["RFP-PROC"].evaluation_ids,
+        )
+
+    def test_api_tender_scoped_gmail_views_and_manual_assignment(self) -> None:
+        resolver = self._tender_resolver_with_tenders(
+            ["RFP-PROC"],
+            matrix={"matrix_id": "matrix-api", "matrix_version": "v1", "budget": 2000},
+        )
+        service, repositories, _mailbox = self._processing_service(
+            {"MSG-PROC-1": _processing_supplier_message("MSG-PROC-1")},
+            tender_resolution_service=resolver,
+        )
+        run = service.process(GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"]))
+        response_id = run.message_results[0].response_id
+        comparison_id = run.tender_results[0].comparison_id
+        app = create_app()
+        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
+            dev_header_auth_enabled=True
+        )
+        app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: repositories["responses"]
+        app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: repositories["evaluations"]
+        app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: repositories["comparisons"]
+        app.dependency_overrides[get_gmail_award_recommendation_repository] = lambda: repositories["recommendations"]
+        app.dependency_overrides[get_tender_resolution_service] = lambda: resolver
+        client = TestClient(app)
+        client.headers.update(AUTH_HEADERS)
+
+        responses = client.get("/tenders/RFP-PROC/gmail/supplier-responses")
+        evaluations = client.get("/tenders/RFP-PROC/gmail/supplier-evaluations")
+        comparison = client.get("/tenders/RFP-PROC/gmail/latest-comparison")
+        recommendation = client.get("/tenders/RFP-PROC/gmail/recommendation")
+        assigned = client.post(
+            f"/integrations/gmail/supplier-responses/{response_id}/assign-tender",
+            json={
+                "tender_reference": "RFP-PROC",
+                "assigned_by": "buyer",
+                "reason": "Confirmed during supplier clarification.",
+            },
+        )
+
+        self.assertEqual(responses.status_code, 200)
+        self.assertEqual(responses.json()["data"]["pagination"]["total"], 1)
+        self.assertEqual(evaluations.status_code, 200)
+        self.assertEqual(evaluations.json()["data"]["pagination"]["total"], 1)
+        self.assertEqual(comparison.status_code, 200)
+        self.assertEqual(comparison.json()["data"]["comparison_id"], comparison_id)
+        self.assertEqual(recommendation.status_code, 200)
+        self.assertEqual(assigned.status_code, 200)
+        self.assertEqual(
+            assigned.json()["data"]["tender_resolution"]["status"],
+            "resolved",
+        )
+        self.assertEqual(
+            assigned.json()["data"]["response"]["manual_assignment"]["assigned_by"],
+            "procurement.manager@example.test",
+        )
+        self.assertNotIn("buyer", assigned.text)
         app.dependency_overrides.clear()
 
     def _processing_service(
@@ -5275,6 +5922,8 @@ class GmailMailboxTests(unittest.TestCase):
         failing_attachments: set[str] | None = None,
         account_identity: str = "gmail-default",
         pipeline_version: str = "v1",
+        tender_resolution_service: TenderResolutionService | None = None,
+        evaluation_service: object | None = None,
     ):
         mailbox = ProcessingMailboxService(
             messages,
@@ -5298,7 +5947,7 @@ class GmailMailboxTests(unittest.TestCase):
             ),
             document_extractor=EchoDocumentExtractor(),
             response_extractor=SupplierResponseExtractionService(),
-            evaluation_service=SupplierResponseEvaluationService(),
+            evaluation_service=evaluation_service or SupplierResponseEvaluationService(),
             comparison_service=SupplierComparisonService(),
             recommendation_service=AwardRecommendationService(),
             response_repository=repositories["responses"],
@@ -5306,6 +5955,7 @@ class GmailMailboxTests(unittest.TestCase):
             comparison_repository=repositories["comparisons"],
             recommendation_repository=repositories["recommendations"],
             processing_repository=repositories["processing"],
+            tender_resolution_service=tender_resolution_service,
             config=GmailInboxProcessingConfig(
                 max_processing_messages=100,
                 account_identity=account_identity,
@@ -5313,6 +5963,53 @@ class GmailMailboxTests(unittest.TestCase):
             ),
         )
         return service, repositories, mailbox
+
+    def _tender_resolver_with_tenders(
+        self,
+        tender_references: list[str],
+        *,
+        matrix: dict[str, object] | None = None,
+    ) -> TenderResolutionService:
+        repository = SQLiteSupplierPipelineRepository(self.database)
+        start = repository.count_runs() + 1
+        for index, tender_reference in enumerate(tender_references, start=1):
+            numeric_id = start + index - 1
+            run = SupplierPipelineRun(
+                pipeline_run_id=f"PIPE-GMAIL-TENDER-{numeric_id}",
+                email_count=0,
+                procurement_email_count=0,
+                detected_submission_count=0,
+                ignored_email_count=0,
+                supplier_count=0,
+                best_supplier_name=None,
+                best_supplier_email=None,
+                tender_reference=tender_reference,
+                ranking_snapshot=None,
+                award_recommendation_snapshot=None,
+                validation_requested=False,
+                validation_id=None,
+                status=SupplierPipelineRunStatus.COMPLETED,
+                error_type=None,
+                error_message=None,
+                created_at=f"2026-08-07T00:00:{numeric_id:02d}+00:00",
+                updated_at=f"2026-08-07T00:00:{numeric_id:02d}+00:00",
+            )
+            repository.save_run(run)
+            repository.save_event(
+                SupplierPipelineEvent(
+                    event_id=f"PIPE-GMAIL-TENDER-{numeric_id}:event:1",
+                    pipeline_run_id=run.pipeline_run_id,
+                    event_type="generated_tender_saved",
+                    created_at=run.created_at,
+                    sequence=1,
+                    payload={
+                        "tender_reference": tender_reference,
+                        "title": f"Tender {tender_reference}",
+                        "evaluation_matrix": dict(matrix or {}),
+                    },
+                )
+            )
+        return TenderResolutionService(repository)
 
     def _watch_service(
         self,
@@ -5732,6 +6429,7 @@ def _processing_supplier_message(
     *,
     sender: str = "Supplier <sales@supplier.example>",
     total: str = "1000",
+    tender_reference: str = "RFP-PROC",
     attachment_id: str | None = None,
 ) -> GmailFullMessage:
     attachments = []
@@ -5750,11 +6448,11 @@ def _processing_supplier_message(
         sender=sender,
         recipients=["procurement@example.com"],
         cc=[],
-        subject="Commercial Offer for RFP-PROC",
+        subject=f"Commercial Offer for {tender_reference}",
         received_date="2026-08-07T10:00:00+00:00",
         snippet="Please find our quotation and technical proposal attached.",
         plain_text_body=(
-            "Tender reference: RFP-PROC\n"
+            f"Tender reference: {tender_reference}\n"
             f"Total: {total} EUR\n"
             "Currency: EUR\n"
             "Quotation reference: QUO-PROC\n"

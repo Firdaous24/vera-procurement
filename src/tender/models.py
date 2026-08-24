@@ -79,6 +79,28 @@ class TenderSLAStatus(str, Enum):
     COMPLETED = "completed"
 
 
+class TenderResolutionStatus(str, Enum):
+    """Deterministic supplier-response tender resolution states."""
+
+    RESOLVED = "resolved"
+    AMBIGUOUS = "ambiguous"
+    UNRESOLVED = "unresolved"
+
+
+@dataclass(frozen=True)
+class TenderResolutionResult:
+    """Result of resolving a supplier response to an existing tender."""
+
+    status: TenderResolutionStatus
+    tender_reference: str | None
+    evidence: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    candidate_tender_references: list[str] = field(default_factory=list)
+    manually_assigned: bool = False
+    assigned_by: str | None = None
+    assigned_at: str | None = None
+
+
 @dataclass(frozen=True)
 class TenderLifecycleSummary:
     """Current lifecycle state of one tender reference."""
