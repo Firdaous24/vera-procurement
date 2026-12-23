@@ -57,6 +57,8 @@ VITE_EVA_API_BASE_URL=http://localhost:8000
 
 For local development, change `NEO4J_PASSWORD` before using Neo4j beyond simple testing.
 
+Every variable is described in `.env.example`. Save `.env` as UTF-8 without BOM, otherwise the first variable is ignored. When the backend runs outside Docker, set `NEO4J_URI=bolt://localhost:7688`.
+
 ### 2. Build Services
 
 ```bash
@@ -108,6 +110,38 @@ docker compose run --rm eva-app python -m unittest discover
 ```
 
 Tests are intentionally run as an explicit command. The normal `eva-app` service command starts the FastAPI server and must not be replaced by `python -m unittest discover`.
+
+#### Run All Checks Without Docker
+
+Python 3.11 and Node.js 22 are required. Backend, from the repository root, inside a virtual environment:
+
+```bash
+pip install -r requirements-dev.txt -c constraints.txt
+python -m unittest discover
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm ci
+npm run lint
+npm run test
+npm run build
+```
+
+`.github/workflows/ci.yml` runs the same checks on every push and pull request.
+
+#### Back Up The Local Database
+
+Stop the backend first, then copy the file. `data/backups/` is ignored by Git:
+
+```bash
+mkdir -p data/backups
+cp data/eva.db data/backups/eva-backup.db
+```
+
+With Docker Compose, the database lives in the `eva_data` volume, not in the local `data/` folder.
 
 ### 5. Access Neo4j Browser
 

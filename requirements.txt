@@ -1,16 +1,14 @@
-langgraph
-langchain
-langchain-openai
-langchain-community
-openai
-neo4j
-faiss-cpu
-chromadb
-fastapi
-uvicorn
-python-dotenv
-pydantic
-google-auth
-pypdf
-python-docx
-openpyxl
+# Direct runtime dependencies. Transitive versions are pinned in constraints.txt.
+# Install with: pip install -r requirements.txt -c constraints.txt
+fastapi==0.115.0
+google-auth==2.48.0
+langgraph==1.0.9
+neo4j==5.23.1
+openai==2.44.0
+openpyxl==3.1.5
+pydantic==2.8.2
+pypdf==6.7.2
+python-docx==1.1.2
+python-dotenv==1.0.1
+requests==2.34.2
+uvicorn==0.30.6
