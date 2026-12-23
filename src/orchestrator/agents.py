@@ -550,12 +550,13 @@ class HumanValidationAgent:
             ValidationRequest(
                 target_id=target_id,
                 validation_type="eva_central_orchestration_checkpoint",
-                requested_by=state.metadata.get("requested_by"),
+                requested_by=state.metadata.get("started_by"),
                 summary="Human validation required before final supplier decision.",
                 metadata={
                     "workflow_id": state.workflow_id,
                     "tender_reference": state.tender_reference,
                     "recommendation_id": state.recommendation_id,
+                    "requested_by_user_id": state.metadata.get("started_by_user_id"),
                 },
             )
         )

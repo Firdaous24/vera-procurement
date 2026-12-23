@@ -18,7 +18,12 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from src.auth import AuthenticatedPrincipal, Permission, require_permission
+from src.auth import (
+    AuthenticatedPrincipal,
+    Permission,
+    get_current_principal,
+    require_permission,
+)
 from src.ai_brain import (
     AIGenerationInvalidStateError,
     AIGenerationJobNotFoundError,
@@ -292,9 +297,15 @@ from .schemas import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+# Reachable without a session. Keep this list minimal: /health, and webhooks that
+# verify their caller themselves.
+public_router = APIRouter()
+
+# Every route declared on this router requires a signed-in user.
+router = APIRouter(dependencies=[Depends(get_current_principal)])
 
 DEFAULT_RUN_HISTORY_LIMIT = 50
+OWN_REQUEST_DETAIL = "You cannot approve or decide on your own request."
 MAX_RUN_HISTORY_LIMIT = 200
 
 
@@ -306,7 +317,7 @@ def get_eva_database() -> EVADatabase:
     return EVADatabase()
 
 
-@router.get("/health", response_model=HealthResponse)
+@public_router.get("/health", response_model=HealthResponse)
 def health(database: EVADatabase = Depends(get_eva_database)) -> HealthResponse:
     """Return a lightweight API health response."""
 
@@ -556,7 +567,7 @@ def get_microsoft_graph_webhook_service() -> MicrosoftGraphWebhookService:
     """Return the Microsoft Graph webhook ingestion service."""
 
     load_dotenv()
-    expected_client_state = os.getenv("MICROSOFT_GRAPH_CLIENT_STATE", "change_me").strip()
+    expected_client_state = os.getenv("MICROSOFT_GRAPH_CLIENT_STATE", "").strip()
     return MicrosoftGraphWebhookService(
         get_microsoft_graph_notification_repository(),
         expected_client_state=expected_client_state,
@@ -1069,7 +1080,11 @@ def get_eva_orchestrator() -> EVAOrchestrator:
     )
 
 
-@router.post("/eva/analyze-need", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/analyze-need",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def analyze_need(
     request: EVATextRequest,
     service: EVAService = Depends(get_eva_service),
@@ -1090,7 +1105,11 @@ def analyze_need(
     return _call_service(service.analyze_purchasing_need, request.text)
 
 
-@router.post("/eva/generate-specification", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/generate-specification",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def generate_specification(
     request: EVATextRequest,
     service: EVAService = Depends(get_eva_service),
@@ -1114,7 +1133,11 @@ def generate_specification(
     return _call_service(service.generate_specification_draft, request.text)
 
 
-@router.post("/eva/compare-suppliers", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/compare-suppliers",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def compare_suppliers(
     request: EVATextRequest,
     service: EVAService = Depends(get_eva_service),
@@ -1138,7 +1161,11 @@ def compare_suppliers(
     return _call_service(service.compare_suppliers, request.text)
 
 
-@router.post("/eva/generate-recommendation", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/generate-recommendation",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def generate_recommendation(
     request: EVATextRequest,
     service: EVAService = Depends(get_eva_service),
@@ -1162,9 +1189,14 @@ def generate_recommendation(
     return _call_service(service.generate_recommendation, request.text)
 
 
-@router.post("/eva/run", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/run",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def run_eva(
     request: EVARunRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     orchestrator: EVAOrchestrator = Depends(get_eva_orchestrator),
 ) -> EVAAPIResponse:
     """Run EVA through the unified workflow orchestrator."""
@@ -1176,7 +1208,8 @@ def run_eva(
                 operation=request.operation,
                 require_validation=request.require_validation,
                 validation_type=request.validation_type,
-                requested_by=request.requested_by,
+                requested_by=principal.actor_id,
+                metadata={"requested_by_user_id": principal.user_id},
             )
         ),
         request.text,
@@ -1231,6 +1264,16 @@ def resume_central_eva_workflow(
 ) -> EVAAPIResponse:
     """Resume the central workflow after a human/configuration checkpoint."""
 
+    updates = dict(request.updates or {})
+    if updates and Permission.WORKFLOW_START.value not in principal.permissions:
+        raise HTTPException(status_code=403, detail="Insufficient permission.")
+    if isinstance(updates.get("metadata"), dict):
+        # The author of the workflow is recorded once, when it starts.
+        updates["metadata"] = {
+            key: value
+            for key, value in updates["metadata"].items()
+            if key not in {"started_by", "started_by_user_id", "requested_by"}
+        }
     human_action = dict(request.human_action or {})
     if human_action:
         human_action["performed_by"] = principal.actor_id
@@ -1238,7 +1281,7 @@ def resume_central_eva_workflow(
     try:
         state = orchestrator.resume(
             workflow_id,
-            updates=request.updates,
+            updates=updates,
             human_action=human_action or None,
         )
     except EVAWorkflowNotFoundError as exc:
@@ -1266,14 +1309,23 @@ def get_central_eva_workflow_events(
     )
 
 
-@router.post("/procurement/sessions", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/sessions",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def create_procurement_session(
     request: ProcurementSessionCreate,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Create a persistent backend procurement discovery session."""
 
-    result = service.create_session(request)
+    result = service.create_session(
+        request.model_copy(
+            update={"user_id": principal.user_id, "created_by": principal.actor_id}
+        )
+    )
     return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
 
 
@@ -1311,16 +1363,21 @@ def get_procurement_session(
     return EVAAPIResponse(status="ok", data=procurement_session_to_dict(session))
 
 
-@router.patch("/procurement/sessions/{session_id}/answers", response_model=EVAAPIResponse)
+@router.patch(
+    "/procurement/sessions/{session_id}/answers",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def update_procurement_session_answer(
     session_id: str,
     request: ProcurementAnswerUpdate,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Submit or edit an answer using optimistic revision control."""
 
     try:
-        result = service.submit_answer(session_id, request)
+        result = service.submit_answer(session_id, _as_actor(request, principal))
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     except ProcurementRevisionConflictError as exc:
@@ -1337,16 +1394,21 @@ def update_procurement_session_answer(
     return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
 
 
-@router.post("/procurement/sessions/{session_id}/skip", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/sessions/{session_id}/skip",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def skip_procurement_session_question(
     session_id: str,
     request: ProcurementSkipRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Skip an optional procurement discovery question."""
 
     try:
-        result = service.skip_question(session_id, request)
+        result = service.skip_question(session_id, _as_actor(request, principal))
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     except ProcurementRevisionConflictError as exc:
@@ -1363,16 +1425,20 @@ def skip_procurement_session_question(
     return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
 
 
-@router.post("/procurement/sessions/{session_id}/review", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/sessions/{session_id}/review",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def review_procurement_session(
     session_id: str,
-    user_id: str | None = Query(default=None),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Run the backend procurement quality review workflow."""
 
     try:
-        result = service.review_session(session_id, user_id=user_id)
+        result = service.review_session(session_id, user_id=principal.actor_id)
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
@@ -1381,16 +1447,21 @@ def review_procurement_session(
 @router.post(
     "/procurement/sessions/{session_id}/confirm-checkpoint",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
 )
 def confirm_procurement_checkpoint(
     session_id: str,
     request: ProcurementCheckpointConfirmation,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Confirm a backend-managed human validation checkpoint."""
 
     try:
-        result = service.confirm_checkpoint(session_id, request)
+        result = service.confirm_checkpoint(
+            session_id,
+            request.model_copy(update={"confirmed_by": principal.actor_id}),
+        )
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     except ProcurementRevisionConflictError as exc:
@@ -1407,16 +1478,21 @@ def confirm_procurement_checkpoint(
     return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
 
 
-@router.post("/procurement/sessions/{session_id}/generate", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/sessions/{session_id}/generate",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def generate_procurement_session_specification(
     session_id: str,
     request: ProcurementRetryRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Generate a backend-owned specification only when the generation gate passes."""
 
     try:
-        result = service.generate_specification(session_id, request)
+        result = service.generate_specification(session_id, _as_actor(request, principal))
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     except ProcurementRevisionConflictError as exc:
@@ -1431,16 +1507,21 @@ def generate_procurement_session_specification(
     return EVAAPIResponse(status="ok", data=procurement_generation_result_to_dict(result))
 
 
-@router.post("/procurement/sessions/{session_id}/retry", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/sessions/{session_id}/retry",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def retry_procurement_session(
     session_id: str,
     request: ProcurementRetryRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Retry backend procurement review operations from the last valid state."""
 
     try:
-        result = service.retry(session_id, request)
+        result = service.retry(session_id, _as_actor(request, principal))
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     except ProcurementRevisionConflictError as exc:
@@ -1472,6 +1553,7 @@ def get_procurement_session_timeline(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generate-specification",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
 )
 def generate_procurement_session_ai_specification(
     session_id: str,
@@ -1509,6 +1591,7 @@ def generate_procurement_session_ai_specification(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
 )
 def start_procurement_session_ai_generation_job(
     session_id: str,
@@ -1558,6 +1641,7 @@ def get_procurement_session_ai_generation_job(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations/{job_id}/cancel",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
 )
 def cancel_procurement_session_ai_generation_job(
     session_id: str,
@@ -1580,6 +1664,7 @@ def cancel_procurement_session_ai_generation_job(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations/{job_id}/retry",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
 )
 def retry_procurement_session_ai_generation_job(
     session_id: str,
@@ -1604,6 +1689,7 @@ def retry_procurement_session_ai_generation_job(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations/{job_id}/resume",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
 )
 def resume_procurement_session_ai_generation_job(
     session_id: str,
@@ -1671,19 +1757,31 @@ def get_procurement_session_ai_specification(
 @router.post(
     "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/approve",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.VALIDATION_DECIDE))],
 )
 def approve_procurement_session_ai_specification(
     session_id: str,
     generation_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     repository: SQLiteAISpecificationRepository = Depends(
         get_ai_specification_repository
     ),
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Mark a generated specification version as approved."""
 
     run = repository.get_run(generation_id)
     if run is None or run.session_id != session_id:
         raise HTTPException(status_code=404, detail=f"Specification not found: {generation_id}")
+    try:
+        session = service.get_session(session_id)
+    except ProcurementSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
+    if principal.user_id == session.user_id or principal.actor_id in {
+        session.created_by,
+        session.last_modified_by,
+    }:
+        raise HTTPException(status_code=403, detail=OWN_REQUEST_DETAIL)
     if run.status.value == "review_required":
         raise HTTPException(
             status_code=409,
@@ -1697,12 +1795,14 @@ def approve_procurement_session_ai_specification(
 @router.post(
     "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/sections/{section_id}/review",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE, Permission.VALIDATION_DECIDE))],
 )
 def review_procurement_session_ai_specification_section(
     session_id: str,
     generation_id: str,
     section_id: str,
     request: AISectionReviewPayload,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     repository: SQLiteAISpecificationRepository = Depends(
         get_ai_specification_repository
     ),
@@ -1722,7 +1822,7 @@ def review_procurement_session_ai_specification_section(
     record = ai_brain.record_section_review(
         generation_id=generation_id,
         section_id=section_id,
-        reviewer_id=request.reviewer_id or "local_reviewer",
+        reviewer_id=principal.actor_id,
         decision=decision,
         comments=request.comments,
         specification_version=run.version_number,
@@ -1794,7 +1894,11 @@ def explain_procurement_session_ai_object(
     return EVAAPIResponse(status="ok", data=explanation_result_to_dict(explanation))
 
 
-@router.post("/procurement/sessions/{session_id}/ai/learn", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/sessions/{session_id}/ai/learn",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
 def learn_from_procurement_session(
     session_id: str,
     service: ProcurementSessionService = Depends(get_procurement_session_service),
@@ -1900,10 +2004,14 @@ def get_procurement_learning_object(
     return EVAAPIResponse(status="ok", data=learning.model_dump(mode="json"))
 
 
-@router.post("/procurement/learning-objects/{learning_id}/approve", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/learning-objects/{learning_id}/approve",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.VALIDATION_DECIDE))],
+)
 def approve_procurement_learning_object(
     learning_id: str,
-    reviewed_by: str | None = Query(default=None),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     repository: SQLiteProcurementLearningRepository = Depends(
         get_procurement_learning_repository
     ),
@@ -1913,7 +2021,7 @@ def approve_procurement_learning_object(
     learning = repository.update_governance(
         learning_id,
         status="approved",
-        approved_by=reviewed_by or "local_manager",
+        approved_by=principal.actor_id,
         approved_at=datetime.now(UTC).isoformat(),
         rejection_reason=None,
         allowed_for_retrieval=True,
@@ -1923,10 +2031,15 @@ def approve_procurement_learning_object(
     return EVAAPIResponse(status="ok", data=learning.model_dump(mode="json"))
 
 
-@router.post("/procurement/learning-objects/{learning_id}/reject", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/learning-objects/{learning_id}/reject",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.VALIDATION_DECIDE))],
+)
 def reject_procurement_learning_object(
     learning_id: str,
     request: LearningRejectionPayload,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
     repository: SQLiteProcurementLearningRepository = Depends(
         get_procurement_learning_repository
     ),
@@ -1936,7 +2049,7 @@ def reject_procurement_learning_object(
     learning = repository.update_governance(
         learning_id,
         status="rejected",
-        approved_by=request.reviewed_by or "local_manager",
+        approved_by=principal.actor_id,
         approved_at=None,
         rejection_reason=request.rejection_reason,
         allowed_for_retrieval=False,
@@ -1946,7 +2059,11 @@ def reject_procurement_learning_object(
     return EVAAPIResponse(status="ok", data=learning.model_dump(mode="json"))
 
 
-@router.post("/procurement/learning-objects/{learning_id}/archive", response_model=EVAAPIResponse)
+@router.post(
+    "/procurement/learning-objects/{learning_id}/archive",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.VALIDATION_DECIDE))],
+)
 def archive_procurement_learning_object(
     learning_id: str,
     repository: SQLiteProcurementLearningRepository = Depends(
@@ -1965,7 +2082,10 @@ def archive_procurement_learning_object(
     return EVAAPIResponse(status="ok", data=learning.model_dump(mode="json"))
 
 
-@router.get("/integrations/gmail/oauth/authorize")
+@router.get(
+    "/integrations/gmail/oauth/authorize",
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def authorize_gmail_oauth(
     service: GmailOAuthService = Depends(get_gmail_oauth_service),
 ) -> RedirectResponse:
@@ -1978,7 +2098,11 @@ def authorize_gmail_oauth(
     return RedirectResponse(authorization_url, status_code=302)
 
 
-@router.get("/integrations/gmail/oauth/callback", response_model=EVAAPIResponse)
+@router.get(
+    "/integrations/gmail/oauth/callback",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def gmail_oauth_callback(
     code: str = Query(...),
     state: str = Query(...),
@@ -1999,7 +2123,11 @@ def gmail_oauth_callback(
     )
 
 
-@router.get("/integrations/gmail/inbox", response_model=EVAAPIResponse)
+@router.get(
+    "/integrations/gmail/inbox",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def get_gmail_inbox(
     limit: int = Query(default=10, ge=1, le=100),
     query: str | None = Query(default=None),
@@ -2051,7 +2179,7 @@ def renew_gmail_watch(
     return EVAAPIResponse(status="ok", data=gmail_watch_state_to_dict(state))
 
 
-@router.post("/integrations/gmail/pubsub/notifications", response_model=EVAAPIResponse)
+@public_router.post("/integrations/gmail/pubsub/notifications", response_model=EVAAPIResponse)
 async def receive_gmail_pubsub_notification(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -2114,7 +2242,11 @@ def create_gmail_inbox_processing_run(
     return EVAAPIResponse(status="ok", data=gmail_inbox_processing_run_to_dict(run))
 
 
-@router.get("/integrations/gmail/inbox-processing-runs", response_model=EVAAPIResponse)
+@router.get(
+    "/integrations/gmail/inbox-processing-runs",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def list_gmail_inbox_processing_runs(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -2153,6 +2285,7 @@ def list_gmail_inbox_processing_runs(
 @router.get(
     "/integrations/gmail/inbox-processing-runs/{processing_run_id}",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
 )
 def get_gmail_inbox_processing_run(
     processing_run_id: str,
@@ -2171,6 +2304,7 @@ def get_gmail_inbox_processing_run(
 @router.get(
     "/integrations/gmail/messages/{message_id}/processing-history",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
 )
 def get_gmail_message_processing_history(
     message_id: str,
@@ -2907,6 +3041,7 @@ def get_tender_gmail_latest_recommendation(
 @router.get(
     "/integrations/gmail/messages/{message_id}/attachments/{attachment_id}/extract",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
 )
 def extract_gmail_attachment(
     message_id: str,
@@ -2929,7 +3064,10 @@ def extract_gmail_attachment(
     )
 
 
-@router.get("/integrations/gmail/messages/{message_id}/attachments/{attachment_id}")
+@router.get(
+    "/integrations/gmail/messages/{message_id}/attachments/{attachment_id}",
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def download_gmail_attachment(
     message_id: str,
     attachment_id: str,
@@ -2951,7 +3089,11 @@ def download_gmail_attachment(
     )
 
 
-@router.get("/integrations/gmail/messages/{message_id}", response_model=EVAAPIResponse)
+@router.get(
+    "/integrations/gmail/messages/{message_id}",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def get_gmail_message(
     message_id: str,
     service: GmailMailboxService = Depends(get_gmail_mailbox_service),
@@ -2968,6 +3110,7 @@ def get_gmail_message(
 @router.get(
     "/integrations/gmail/messages/{message_id}/classification",
     response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
 )
 def classify_gmail_message(
     message_id: str,
@@ -2987,7 +3130,11 @@ def classify_gmail_message(
     )
 
 
-@router.get("/integrations/microsoft365/configuration", response_model=EVAAPIResponse)
+@router.get(
+    "/integrations/microsoft365/configuration",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def get_microsoft365_configuration(
     service: Microsoft365ConfigurationService = Depends(
         get_microsoft365_configuration_service
@@ -3041,7 +3188,7 @@ def save_microsoft365_configuration(
     )
 
 
-@router.post("/integrations/microsoft365/graph/notifications")
+@public_router.post("/integrations/microsoft365/graph/notifications")
 async def receive_microsoft_graph_notifications(
     request: Request,
     validation_token: str | None = Query(default=None, alias="validationToken"),
@@ -3219,7 +3366,11 @@ def run_microsoft365_scheduler(
     return EVAAPIResponse(status="ok", data={"scheduler": _to_jsonable(result)})
 
 
-@router.get("/integrations/microsoft365/audit", response_model=EVAAPIResponse)
+@router.get(
+    "/integrations/microsoft365/audit",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
 def list_microsoft365_external_audit_events(
     tender_reference: str | None = Query(default=None),
     event_type: str | None = Query(default=None),
@@ -4712,6 +4863,7 @@ def create_supplier_award_decision(
     decision_service: SupplierAwardDecisionService = Depends(
         get_supplier_award_decision_service
     ),
+    validation_service: ValidationService = Depends(get_validation_service),
 ) -> EVAAPIResponse:
     """Record a final supplier award decision after approved validation."""
 
@@ -4727,6 +4879,7 @@ def create_supplier_award_decision(
         ) from exc
 
     try:
+        _refuse_own_request(validation_service, request.validation_id, principal)
         record = decision_service.create_decision(
             SupplierAwardDecision(
                 validation_id=request.validation_id,
@@ -4850,7 +5003,7 @@ def get_supplier_award_decision(
 def create_validation_request(
     request: ValidationRequestPayload,
     principal: AuthenticatedPrincipal = Depends(
-        require_permission(Permission.VALIDATION_DECIDE)
+        require_permission(Permission.VALIDATION_REQUEST)
     ),
     validation_service: ValidationService = Depends(get_validation_service),
 ) -> EVAAPIResponse:
@@ -4896,6 +5049,7 @@ def update_validation_decision(
         ) from exc
 
     try:
+        _refuse_own_request(validation_service, validation_id, principal)
         record = validation_service.update_validation_decision(
             validation_id,
             ValidationDecision(
@@ -4933,6 +5087,27 @@ def get_validation_record(
             detail=f"Validation record not found: {validation_id}",
         ) from exc
     return EVAAPIResponse(status="ok", data=record_to_dict(record))
+
+
+def _as_actor(request: Any, principal: AuthenticatedPrincipal) -> Any:
+    """Attribute a procurement request to the signed-in user."""
+
+    return request.model_copy(update={"user_id": principal.actor_id})
+
+
+def _refuse_own_request(
+    validation_service: ValidationService,
+    validation_id: str,
+    principal: AuthenticatedPrincipal,
+) -> None:
+    """Enforce separation of duties between requester and validator."""
+
+    request = validation_service.get_validation_record(validation_id).request
+    if (
+        request.metadata.get("requested_by_user_id") == principal.user_id
+        or request.requested_by == principal.actor_id
+    ):
+        raise HTTPException(status_code=403, detail=OWN_REQUEST_DETAIL)
 
 
 def _call_service(method: Any, text: str) -> EVAAPIResponse:

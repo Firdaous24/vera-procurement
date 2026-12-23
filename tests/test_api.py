@@ -34,8 +34,6 @@ from src.api.routes import (
     get_tender_registry_service,
     get_validation_service,
 )
-from src.auth import EVAAuthService
-from src.auth.dependencies import get_auth_service
 from src.decision import SupplierAwardDecisionService
 from src.llm import LLMTimeoutError
 from src.llm.models import LLMResponse
@@ -91,35 +89,16 @@ from src.tender import (
     TenderRegistryService,
 )
 from src.validation import ValidationService
+from tests.auth_helpers import HEADER, install_test_auth
 
 
-AUTH_HEADERS = {
-    "X-EVA-User-Id": "manager-1",
-    "X-EVA-User-Email": "procurement.manager@example.test",
-    "X-EVA-Username": "procurement.manager",
-    "X-EVA-Roles": "admin,procurement_manager",
-}
+AUTH_HEADERS = {HEADER: "manager"}
 
-REVIEWER_HEADERS = {
-    "X-EVA-User-Id": "reviewer-1",
-    "X-EVA-User-Email": "procurement.reviewer@example.test",
-    "X-EVA-Username": "procurement.reviewer",
-    "X-EVA-Roles": "reviewer",
-}
+REVIEWER_HEADERS = {HEADER: "validator"}
 
-PROCUREMENT_USER_HEADERS = {
-    "X-EVA-User-Id": "user-1",
-    "X-EVA-User-Email": "procurement.user@example.test",
-    "X-EVA-Username": "procurement.user",
-    "X-EVA-Roles": "procurement_user",
-}
+PROCUREMENT_USER_HEADERS = {HEADER: "buyer"}
 
-SECOND_MANAGER_HEADERS = {
-    "X-EVA-User-Id": "manager-2",
-    "X-EVA-User-Email": "procurement.manager.two@example.test",
-    "X-EVA-Username": "procurement.manager.two",
-    "X-EVA-Roles": "admin,procurement_manager",
-}
+SECOND_MANAGER_HEADERS = {HEADER: "manager-two"}
 
 
 class FakeEVAService:
@@ -358,9 +337,7 @@ class APITests(unittest.TestCase):
             supplier_pipeline_repository=self._supplier_pipeline_history_repository(),
         )
         self.app.dependency_overrides[get_eva_service] = lambda: self.service
-        self.app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(self.app)
         self.app.dependency_overrides[get_eva_database] = lambda: EVADatabase(
             self.database_path
         )
@@ -1665,6 +1642,7 @@ class APITests(unittest.TestCase):
     def test_tender_action_queue_endpoint_filters_and_summary(self) -> None:
         pending = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={"emails": [_complete_supplier_email()], "require_validation": True},
         )
         pending_validation_id = pending.json()["data"]["validation"]["validation_id"]
@@ -2317,6 +2295,7 @@ class APITests(unittest.TestCase):
     def test_tender_lifecycle_awarded_and_trace(self) -> None:
         created = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={"emails": [_complete_supplier_email()], "require_validation": True},
         )
         pipeline_run_id = created.json()["data"]["pipeline_run_id"]
@@ -2582,85 +2561,6 @@ class APITests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
-    def test_dev_header_auth_disabled_rejects_admin_role_header(self) -> None:
-        self.app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=False
-        )
-        client = TestClient(self.app)
-        client.headers.update(AUTH_HEADERS)
-
-        response = client.post(
-            "/validation/request",
-            json={
-                "target_id": "REQ_API",
-                "validation_type": "recommendation_generation",
-            },
-        )
-
-        self.assertEqual(response.status_code, 401)
-
-    def test_dev_header_auth_enabled_accepts_valid_development_principal(self) -> None:
-        self.app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
-        client = TestClient(self.app)
-        client.headers.update(REVIEWER_HEADERS)
-
-        response = client.post(
-            "/validation/request",
-            json={
-                "target_id": "REQ_API",
-                "validation_type": "recommendation_generation",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json()["data"]["request"]["requested_by"],
-            "procurement.reviewer@example.test",
-        )
-
-    def test_dev_header_auth_requires_user_id(self) -> None:
-        client = TestClient(self.app)
-        client.headers.update(
-            {
-                "X-EVA-User-Email": "admin@example.test",
-                "X-EVA-Roles": "admin",
-            }
-        )
-
-        response = client.post(
-            "/validation/request",
-            json={
-                "target_id": "REQ_API",
-                "validation_type": "recommendation_generation",
-            },
-        )
-
-        self.assertEqual(response.status_code, 401)
-
-    def test_dev_header_auth_rejects_invalid_or_empty_roles(self) -> None:
-        for role_header in ("", "not_a_role"):
-            with self.subTest(role_header=role_header):
-                client = TestClient(self.app)
-                client.headers.update(
-                    {
-                        "X-EVA-User-Id": "user-1",
-                        "X-EVA-User-Email": "user@example.test",
-                        "X-EVA-Roles": role_header,
-                    }
-                )
-
-                response = client.post(
-                    "/validation/request",
-                    json={
-                        "target_id": "REQ_API",
-                        "validation_type": "recommendation_generation",
-                    },
-                )
-
-                self.assertEqual(response.status_code, 401)
-
     def test_anonymous_user_never_becomes_admin(self) -> None:
         anonymous_client = TestClient(self.app)
 
@@ -2722,6 +2622,7 @@ class APITests(unittest.TestCase):
     def test_update_validation_decision_endpoint(self) -> None:
         created = self.client.post(
             "/validation/request",
+            headers=SECOND_MANAGER_HEADERS,
             json={
                 "target_id": "REQ_API",
                 "validation_type": "recommendation_generation",
@@ -2788,6 +2689,7 @@ class APITests(unittest.TestCase):
     def test_supplier_award_decision_endpoint_requires_approved_validation(self) -> None:
         created = self.client.post(
             "/validation/request",
+            headers=SECOND_MANAGER_HEADERS,
             json={
                 "target_id": "supplier:Acme Cloud",
                 "validation_type": "supplier_award_recommendation",
@@ -2830,6 +2732,7 @@ class APITests(unittest.TestCase):
     def test_supplier_award_decision_links_to_pipeline_run(self) -> None:
         created = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={"emails": [_complete_supplier_email()], "require_validation": True},
         )
         pipeline_run_id = created.json()["data"]["pipeline_run_id"]
@@ -2877,6 +2780,7 @@ class APITests(unittest.TestCase):
     def test_supplier_award_decision_pipeline_retry_is_idempotent(self) -> None:
         created = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={"emails": [_complete_supplier_email()], "require_validation": True},
         )
         pipeline_run_id = created.json()["data"]["pipeline_run_id"]
@@ -2903,10 +2807,12 @@ class APITests(unittest.TestCase):
     def test_supplier_award_decision_mismatched_pipeline_is_blocked(self) -> None:
         first = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={"emails": [_complete_supplier_email()], "require_validation": True},
         )
         second = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={
                 "emails": [
                     _complete_supplier_email(
@@ -2938,6 +2844,7 @@ class APITests(unittest.TestCase):
     def test_supplier_award_decision_missing_pipeline_returns_400(self) -> None:
         created = self.client.post(
             "/supplier/pipeline",
+            headers=SECOND_MANAGER_HEADERS,
             json={"emails": [_complete_supplier_email()], "require_validation": True},
         )
         validation_id = created.json()["data"]["validation"]["validation_id"]
@@ -3148,6 +3055,7 @@ class APITests(unittest.TestCase):
     def _create_approved_validation(self, tender_reference: str = "RFP-2026-IT") -> str:
         created = self.client.post(
             "/validation/request",
+            headers=SECOND_MANAGER_HEADERS,
             json={
                 "target_id": "supplier:Acme Cloud",
                 "validation_type": "supplier_award_recommendation",

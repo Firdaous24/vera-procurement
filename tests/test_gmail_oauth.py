@@ -21,6 +21,7 @@ from src.persistence import (
     SQLiteGmailOAuthStateRepository,
     SQLiteGmailOAuthTokenRepository,
 )
+from tests.auth_helpers import HEADER, install_test_auth
 
 
 class FakeTokenTransport:
@@ -196,7 +197,8 @@ class GmailOAuthTests(unittest.TestCase):
     def test_api_authorize_redirects_to_google(self) -> None:
         app = create_app()
         app.dependency_overrides[get_gmail_oauth_service] = lambda: self.service
-        client = TestClient(app)
+        install_test_auth(app)
+        client = TestClient(app, headers={HEADER: "admin"})
 
         response = client.get(
             "/integrations/gmail/oauth/authorize",
@@ -223,7 +225,8 @@ class GmailOAuthTests(unittest.TestCase):
     def test_api_authorize_returns_500_for_missing_configuration(self) -> None:
         get_gmail_oauth_service.cache_clear()
         app = create_app()
-        client = TestClient(app)
+        install_test_auth(app)
+        client = TestClient(app, headers={HEADER: "admin"})
 
         with patch.dict(os.environ, {}, clear=True), patch("src.api.routes.load_dotenv", lambda: None):
             response = client.get(
@@ -240,7 +243,8 @@ class GmailOAuthTests(unittest.TestCase):
     def test_api_authorize_returns_500_for_invalid_configuration(self) -> None:
         get_gmail_oauth_service.cache_clear()
         app = create_app()
-        client = TestClient(app)
+        install_test_auth(app)
+        client = TestClient(app, headers={HEADER: "admin"})
 
         with patch.dict(
             os.environ,
@@ -263,7 +267,8 @@ class GmailOAuthTests(unittest.TestCase):
     def test_api_authorize_returns_500_for_invalid_ttl_configuration(self) -> None:
         get_gmail_oauth_service.cache_clear()
         app = create_app()
-        client = TestClient(app)
+        install_test_auth(app)
+        client = TestClient(app, headers={HEADER: "admin"})
 
         with patch.dict(
             os.environ,
@@ -288,7 +293,8 @@ class GmailOAuthTests(unittest.TestCase):
     def test_api_callback_persists_token_without_exposing_refresh_token(self) -> None:
         app = create_app()
         app.dependency_overrides[get_gmail_oauth_service] = lambda: self.service
-        client = TestClient(app)
+        install_test_auth(app)
+        client = TestClient(app, headers={HEADER: "admin"})
         _, state = self.service.authorization_url()
 
         response = client.get(
@@ -306,7 +312,8 @@ class GmailOAuthTests(unittest.TestCase):
     def test_api_callback_rejects_invalid_state(self) -> None:
         app = create_app()
         app.dependency_overrides[get_gmail_oauth_service] = lambda: self.service
-        client = TestClient(app)
+        install_test_auth(app)
+        client = TestClient(app, headers={HEADER: "admin"})
 
         response = client.get(
             "/integrations/gmail/oauth/callback",

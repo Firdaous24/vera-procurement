@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import os
 import uuid
@@ -98,7 +99,10 @@ class MicrosoftGraphWebhookService:
         expected_client_state: str,
     ) -> None:
         self.repository = repository
-        self.expected_client_state = expected_client_state
+        # An empty or placeholder secret must never authenticate a caller.
+        self.expected_client_state = (
+            "" if expected_client_state == "change_me" else expected_client_state
+        )
 
     def process_payload(self, payload: dict[str, Any]) -> MicrosoftGraphWebhookResult:
         """Validate and persist Graph notification placeholders."""
@@ -108,7 +112,9 @@ class MicrosoftGraphWebhookService:
         duplicate_count = 0
         rejected_count = 0
         for notification in notifications:
-            if notification.client_state != self.expected_client_state:
+            if not self.expected_client_state or not hmac.compare_digest(
+                (notification.client_state or "").encode(), self.expected_client_state.encode()
+            ):
                 rejected_count += 1
                 self._persist_rejected(notification, "Invalid Microsoft Graph clientState.")
                 logger.warning(

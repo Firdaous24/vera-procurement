@@ -9,6 +9,63 @@ from pathlib import Path
 DEFAULT_DATABASE_PATH = "data/eva.db"
 
 
+_ACCOUNT_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        user_id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL,
+        roles TEXT NOT NULL,
+        is_active INTEGER NOT NULL,
+        must_change_password INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_login_at TEXT
+    )
+    """,
+    # One row per way to sign in. "local" uses the user ID as subject and stores an
+    # Argon2id hash; an external provider would store its own stable subject.
+    """
+    CREATE TABLE IF NOT EXISTS user_identities (
+        identity_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        password_hash TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(provider, subject),
+        FOREIGN KEY(user_id) REFERENCES users(user_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_user_identities_user_id ON user_identities(user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+        session_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(user_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions(user_id)",
+    """
+    CREATE TABLE IF NOT EXISTS auth_events (
+        event_id TEXT PRIMARY KEY,
+        event_type TEXT NOT NULL,
+        email TEXT,
+        user_id TEXT,
+        actor_user_id TEXT,
+        client_ip TEXT,
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_auth_events_email ON auth_events(email, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_auth_events_ip ON auth_events(client_ip, created_at)",
+)
+
+
 class PersistenceError(RuntimeError):
     """Raised when SQLite persistence is unavailable."""
 
@@ -1395,6 +1452,8 @@ class EVADatabase:
                 ON tender_action_sla_escalations(action_id, new_level)
                 """
             )
+            for statement in _ACCOUNT_SCHEMA:
+                connection.execute(statement)
             connection.commit()
         finally:
             connection.close()

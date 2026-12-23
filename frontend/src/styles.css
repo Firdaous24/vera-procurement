@@ -4131,7 +4131,7 @@ html[data-theme="dark"] .audit-search-field input {
 
 html[data-theme="dark"] input::placeholder,
 html[data-theme="dark"] textarea::placeholder {
-  color: #748399;
+  color: #8f9eb3;
 }
 
 html[data-theme="dark"] .topbar-icon-button,
@@ -4450,4 +4450,421 @@ html[data-theme="dark"] .assistant-composer {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+/* Sign-in, password, and user administration */
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.auth-card {
+  display: grid;
+  gap: 14px;
+  width: min(420px, 100%);
+  padding: 28px;
+  border: 1px solid #dfe7f1;
+  border-radius: 18px;
+  background: #ffffff;
+}
+
+.auth-card h1,
+.auth-card p {
+  margin: 0;
+}
+
+.auth-card form,
+.auth-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.auth-hint {
+  color: #58677b;
+  font-size: 0.85rem;
+}
+
+.auth-submit,
+.auth-secondary {
+  width: fit-content;
+  border: 1px solid #176b5c;
+  border-radius: 8px;
+  padding: 9px 14px;
+}
+
+.auth-submit {
+  background: #176b5c;
+  color: #ffffff;
+}
+
+.auth-secondary {
+  background: transparent;
+  color: inherit;
+  border-color: #9fb0c3;
+}
+
+.users-page {
+  display: grid;
+  gap: 18px;
+}
+
+.users-create {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  align-items: end;
+  padding: 18px;
+}
+
+.users-credential {
+  display: grid;
+  gap: 8px;
+}
+
+.users-credential code {
+  font-size: 1.1rem;
+  user-select: all;
+}
+
+.users-roles,
+.users-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.users-roles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-theme="dark"] .auth-card {
+  background: #162235;
+  border-color: #2a3b52;
+  color: #e6edf6;
+}
+
+/*
+ * Dark theme: surfaces, badges, and controls that keep a light background above.
+ * The dark theme lightens every text, so each light surface needs a dark one here.
+ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .summary-card,
+html[data-theme="dark"] .filter-bar,
+html[data-theme="dark"] .generation-screen,
+html[data-theme="dark"] .insight-card,
+html[data-theme="dark"] .download-panel,
+html[data-theme="dark"] .assistant-evidence,
+html[data-theme="dark"] .workspace-summary-tile,
+html[data-theme="dark"] .tender-workspace-card,
+html[data-theme="dark"] .supplier-response-card,
+html[data-theme="dark"] .workspace-evaluation-card,
+html[data-theme="dark"] .workspace-warning-panel {
+  border-color: #26364d;
+  background: #131f2f;
+  color: #e5edf7;
+}
+
+html[data-theme="dark"] .brief-fact,
+html[data-theme="dark"] .readiness-dashboard,
+html[data-theme="dark"] .workspace-info-row,
+html[data-theme="dark"] .assignment-callout,
+html[data-theme="dark"] .workspace-inline-form,
+html[data-theme="dark"] .workspace-criteria-list details,
+html[data-theme="dark"] .workflow-stage-list {
+  border-color: #26364d;
+  background: #18263a;
+  color: #e5edf7;
+}
+
+html[data-theme="dark"] .readiness-dashboard.ready,
+html[data-theme="dark"] .workspace-warning-panel.success,
+html[data-theme="dark"] .stage-progress-row.current,
+html[data-theme="dark"] .workspace-table tr.top-ranked,
+html[data-theme="dark"] .notification-popover li.unread {
+  border-color: #235447;
+  background: #132b2a;
+}
+
+html[data-theme="dark"] .workspace-warning-list {
+  background: #33290f;
+  color: #f7d488;
+}
+
+html[data-theme="dark"] .state-panel.error {
+  border-color: #6b2c35;
+  background: #331a22;
+  color: #ffb3b3;
+}
+
+html[data-theme="dark"] .date-range-button,
+html[data-theme="dark"] .export-report-button,
+html[data-theme="dark"] .dashboard-card-header button,
+html[data-theme="dark"] .text-link-button,
+html[data-theme="dark"] .managed-pagination button,
+html[data-theme="dark"] .tender-more-filters,
+html[data-theme="dark"] .tender-clear-filters,
+html[data-theme="dark"] .tender-pagination button,
+html[data-theme="dark"] .tender-workspace-tabs button,
+html[data-theme="dark"] .filter-bar button,
+html[data-theme="dark"] .pagination button,
+html[data-theme="dark"] .operation-card button,
+html[data-theme="dark"] .composer-secondary-actions button,
+html[data-theme="dark"] .suggestion-actions button,
+html[data-theme="dark"] .review-card button,
+html[data-theme="dark"] .section-tabs button,
+html[data-theme="dark"] .button-row button,
+html[data-theme="dark"] .assistant-actions .secondary-button,
+html[data-theme="dark"] .audit-segmented-control button,
+html[data-theme="dark"] .sidebar-help-card button {
+  border-color: #304158;
+  background: #18263a;
+  color: #d8f7ef;
+}
+
+html[data-theme="dark"] .sidebar-help-card button:hover,
+html[data-theme="dark"] .recent-actions-table button:hover,
+html[data-theme="dark"] .tender-row-menu:hover {
+  background: #1c2b40;
+  color: #f7fbff;
+}
+
+html[data-theme="dark"] .tender-workspace-tabs button:hover,
+html[data-theme="dark"] .tender-workspace-tabs button.active,
+html[data-theme="dark"] .section-tabs button.active,
+html[data-theme="dark"] .managed-pagination button.active,
+html[data-theme="dark"] .tender-pagination button[aria-current="page"] {
+  border-color: #35c2a1;
+  background: #173a38;
+  color: #8de8d3;
+}
+
+html[data-theme="dark"] .audit-segmented-control button.active,
+html[data-theme="dark"] .segmented-control button.active {
+  background: #16806f;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .workspace-inline-form input,
+html[data-theme="dark"] .workspace-inline-form select,
+html[data-theme="dark"] .workspace-inline-form textarea,
+html[data-theme="dark"] .field input,
+html[data-theme="dark"] .field select,
+html[data-theme="dark"] .field textarea {
+  border-color: #304158;
+  background: #0e1624;
+  color: #f7fbff;
+}
+
+html[data-theme="dark"] .topbar-app-icon,
+html[data-theme="dark"] .help-illustration,
+html[data-theme="dark"] .audit-help-card > span,
+html[data-theme="dark"] .audit-empty-illustration,
+html[data-theme="dark"] .dashboard-security-banner > div > span,
+html[data-theme="dark"] .managed-bottom-banner > div > span,
+html[data-theme="dark"] .audit-security-banner > div > span,
+html[data-theme="dark"] .tender-security-banner > div > span,
+html[data-theme="dark"] .workspace-card-header > span,
+html[data-theme="dark"] .workspace-source-list span,
+html[data-theme="dark"] .timeline-marker,
+html[data-theme="dark"] .new-chip,
+html[data-theme="dark"] .chat-avatar,
+html[data-theme="dark"] .managed-person-cell > span,
+html[data-theme="dark"] .stage-progress-icon,
+html[data-theme="dark"] .dashboard-metric-card.green .metric-icon,
+html[data-theme="dark"] .managed-metric-card.green .managed-metric-icon,
+html[data-theme="dark"] .tender-metric-card.green .tender-metric-icon,
+html[data-theme="dark"] .status-pill.completed,
+html[data-theme="dark"] .managed-badge.priority-low,
+html[data-theme="dark"] .managed-badge.state-resolved,
+html[data-theme="dark"] .managed-sla-pill.healthy,
+html[data-theme="dark"] .managed-sla-pill.completed,
+html[data-theme="dark"] .badge.priority-low,
+html[data-theme="dark"] .badge.status-healthy,
+html[data-theme="dark"] .badge.status-resolved,
+html[data-theme="dark"] .badge.status-completed,
+html[data-theme="dark"] .ai-status-chip.status-ready {
+  background: #173a38;
+  color: #8de8d3;
+}
+
+html[data-theme="dark"] .chat-bubble.user .chat-avatar,
+html[data-theme="dark"] .dashboard-metric-card.blue .metric-icon,
+html[data-theme="dark"] .managed-metric-card.blue .managed-metric-icon,
+html[data-theme="dark"] .tender-metric-card.blue .tender-metric-icon,
+html[data-theme="dark"] .status-pill.open,
+html[data-theme="dark"] .managed-badge.priority-medium,
+html[data-theme="dark"] .managed-badge.state-open,
+html[data-theme="dark"] .managed-badge.state-acknowledged,
+html[data-theme="dark"] .managed-badge.state-in_progress,
+html[data-theme="dark"] .tender-lifecycle-pill,
+html[data-theme="dark"] .badge.priority-medium,
+html[data-theme="dark"] .badge.status-acknowledged,
+html[data-theme="dark"] .badge.status-in_progress,
+html[data-theme="dark"] .badge.status-open {
+  background: #1b3358;
+  color: #a9cbff;
+}
+
+html[data-theme="dark"] .dashboard-metric-card.amber .metric-icon,
+html[data-theme="dark"] .managed-metric-card.amber .managed-metric-icon,
+html[data-theme="dark"] .tender-metric-card.amber .tender-metric-icon,
+html[data-theme="dark"] .managed-badge.priority-high,
+html[data-theme="dark"] .managed-sla-pill.warning,
+html[data-theme="dark"] .tender-validation-pill,
+html[data-theme="dark"] .badge.priority-high,
+html[data-theme="dark"] .badge.status-warning,
+html[data-theme="dark"] .ai-status-chip.status-thinking {
+  background: #3d2f10;
+  color: #f7d488;
+}
+
+html[data-theme="dark"] .dashboard-metric-card.red .metric-icon,
+html[data-theme="dark"] .managed-metric-card.red .managed-metric-icon,
+html[data-theme="dark"] .tender-metric-card.red .tender-metric-icon,
+html[data-theme="dark"] .managed-badge.priority-critical,
+html[data-theme="dark"] .managed-sla-pill.breached,
+html[data-theme="dark"] .badge.priority-critical,
+html[data-theme="dark"] .badge.status-breached,
+html[data-theme="dark"] .ai-status-chip.status-fallback {
+  background: #46202a;
+  color: #ffb3b3;
+}
+
+html[data-theme="dark"] .managed-metric-card.purple .managed-metric-icon,
+html[data-theme="dark"] .tender-metric-card.purple .tender-metric-icon {
+  background: #35265a;
+  color: #d3bcff;
+}
+
+html[data-theme="dark"] .chat-bubble.system .chat-avatar,
+html[data-theme="dark"] .managed-badge.state-dismissed,
+html[data-theme="dark"] .managed-sla-pill.unknown,
+html[data-theme="dark"] .badge.status-dismissed,
+html[data-theme="dark"] .badge.status-unknown,
+html[data-theme="dark"] .ai-status-chip {
+  background: #26364d;
+  color: #c8d5e6;
+}
+
+html[data-theme="dark"] .mini-progress,
+html[data-theme="dark"] .progress-track,
+html[data-theme="dark"] .top-project-row > i,
+html[data-theme="dark"] .managed-metric-card:not(.accent)::after,
+html[data-theme="dark"] .tender-metric-card:not(.blue)::after {
+  background: #26364d;
+}
+
+html[data-theme="dark"] .score-ring {
+  background: radial-gradient(circle, #131f2f 0 60%, transparent 61%), conic-gradient(#35c2a1 0 86%, #26364d 86% 100%);
+  color: #f7fbff;
+}
+
+html[data-theme="dark"] .topbar-app-icon svg,
+html[data-theme="dark"] .help-illustration svg,
+html[data-theme="dark"] .audit-help-card > span svg,
+html[data-theme="dark"] .dashboard-security-banner > div > span svg,
+html[data-theme="dark"] .managed-bottom-banner > div > span svg,
+html[data-theme="dark"] .audit-security-banner > div > span svg,
+html[data-theme="dark"] .tender-security-banner > div > span svg,
+html[data-theme="dark"] .workspace-card-header > span svg,
+html[data-theme="dark"] .workspace-source-list span svg,
+html[data-theme="dark"] .assistant-composer > svg,
+html[data-theme="dark"] .sidebar a.active svg {
+  color: #8de8d3;
+}
+
+html[data-theme="dark"] .brand-mark {
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .account-menu,
+html[data-theme="dark"] .account-popover button[role="menuitem"],
+html[data-theme="dark"] .recent-actions-table td,
+html[data-theme="dark"] .recent-actions-table button,
+html[data-theme="dark"] .managed-filter-header button,
+html[data-theme="dark"] .managed-actions-table td,
+html[data-theme="dark"] .managed-person-cell,
+html[data-theme="dark"] .managed-row-menu,
+html[data-theme="dark"] .managed-table-footer > span,
+html[data-theme="dark"] .tender-registry-table td,
+html[data-theme="dark"] .tender-supplier-count,
+html[data-theme="dark"] .tender-row-menu,
+html[data-theme="dark"] .tender-table-footer > span,
+html[data-theme="dark"] .workspace-table td,
+html[data-theme="dark"] .field,
+html[data-theme="dark"] .check-field,
+html[data-theme="dark"] .section-review-card h4,
+html[data-theme="dark"] .details-panel pre,
+html[data-theme="dark"] .timeline-content pre {
+  color: #e5edf7;
+}
+
+html[data-theme="dark"] .managed-metric-card span:not(.managed-metric-icon),
+html[data-theme="dark"] .tender-metric-card span:not(.tender-metric-icon),
+html[data-theme="dark"] .dashboard-metric-card > span:not(.metric-icon),
+html[data-theme="dark"] .dashboard-metric-card p,
+html[data-theme="dark"] .dashboard-metric-card p.down,
+html[data-theme="dark"] .managed-action-cell span:not(.managed-action-dot),
+html[data-theme="dark"] .managed-search-field svg,
+html[data-theme="dark"] .audit-search-field svg,
+html[data-theme="dark"] .tender-search-field svg,
+html[data-theme="dark"] .top-project-row em,
+html[data-theme="dark"] .sla-legend li,
+html[data-theme="dark"] .sla-dot-label,
+html[data-theme="dark"] .workspace-warning-panel ul,
+html[data-theme="dark"] .chat-bubble time,
+html[data-theme="dark"] .assistant-message time,
+html[data-theme="dark"] .stage-progress-row,
+html[data-theme="dark"] .assistant-evidence.insight li,
+html[data-theme="dark"] .auth-hint {
+  color: #aab8cc;
+}
+
+html[data-theme="dark"] .link-button,
+html[data-theme="dark"] .back-link,
+html[data-theme="dark"] .workspace-open-link,
+html[data-theme="dark"] .workspace-secondary-link,
+html[data-theme="dark"] .state-panel a,
+html[data-theme="dark"] .managed-action-link:hover,
+html[data-theme="dark"] .dashboard-metric-card p.up,
+html[data-theme="dark"] .workflow-stage-list div.current p,
+html[data-theme="dark"] .workflow-stage-list div span,
+html[data-theme="dark"] .stage-progress-row.completed .stage-progress-icon {
+  color: #8de8d3;
+}
+
+html[data-theme="dark"] .account-popover button[role="menuitem"].danger,
+html[data-theme="dark"] .form-error {
+  color: #ffb3b3;
+}
+
+html[data-theme="dark"] .managed-overdue {
+  color: #ffb3b3 !important;
+}
+
+html[data-theme="dark"] .workspace-open-link:hover,
+html[data-theme="dark"] .workspace-secondary-link:hover {
+  color: #d8f7ef;
+}
+
+html[data-theme="dark"] .recent-answer-edit,
+html[data-theme="dark"] .tender-table-footer,
+html[data-theme="dark"] .managed-table-footer {
+  border-color: #26364d;
+}
+
+html[data-theme="dark"] .wizard-question textarea {
+  background: transparent;
+}
+
+html[data-theme="dark"] .actions-line-chart line {
+  stroke: #26364d;
 }

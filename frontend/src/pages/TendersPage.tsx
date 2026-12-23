@@ -307,9 +307,7 @@ function buildTenderMetrics(data: TenderRegistryResponse | null): TenderMetric[]
   const tenders = data?.tenders ?? [];
   const total = data?.pagination.total ?? tenders.length;
   const intakeStarted = tenders.filter((tender) => tender.lifecycle_status === "intake_started").length;
-  const pendingValidation = tenders.filter((tender) =>
-    ["pending", "not_requested", null].includes(tender.validation_status)
-  ).length;
+  const pendingValidation = tenders.filter((tender) => tender.validation_status === "pending").length;
   const supplierCount = tenders.reduce((sum, tender) => sum + tender.supplier_count, 0);
   const lastUpdated = newestDate(tenders.map((tender) => tender.updated_at));
 

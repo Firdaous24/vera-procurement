@@ -5,23 +5,20 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse
 
+from src.auth.dependencies import CSRF_HEADER, allowed_origins, get_current_principal
 from src.integrations.gmail import GmailMaintenanceRuntime, GmailWatchConfigurationError
 
-from .routes import get_gmail_watch_service, router
+from .auth_routes import auth_router, public_auth_router
+from .routes import get_gmail_watch_service, public_router, router
 
 logger = logging.getLogger(__name__)
-
-
-def _cors_origins() -> list[str]:
-    configured = os.getenv(
-        "EVA_CORS_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
-    )
-    return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
 
 @asynccontextmanager
@@ -53,23 +50,39 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="API layer for EVA without LangGraph or frontend UI.",
         lifespan=_lifespan,
+        openapi_url=None,  # Served below, for signed-in users only.
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=_cors_origins(),
+        allow_origins=allowed_origins(),
         allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=[
             "Content-Type",
             "Accept",
-            "X-EVA-User-Id",
-            "X-EVA-User-Email",
-            "X-EVA-Username",
-            "X-EVA-Roles",
+            CSRF_HEADER,
         ],
     )
+    app.include_router(public_auth_router)
+    app.include_router(auth_router)
+    app.include_router(public_router)
     app.include_router(router)
+    _add_documentation_routes(app)
     return app
+
+
+def _add_documentation_routes(app: FastAPI) -> None:
+    """Expose the API description to signed-in users only."""
+
+    signed_in = [Depends(get_current_principal)]
+
+    @app.get("/openapi.json", include_in_schema=False, dependencies=signed_in)
+    def openapi_schema() -> dict[str, Any]:
+        return app.openapi()
+
+    @app.get("/docs", include_in_schema=False, dependencies=signed_in)
+    def swagger_ui() -> HTMLResponse:
+        return get_swagger_ui_html(openapi_url="/openapi.json", title=app.title)
 
 
 app = create_app()

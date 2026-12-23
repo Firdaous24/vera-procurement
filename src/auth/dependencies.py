@@ -1,66 +1,100 @@
-"""FastAPI dependencies for EVA authentication and authorization."""
+"""FastAPI dependencies for authentication and authorization."""
 
 from __future__ import annotations
 
+import hmac
+import os
 from functools import lru_cache
-from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException
+from dotenv import load_dotenv
+from fastapi import Depends, HTTPException, Request
 
+from src.auth.accounts import AccountService, AuthenticationError, csrf_token
 from src.auth.models import AuthenticatedPrincipal
 from src.auth.permissions import Permission
-from src.auth.service import AuthenticationError, AuthorizationError, EVAAuthService
+from src.persistence.database import EVADatabase
+from src.auth.repository import SQLiteUserRepository
+
+SESSION_COOKIE = "workspace_session"
+CSRF_HEADER = "X-CSRF-Token"
+PASSWORD_CHANGE_REQUIRED = "password_change_required"
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 @lru_cache(maxsize=1)
-def get_auth_service() -> EVAAuthService:
-    """Return the current authentication service."""
+def get_account_service() -> AccountService:
+    """Return the account service backed by the application database."""
 
-    return EVAAuthService.from_env()
+    load_dotenv()
+    return AccountService(SQLiteUserRepository(EVADatabase()))
 
 
-def get_current_principal(
-    x_eva_user_id: Annotated[str | None, Header()] = None,
-    x_eva_user_email: Annotated[str | None, Header()] = None,
-    x_eva_username: Annotated[str | None, Header()] = None,
-    x_eva_roles: Annotated[str | None, Header()] = None,
-    auth_service: EVAAuthService = Depends(get_auth_service),
+def allowed_origins() -> list[str]:
+    """Return browser origins allowed to call the API with credentials."""
+
+    configured = os.getenv(
+        "EVA_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
+    return [origin.strip() for origin in configured.split(",") if origin.strip()]
+
+
+def verify_request_origin(request: Request) -> None:
+    """Reject state-changing browser requests sent by another site."""
+
+    origin = request.headers.get("origin")
+    if request.method in _SAFE_METHODS or origin is None:
+        return
+    own_origin = f"{request.url.scheme}://{request.headers.get('host', '')}"
+    if origin != own_origin and origin not in allowed_origins():
+        raise HTTPException(status_code=403, detail="Request origin is not allowed.")
+
+
+def get_session_token(request: Request) -> str:
+    """Return the session cookie, checking CSRF protection on state changes."""
+
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise HTTPException(status_code=401, detail="Authentication is required.")
+    if request.method not in _SAFE_METHODS:
+        verify_request_origin(request)
+        provided = request.headers.get(CSRF_HEADER, "")
+        if not hmac.compare_digest(provided.encode(), csrf_token(token).encode()):
+            raise HTTPException(status_code=403, detail="Invalid or missing CSRF token.")
+    return token
+
+
+def get_session_principal(
+    token: str = Depends(get_session_token),
+    accounts: AccountService = Depends(get_account_service),
 ) -> AuthenticatedPrincipal:
-    """Resolve the authenticated principal from request headers."""
+    """Resolve the signed-in user, even while a password change is pending."""
 
     try:
-        return auth_service.principal_from_headers(
-            {
-                EVAAuthService.USER_ID_HEADER: x_eva_user_id or "",
-                EVAAuthService.EMAIL_HEADER: x_eva_user_email or "",
-                EVAAuthService.USERNAME_HEADER: x_eva_username or "",
-                EVAAuthService.ROLES_HEADER: x_eva_roles or "",
-            }
-        )
+        return accounts.resolve_session(token)
     except AuthenticationError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
-def require_authenticated_principal(
-    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+def get_current_principal(
+    principal: AuthenticatedPrincipal = Depends(get_session_principal),
 ) -> AuthenticatedPrincipal:
-    """Require an authenticated EVA principal."""
+    """Resolve the signed-in user; every protected route depends on this."""
 
+    if principal.must_change_password:
+        raise HTTPException(status_code=403, detail=PASSWORD_CHANGE_REQUIRED)
     return principal
 
 
-def require_permission(permission: Permission | str):
-    """Return a FastAPI dependency requiring a permission."""
-
-    permission_value = permission.value if isinstance(permission, Permission) else permission
+def require_permission(*permissions: Permission):
+    """Return a dependency requiring at least one of the given permissions."""
 
     def dependency(
         principal: AuthenticatedPrincipal = Depends(get_current_principal),
-        auth_service: EVAAuthService = Depends(get_auth_service),
     ) -> AuthenticatedPrincipal:
-        try:
-            return auth_service.require_permission(principal, permission_value)
-        except AuthorizationError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not any(permission.value in principal.permissions for permission in permissions):
+            raise HTTPException(status_code=403, detail="Insufficient permission.")
+        return principal
 
+    dependency.required_permissions = permissions
     return dependency

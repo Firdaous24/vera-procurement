@@ -1,9 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import { render } from "../test/render";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { evaApi } from "../api/client";
 import { AppRoutes } from "../routes/AppRoutes";
-import { mockFetch } from "../test/mockApi";
+import { mockFetch, tendersFixture } from "../test/mockApi";
 
 const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true };
 
@@ -11,6 +13,8 @@ describe("TendersPage", () => {
   beforeEach(() => {
     mockFetch();
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("renders the reference-style Tender Registry header, metrics, and filters", async () => {
     render(
@@ -28,8 +32,10 @@ describe("TendersPage", () => {
     for (const label of ["Total Tenders", "Intake Started", "Suppliers Involved", "Pending Validation", "Last Updated"]) {
       expect(within(metrics).getByText(label)).toBeInTheDocument();
     }
-    expect(within(metrics).getAllByText("2")).toHaveLength(3);
-    expect(within(metrics).getByText("0")).toBeInTheDocument();
+    expect(metricValue(metrics, "Total Tenders")).toBe("2");
+    expect(metricValue(metrics, "Intake Started")).toBe("2");
+    expect(metricValue(metrics, "Suppliers Involved")).toBe("0");
+    expect(metricValue(metrics, "Pending Validation")).toBe("0");
     expect(within(metrics).getByText(/24 Jul\. 2026/i)).toBeInTheDocument();
 
     const filters = screen.getByLabelText(/search and filters/i);
@@ -38,6 +44,27 @@ describe("TendersPage", () => {
     expect(within(filters).getByLabelText(/validation/i)).toBeInTheDocument();
     expect(within(filters).getByRole("button", { name: /more filters/i })).toBeInTheDocument();
     expect(within(filters).getByRole("button", { name: /clear filters/i })).toBeInTheDocument();
+  });
+
+  it("counts only tenders whose validation is actually pending", async () => {
+    const [tender] = tendersFixture.tenders;
+    const statuses = ["pending", null, "not_requested", "approved", "rejected"];
+    vi.spyOn(evaApi, "getTenders").mockResolvedValue({
+      tenders: statuses.map((validation_status, index) => ({
+        ...tender,
+        tender_reference: `RFP-${index}`,
+        validation_status
+      })),
+      pagination: { ...tendersFixture.pagination, returned: 5, total: 5 }
+    });
+    render(
+      <MemoryRouter initialEntries={["/admin/tenders"]} future={routerFuture}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    await screen.findByRole("table");
+    expect(metricValue(screen.getByLabelText(/tender registry metrics/i), "Pending Validation")).toBe("1");
   });
 
   it("renders the Tender Registry table, pagination, security banner, and active sidebar item", async () => {
@@ -98,3 +125,7 @@ describe("TendersPage", () => {
     expect(await screen.findByDisplayValue("draft")).toBeInTheDocument();
   });
 });
+
+function metricValue(metrics: HTMLElement, label: string): string | null | undefined {
+  return within(metrics).getByText(label).closest("article")?.querySelector("strong")?.textContent;
+}

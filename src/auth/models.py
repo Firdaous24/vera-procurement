@@ -1,4 +1,4 @@
-"""Authentication models for EVA's swappable identity boundary."""
+"""Authentication models."""
 
 from __future__ import annotations
 
@@ -7,12 +7,26 @@ from enum import Enum
 
 
 class EVARole(str, Enum):
-    """Small EVA role model used by the API authorization layer."""
+    """Workspace roles. A user may hold several."""
 
+    BUYER = "buyer"
+    VALIDATOR = "validator"
     ADMIN = "admin"
-    PROCUREMENT_MANAGER = "procurement_manager"
-    PROCUREMENT_USER = "procurement_user"
-    REVIEWER = "reviewer"
+
+
+@dataclass(frozen=True)
+class UserAccount:
+    """Persisted workspace user, without any credential."""
+
+    user_id: str
+    email: str
+    display_name: str
+    roles: tuple[EVARole, ...]
+    is_active: bool
+    must_change_password: bool
+    created_at: str
+    updated_at: str
+    last_login_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -24,6 +38,7 @@ class AuthenticatedPrincipal:
     username: str | None = None
     roles: tuple[EVARole, ...] = field(default_factory=tuple)
     permissions: frozenset[str] = field(default_factory=frozenset)
+    must_change_password: bool = False
 
     @property
     def actor_id(self) -> str:

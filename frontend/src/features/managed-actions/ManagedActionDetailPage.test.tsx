@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { render } from "../../test/render";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -159,7 +160,7 @@ describe("ManagedActionDetailPage", () => {
       expect(countCalls(fetchSpy, `${actionPath}/acknowledge`)).toBe(1);
     });
     const acknowledgeCall = fetchSpy.mock.calls.find((call) => String(call[0]).includes(`${actionPath}/acknowledge`));
-    expect(JSON.stringify(acknowledgeCall?.[1]?.body)).toContain("development.user@eva.local");
+    expect(JSON.stringify(acknowledgeCall?.[1]?.body)).toContain("development.user@example.test");
   });
 });
 

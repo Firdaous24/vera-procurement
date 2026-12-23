@@ -68,7 +68,7 @@ class GmailPubSubOIDCService:
 
     @classmethod
     def config_from_env(cls) -> GmailPubSubOIDCConfig:
-        """Load optional OIDC push verification configuration."""
+        """Load OIDC push verification configuration."""
 
         audience = _optional_safe_value(os.getenv("GMAIL_PUBSUB_OIDC_AUDIENCE"), "GMAIL_PUBSUB_OIDC_AUDIENCE", 500)
         service_account = _optional_safe_email(
@@ -77,11 +77,13 @@ class GmailPubSubOIDCService:
         )
         return GmailPubSubOIDCConfig(audience=audience, service_account_email=service_account)
 
-    def verify_authorization_header(self, authorization: str | None) -> dict[str, Any] | None:
-        """Verify configured authenticated push headers and return safe claims."""
+    def verify_authorization_header(self, authorization: str | None) -> dict[str, Any]:
+        """Verify authenticated push headers and return safe claims."""
 
         if not self.config.enabled:
-            return None
+            raise GmailWatchConfigurationError(
+                "Pub/Sub push is refused until GMAIL_PUBSUB_OIDC_AUDIENCE is configured."
+            )
         if not authorization or not authorization.startswith("Bearer "):
             raise GmailWatchError("Pub/Sub authenticated push token is required.")
         token = authorization.removeprefix("Bearer ").strip()

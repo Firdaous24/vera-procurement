@@ -1,137 +1,176 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { evaApi } from "../api/client";
-import { AuthProvider, usePermission } from "./AuthContext";
-import { buildUser, defaultUser, setAuthSessionUser } from "./session";
-import type { AuthenticatedUser } from "./session";
+import { testUser } from "../test/render";
+import { AuthProvider, useAuthSession } from "./AuthContext";
+import { setCsrfToken } from "./session";
+import type { SessionUser } from "./session";
 
-describe("AuthContext API identity", () => {
+const draftKey = "eva.procurementAssistant.state.v1";
+type Reply = { status: number; body: unknown };
+let replies: Record<string, Reply>;
+const requests: Array<{ url: string; init?: RequestInit }> = [];
+
+function session(changes: Partial<SessionUser> = {}): Reply {
+  return ok({ user: { ...testUser, ...changes }, csrf_token: "csrf-1" });
+}
+
+function ok(data: unknown): Reply {
+  return { status: 200, body: { status: "ok", data } };
+}
+
+function refuse(status: number, detail: string): Reply {
+  return { status, body: { detail } };
+}
+
+describe("AuthProvider", () => {
   beforeEach(() => {
-    setAuthSessionUser(defaultUser);
-    globalThis.fetch = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: "ok",
-        data: { tenders: [], pagination: { total: 0, returned: 0, has_more: false } }
-      })
-    })) as unknown as typeof fetch;
+    localStorage.clear();
+    setCsrfToken(null);
+    requests.length = 0;
+    replies = { "/auth/me": refuse(401, "Authentication is required.") };
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url, init });
+      const reply = replies[url.replace(/^https?:\/\/[^/]+/, "").split("?")[0]];
+      if (!reply) throw new TypeError("Failed to fetch");
+      return { ok: reply.status < 400, status: reply.status, json: async () => reply.body };
+    }) as unknown as typeof fetch;
   });
 
-  it("sends reviewer role headers from the reviewer context", async () => {
-    render(<IdentityProbe user={reviewerUser()} permission="validation.decide" />);
+  afterEach(() => vi.restoreAllMocks());
 
-    await userEvent.click(screen.getByRole("button", { name: /load tenders/i }));
+  it("hides the application until the user signs in", async () => {
+    renderApp();
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(screen.queryByText("Private content")).not.toBeInTheDocument();
 
-    expect(screen.getByText("allowed")).toBeInTheDocument();
-    await expectHeader("X-EVA-Roles", "reviewer");
-    await expectHeader("X-EVA-User-Email", "reviewer@example.test");
+    replies["/auth/login"] = session();
+    replies["/auth/me"] = session();
+    await userEvent.type(screen.getByLabelText("Email"), "buyer@example.test");
+    await userEvent.type(screen.getByLabelText("Password"), "a long password");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Private content")).toBeInTheDocument();
   });
 
-  it("sends procurement_user role headers from the procurement user context", async () => {
-    render(<IdentityProbe user={procurementUser()} permission="validation.decide" />);
+  it("shows the server message when credentials are refused", async () => {
+    replies["/auth/login"] = refuse(401, "Incorrect email or password.");
+    renderApp();
+    await userEvent.type(await screen.findByLabelText("Email"), "buyer@example.test");
+    await userEvent.type(screen.getByLabelText("Password"), "wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await userEvent.click(screen.getByRole("button", { name: /load tenders/i }));
-
-    expect(screen.getByText("blocked")).toBeInTheDocument();
-    await expectHeader("X-EVA-Roles", "procurement_user");
-    await expectHeader("X-EVA-User-Id", "user-42");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
   });
 
-  it("sends custom user ID and email from AuthProvider through the API client", async () => {
-    const custom = buildUser({
-      user_id: "custom-user",
-      email: "custom@example.test",
-      username: "custom.username",
-      display_name: "Custom Reviewer",
-      roles: ["reviewer"]
+  it("explains a session cookie that the browser did not keep", async () => {
+    replies["/auth/login"] = session();
+    renderApp();
+    await userEvent.type(await screen.findByLabelText("Email"), "buyer@example.test");
+    await userEvent.type(screen.getByLabelText("Password"), "a long password");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("same host name");
+  });
+
+  it("distinguishes an unreachable server from a missing session", async () => {
+    delete replies["/auth/me"];
+    renderApp();
+    await screen.findByRole("heading", { name: "Server unavailable" });
+    replies["/auth/me"] = session();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Private content")).toBeInTheDocument();
+  });
+
+  it("requires a temporary password to be replaced", async () => {
+    replies["/auth/me"] = session({ must_change_password: true });
+    replies["/auth/password"] = session();
+    renderApp();
+    await screen.findByRole("heading", { name: "Choose your password" });
+    expect(screen.queryByText("Private content")).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Current password"), "temporary");
+    await userEvent.type(screen.getByLabelText(/^New password/), "a long new password");
+    await userEvent.type(screen.getByLabelText("Confirm new password"), "something else");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("different");
+
+    await userEvent.clear(screen.getByLabelText("Confirm new password"));
+    await userEvent.type(screen.getByLabelText("Confirm new password"), "a long new password");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Private content")).toBeInTheDocument();
+  });
+
+  it("sends the CSRF token and never an identity header", async () => {
+    replies["/auth/me"] = session();
+    replies["/procurement/sessions"] = ok({});
+    renderApp();
+    await screen.findByText("Private content");
+    await evaApi.createProcurementSession();
+
+    const headers = requests[requests.length - 1].init?.headers as Record<string, string>;
+    expect(headers["X-CSRF-Token"]).toBe("csrf-1");
+    for (const { init } of requests) {
+      expect(JSON.stringify(init?.headers ?? {})).not.toMatch(/x-eva/i);
+    }
+  });
+
+  it("returns to sign-in when the session expires and keeps the draft", async () => {
+    replies["/auth/me"] = session();
+    replies["/tenders"] = refuse(401, "Your session has expired.");
+    localStorage.setItem(draftKey, "draft");
+    renderApp();
+    await screen.findByText("Private content");
+    await act(async () => {
+      await evaApi.getTenders({}).catch(() => undefined);
     });
 
-    render(<IdentityProbe user={custom} permission="validation.decide" />);
-
-    await userEvent.click(screen.getByRole("button", { name: /load tenders/i }));
-
-    await expectHeader("X-EVA-User-Id", "custom-user");
-    await expectHeader("X-EVA-User-Email", "custom@example.test");
-    await expectHeader("X-EVA-Username", "custom.username");
+    expect(await screen.findByRole("status")).toHaveTextContent("session has expired");
+    expect(localStorage.getItem(draftKey)).toBe("draft");
   });
 
-  it("keeps the default development principal when explicitly used", async () => {
-    render(<IdentityProbe user={defaultUser} permission="workflow.start" />);
+  it("signs out on the server and clears the draft", async () => {
+    replies["/auth/me"] = session();
+    replies["/auth/logout"] = ok({});
+    localStorage.setItem(draftKey, "draft");
+    window.history.replaceState(null, "", "/admin/users");
+    renderApp();
+    await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
 
-    await userEvent.click(screen.getByRole("button", { name: /load tenders/i }));
-
-    expect(screen.getByText("allowed")).toBeInTheDocument();
-    await expectHeader("X-EVA-Roles", "procurement_manager");
-    await expectHeader("X-EVA-User-Email", "development.user@eva.local");
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(requests.some(({ url }) => url.endsWith("/auth/logout"))).toBe(true);
+    expect(window.location.pathname).toBe("/");
+    expect(localStorage.getItem(draftKey)).toBeNull();
   });
 
-  it("keeps UI permissions and API request headers aligned for the current principal", async () => {
-    render(<IdentityProbe user={procurementUser()} permission="validation.decide" />);
-
-    await userEvent.click(screen.getByRole("button", { name: /load tenders/i }));
-
-    expect(screen.getByText("blocked")).toBeInTheDocument();
-    await expectHeader("X-EVA-Roles", "procurement_user");
-    expect(lastHeaders()["X-EVA-Roles"]).not.toBe("procurement_manager");
+  it("does not show a draft to a different user", async () => {
+    localStorage.setItem("workspace.lastUserId", "someone-else");
+    localStorage.setItem(draftKey, "draft");
+    replies["/auth/me"] = session();
+    renderApp();
+    await screen.findByText("Private content");
+    await waitFor(() => expect(localStorage.getItem(draftKey)).toBeNull());
   });
 });
 
-function IdentityProbe({
-  user,
-  permission
-}: {
-  user: AuthenticatedUser;
-  permission: string;
-}) {
-  return (
-    <AuthProvider user={user}>
-      <Probe permission={permission} />
+function renderApp() {
+  render(
+    <AuthProvider>
+      <Content />
     </AuthProvider>
   );
 }
 
-function Probe({ permission }: { permission: string }) {
-  const allowed = usePermission(permission);
+function Content() {
+  const { signOut } = useAuthSession();
   return (
     <>
-      <span>{allowed ? "allowed" : "blocked"}</span>
-      <button type="button" onClick={() => void evaApi.getTenders({})}>
-        Load tenders
+      <p>Private content</p>
+      <button type="button" onClick={() => void signOut()}>
+        Leave
       </button>
     </>
   );
-}
-
-function reviewerUser(): AuthenticatedUser {
-  return buildUser({
-    user_id: "reviewer-42",
-    email: "reviewer@example.test",
-    username: "reviewer",
-    display_name: "Review User",
-    roles: ["reviewer"]
-  });
-}
-
-function procurementUser(): AuthenticatedUser {
-  return buildUser({
-    user_id: "user-42",
-    email: "user@example.test",
-    username: "procurement.user",
-    display_name: "Procurement User",
-    roles: ["procurement_user"]
-  });
-}
-
-async function expectHeader(name: string, value: string): Promise<void> {
-  await waitFor(() => {
-    expect(lastHeaders()[name]).toBe(value);
-  });
-}
-
-function lastHeaders(): Record<string, string> {
-  const calls = (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls;
-  const headers = calls[calls.length - 1]?.[1]?.headers;
-  return headers as Record<string, string>;
 }

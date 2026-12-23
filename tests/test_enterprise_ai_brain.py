@@ -31,6 +31,7 @@ from src.api.routes import (
     get_procurement_learning_repository,
     get_procurement_session_service,
 )
+from tests.auth_helpers import HEADER, install_test_auth
 
 
 class FakeRetriever:
@@ -263,7 +264,8 @@ class EnterpriseAIBrainAPITests(unittest.TestCase):
             app.dependency_overrides[get_enterprise_ai_brain_service] = lambda: brain
             app.dependency_overrides[get_ai_specification_repository] = lambda: ai_repository
             app.dependency_overrides[get_procurement_learning_repository] = lambda: learning_repository
-            client = TestClient(app)
+            install_test_auth(app)
+            client = TestClient(app, headers={HEADER: "manager"})
 
             spec = client.post(
                 f"/procurement/sessions/{session.session_id}/ai/generate-specification"

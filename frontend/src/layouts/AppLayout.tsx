@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserRound,
+  Users,
   LogOut,
   Sun,
   X
@@ -24,8 +25,8 @@ import {
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
-import { clearProcurementState } from "../features/assistant/procurementState";
+import { useAuth, useAuthSession } from "../auth/AuthContext";
+import { ChangePasswordForm } from "../auth/ChangePasswordForm";
 
 type NavigationItem = {
   label: string;
@@ -49,14 +50,20 @@ const administrationItems: NavigationItem[] = [
   { label: "Audit & Timeline", path: "/admin/audit", icon: BarChart3 }
 ];
 
+const usersItem: NavigationItem = { label: "Users", path: "/admin/users", icon: Users };
+
 type ThemeMode = "light" | "dark";
-type AccountPanel = "profile" | "settings" | "preferences" | "signed-out" | null;
+type AccountPanel = "profile" | "settings" | "preferences" | "password-changed" | "sign-out-failed" | null;
 
 const themeStorageKey = "eva.theme";
 const notifications: Array<{ id: string; title: string; body: string; unread: boolean }> = [];
 
 export function AppLayout() {
-  const currentUser = useAuth();
+  const { user: currentUser, signOut } = useAuthSession();
+  const canUseAssistant = currentUser.permissions.includes("assistant.use");
+  const navigationItems = currentUser.permissions.includes("admin.access")
+    ? [...administrationItems, usersItem]
+    : administrationItems;
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -116,10 +123,13 @@ export function AppLayout() {
     setAccountPanel(panel);
   }
 
-  function handleSignOut() {
-    clearProcurementState();
+  async function handleSignOut() {
     setAccountOpen(false);
-    setAccountPanel("signed-out");
+    try {
+      await signOut();
+    } catch {
+      setAccountPanel("sign-out-failed");
+    }
   }
 
   return (
@@ -133,32 +143,36 @@ export function AppLayout() {
           </span>
         </div>
         <nav>
-          <NavLink to={assistantItem.path} end={assistantItem.end} onClick={() => setOpen(false)}>
-            <Bot size={18} aria-hidden="true" />
-            <span>{assistantItem.label}</span>
-          </NavLink>
+          {canUseAssistant ? (
+            <>
+              <NavLink to={assistantItem.path} end={assistantItem.end} onClick={() => setOpen(false)}>
+                <Bot size={18} aria-hidden="true" />
+                <span>{assistantItem.label}</span>
+              </NavLink>
 
-          <section className="nav-group" aria-label="Workspace">
-            <span>Workspace</span>
-            {workspaceTools.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="sidebar-tool"
-                  onClick={() => focusAssistantRegion(item.targetId)}
-                >
-                  <Icon size={20} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </section>
+              <section className="nav-group" aria-label="Workspace">
+                <span>Workspace</span>
+                {workspaceTools.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className="sidebar-tool"
+                      onClick={() => focusAssistantRegion(item.targetId)}
+                    >
+                      <Icon size={20} aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </section>
+            </>
+          ) : null}
 
           <section className="nav-group" aria-label="Administration">
             <span>Administration</span>
-            {administrationItems.map((item) => {
+            {navigationItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink key={item.path} to={item.path} end={item.end} onClick={() => setOpen(false)}>
@@ -254,7 +268,7 @@ export function AppLayout() {
                   onOpenProfile={() => openAccountPanel("profile")}
                   onOpenSettings={() => openAccountPanel("settings")}
                   onOpenPreferences={() => openAccountPanel("preferences")}
-                  onSignOut={handleSignOut}
+                  onSignOut={() => void handleSignOut()}
                 />
               ) : null}
             </div>
@@ -264,7 +278,13 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
-      {accountPanel ? <AccountPanelModal panel={accountPanel} onClose={() => setAccountPanel(null)} /> : null}
+      {accountPanel ? (
+        <AccountPanelModal
+          panel={accountPanel}
+          onClose={() => setAccountPanel(null)}
+          onPasswordChanged={() => setAccountPanel("password-changed")}
+        />
+      ) : null}
     </div>
   );
 }
@@ -360,19 +380,29 @@ function MenuButton({
   );
 }
 
-function AccountPanelModal({ panel, onClose }: { panel: Exclude<AccountPanel, null>; onClose: () => void }) {
-  const currentUser = useAuth();
+function AccountPanelModal({
+  panel,
+  onClose,
+  onPasswordChanged
+}: {
+  panel: Exclude<AccountPanel, null>;
+  onClose: () => void;
+  onPasswordChanged: () => void;
+}) {
+  const { user: currentUser, onSessionChanged } = useAuthSession();
   const titleByPanel = {
     profile: "My profile",
     settings: "Account settings",
     preferences: "Preferences",
-    "signed-out": "Signed out"
+    "password-changed": "Password changed",
+    "sign-out-failed": "Unable to sign out"
   };
   const bodyByPanel = {
-    profile: "Profile details are shown from the active EVA workspace session.",
-    settings: "Account settings are available here until enterprise identity pages are connected.",
+    profile: `${currentUser.email ?? ""}. Ask an administrator to change your name or roles.`,
+    settings: "Changing your password signs out your other sessions.",
     preferences: "User preferences are managed locally in this workspace.",
-    "signed-out": "Your local EVA session was cleared. You can continue from the assistant homepage."
+    "password-changed": "Your new password is active. Your other sessions were signed out.",
+    "sign-out-failed": "The server could not be reached, so you are still signed in. Try again."
   };
 
   return (
@@ -396,10 +426,18 @@ function AccountPanelModal({ panel, onClose }: { panel: Exclude<AccountPanel, nu
           </span>
           <p>
             <strong>{currentUser.display_name}</strong>
-            <span>{currentUser.role_label}{currentUser.development_only ? " - development identity" : ""}</span>
+            <span>{currentUser.role_label}</span>
           </p>
         </div>
         <p>{bodyByPanel[panel]}</p>
+        {panel === "settings" ? (
+          <ChangePasswordForm
+            onChanged={(session) => {
+              onSessionChanged(session);
+              onPasswordChanged();
+            }}
+          />
+        ) : null}
       </section>
     </div>
   );

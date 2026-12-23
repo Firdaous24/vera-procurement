@@ -31,7 +31,19 @@ import type {
   ValidationDecisionRequest,
   ValidationRecord
 } from "../types/api";
-import { getAuthHeaders } from "../auth/session";
+import { getCsrfHeaders, notifySessionExpired } from "../auth/session";
+import type { EVARole, SessionResponse } from "../auth/session";
+
+export type WorkspaceUser = {
+  user_id: string;
+  email: string;
+  display_name: string;
+  roles: EVARole[];
+  is_active: boolean;
+  must_change_password: boolean;
+  created_at: string;
+  last_login_at: string | null;
+};
 
 export class ApiError extends Error {
   readonly status: number;
@@ -61,7 +73,7 @@ export function buildQuery(params: Record<string, QueryValue>): string {
 async function get<T>(path: string, params: Record<string, QueryValue> = {}): Promise<T> {
   const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
     credentials: "include",
-    headers: { Accept: "application/json", ...getAuthHeaders() }
+    headers: { Accept: "application/json" }
   });
 
   let body: unknown = null;
@@ -72,6 +84,7 @@ async function get<T>(path: string, params: Record<string, QueryValue> = {}): Pr
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
     const detail =
       typeof body === "object" && body !== null && "detail" in body
         ? String((body as { detail: unknown }).detail)
@@ -90,7 +103,7 @@ async function post<T>(path: string, body?: unknown, options: { signal?: AbortSi
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...getAuthHeaders()
+      ...getCsrfHeaders()
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -103,6 +116,7 @@ async function post<T>(path: string, body?: unknown, options: { signal?: AbortSi
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
     const detail =
       typeof responseBody === "object" && responseBody !== null && "detail" in responseBody
         ? String((responseBody as { detail: unknown }).detail)
@@ -121,7 +135,7 @@ async function patch<T>(path: string, body?: unknown, options: { signal?: AbortS
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...getAuthHeaders()
+      ...getCsrfHeaders()
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -134,6 +148,7 @@ async function patch<T>(path: string, body?: unknown, options: { signal?: AbortS
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
     const detail =
       typeof responseBody === "object" && responseBody !== null && "detail" in responseBody
         ? JSON.stringify((responseBody as { detail: unknown }).detail)
@@ -145,6 +160,21 @@ async function patch<T>(path: string, body?: unknown, options: { signal?: AbortS
 }
 
 export const evaApi = {
+  login: (email: string, password: string) =>
+    post<SessionResponse>("/auth/login", { email, password }),
+  getSession: () => get<SessionResponse>("/auth/me"),
+  logout: () => post<Record<string, never>>("/auth/logout"),
+  changePassword: (current_password: string, new_password: string) =>
+    post<SessionResponse>("/auth/password", { current_password, new_password }),
+  getUsers: () => get<{ users: WorkspaceUser[] }>("/auth/users"),
+  createUser: (input: { email: string; display_name: string; roles: EVARole[] }) =>
+    post<{ user: WorkspaceUser; temporary_password: string }>("/auth/users", input),
+  updateUser: (userId: string, changes: { roles?: EVARole[]; is_active?: boolean }) =>
+    post<{ user: WorkspaceUser }>(`/auth/users/${encodeURIComponent(userId)}`, changes),
+  resetUserPassword: (userId: string) =>
+    post<{ temporary_password: string }>(
+      `/auth/users/${encodeURIComponent(userId)}/reset-password`
+    ),
   analyzeNeed: (text: string, options: { signal?: AbortSignal } = {}) =>
     post<EVAAIResponse>("/eva/analyze-need", { text }, options),
   generateSpecification: (text: string) =>

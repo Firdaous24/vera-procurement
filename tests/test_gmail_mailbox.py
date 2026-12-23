@@ -36,8 +36,6 @@ from src.api.routes import (
     get_tender_resolution_service,
     get_supplier_email_classifier,
 )
-from src.auth import EVAAuthService
-from src.auth.dependencies import get_auth_service
 import src.integrations.gmail.document_extractor as gmail_document_extractor
 from src.integrations.gmail import (
     GMAIL_READONLY_SCOPE,
@@ -92,14 +90,10 @@ from src.persistence import (
 from src.integrations.gmail.inbox_processing import processing_identity_for_message
 from src.supplier_pipeline import SupplierPipelineEvent, SupplierPipelineRun, SupplierPipelineRunStatus
 from src.tender import TenderResolutionService, TenderResolutionStatus
+from tests.auth_helpers import HEADER, install_test_auth
 
 
-AUTH_HEADERS = {
-    "X-EVA-User-Id": "manager-1",
-    "X-EVA-User-Email": "procurement.manager@example.test",
-    "X-EVA-Username": "procurement.manager",
-    "X-EVA-Roles": "admin,procurement_manager",
-}
+AUTH_HEADERS = {HEADER: "manager"}
 
 
 class FakeRefreshTransport:
@@ -1262,9 +1256,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -1288,9 +1280,7 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -1315,9 +1305,7 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -1342,9 +1330,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -1688,9 +1674,7 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: SupplierEmailClassifier()
         client = TestClient(app)
@@ -1742,9 +1726,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
         classifier = CapturingSupplierEmailClassifier()
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: classifier
         client = TestClient(app)
@@ -1799,9 +1781,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
         classifier = CapturingSupplierEmailClassifier()
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: classifier
         client = TestClient(app)
@@ -1831,9 +1811,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         app.dependency_overrides[get_supplier_email_classifier] = lambda: SupplierEmailClassifier()
         client = TestClient(app)
@@ -2480,9 +2458,7 @@ class GmailMailboxTests(unittest.TestCase):
             content=b"%PDF-1.4",
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -2504,9 +2480,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -2528,9 +2502,7 @@ class GmailMailboxTests(unittest.TestCase):
             content=b"Supplier response text",
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_gmail_document_extraction_service] = (
             lambda: GmailDocumentExtractionService()
@@ -2568,9 +2540,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
             lambda: GmailDocumentExtractionService()
@@ -3084,9 +3054,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
         repository = SQLiteGmailSupplierResponseRepository(self.database)
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3129,9 +3097,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
         classifier = SupplierEmailClassifier()
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: classifier
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3163,9 +3129,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
 
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: FailingMailboxService()
         app.dependency_overrides[get_supplier_email_classifier] = lambda: SupplierEmailClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3200,9 +3164,7 @@ class GmailMailboxTests(unittest.TestCase):
             ]
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3247,9 +3209,7 @@ class GmailMailboxTests(unittest.TestCase):
             failing_attachment_ids={"ATT-001"},
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3285,9 +3245,7 @@ class GmailMailboxTests(unittest.TestCase):
             failing_attachment_ids={"ATT-001", "ATT-002"},
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         app.dependency_overrides[get_supplier_email_classifier] = lambda: AlwaysSupplierClassifier()
         app.dependency_overrides[get_gmail_document_extraction_service] = (
@@ -3651,9 +3609,7 @@ class GmailMailboxTests(unittest.TestCase):
             )
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: response_repository
         app.dependency_overrides[get_gmail_supplier_response_evaluation_service] = (
             lambda: SupplierResponseEvaluationService()
@@ -3694,9 +3650,7 @@ class GmailMailboxTests(unittest.TestCase):
         response_repository = SQLiteGmailSupplierResponseRepository(self.database)
         response = response_repository.save_response(_supplier_response_from_text("Total: 1000 EUR"))
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: response_repository
         app.dependency_overrides[get_gmail_supplier_response_evaluation_service] = (
             lambda: SupplierResponseEvaluationService()
@@ -4029,9 +3983,7 @@ class GmailMailboxTests(unittest.TestCase):
                 )
             )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: evaluation_repository
         app.dependency_overrides[get_gmail_supplier_comparison_service] = lambda: SupplierComparisonService()
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: comparison_repository
@@ -4069,9 +4021,7 @@ class GmailMailboxTests(unittest.TestCase):
 
     def test_api_gmail_supplier_comparison_safe_errors(self) -> None:
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = (
             lambda: SQLiteGmailSupplierEvaluationRepository(self.database)
         )
@@ -4110,9 +4060,7 @@ class GmailMailboxTests(unittest.TestCase):
         evaluation_repository.save_evaluation(first)
         evaluation_repository.save_evaluation(replace(second, matrix_id="other-matrix"))
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: evaluation_repository
         app.dependency_overrides[get_gmail_supplier_comparison_service] = lambda: SupplierComparisonService()
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: comparison_repository
@@ -4664,9 +4612,7 @@ class GmailMailboxTests(unittest.TestCase):
             SupplierComparisonService().compare(evaluations, tender_reference="RFP-REC-API")
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: evaluation_repository
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: comparison_repository
         app.dependency_overrides[get_gmail_award_recommendation_service] = lambda: AwardRecommendationService()
@@ -4722,9 +4668,7 @@ class GmailMailboxTests(unittest.TestCase):
             )
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = (
             lambda: SQLiteGmailSupplierEvaluationRepository(self.database)
         )
@@ -5243,9 +5187,7 @@ class GmailMailboxTests(unittest.TestCase):
 
     def test_api_gmail_pubsub_oidc_invalid_push_is_rejected_before_persistence(self) -> None:
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         service, repository, _transport, _processing, _mailbox = self._watch_service()
         service.register_watch()
         app.dependency_overrides[get_gmail_watch_service] = lambda: service
@@ -5456,9 +5398,7 @@ class GmailMailboxTests(unittest.TestCase):
 
     def test_api_gmail_pubsub_status_endpoint_returns_safe_counts(self) -> None:
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         service, _repository, _transport, _processing, _mailbox = self._watch_service()
         service.register_watch()
         app.dependency_overrides[get_gmail_watch_service] = lambda: service
@@ -5557,17 +5497,17 @@ class GmailMailboxTests(unittest.TestCase):
 
     def test_api_gmail_pubsub_notification_endpoint_acknowledges_and_processes(self) -> None:
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
         service, repository, _transport, _processing, _mailbox = self._watch_service()
         service.register_watch()
         app.dependency_overrides[get_gmail_watch_service] = lambda: service
         app.dependency_overrides[get_gmail_pubsub_oidc_service] = lambda: GmailPubSubOIDCService(
-            GmailPubSubOIDCConfig(audience=None, service_account_email=None)
+            GmailPubSubOIDCConfig(
+                audience="https://eva.example/webhook", service_account_email=None
+            ),
+            verifier=FakeOIDCVerifier(),
         )
         client = TestClient(app)
-        client.headers.update(AUTH_HEADERS)
+        client.headers["Authorization"] = "Bearer signed-token"
 
         response = client.post(
             "/integrations/gmail/pubsub/notifications",
@@ -5613,9 +5553,7 @@ class GmailMailboxTests(unittest.TestCase):
         )
         repository = SQLiteGmailInboxProcessingRepository(self.database)
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_inbox_processing_service] = lambda: service
         app.dependency_overrides[get_gmail_inbox_processing_repository] = lambda: repository
         client = TestClient(app)
@@ -5662,9 +5600,7 @@ class GmailMailboxTests(unittest.TestCase):
             token_transport=FakeRefreshTransport(),
         )
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_mailbox_service] = lambda: service
         client = TestClient(app)
         client.headers.update(AUTH_HEADERS)
@@ -5870,9 +5806,7 @@ class GmailMailboxTests(unittest.TestCase):
         response_id = run.message_results[0].response_id
         comparison_id = run.tender_results[0].comparison_id
         app = create_app()
-        app.dependency_overrides[get_auth_service] = lambda: EVAAuthService(
-            dev_header_auth_enabled=True
-        )
+        install_test_auth(app)
         app.dependency_overrides[get_gmail_supplier_response_repository] = lambda: repositories["responses"]
         app.dependency_overrides[get_gmail_supplier_evaluation_repository] = lambda: repositories["evaluations"]
         app.dependency_overrides[get_gmail_supplier_comparison_repository] = lambda: repositories["comparisons"]

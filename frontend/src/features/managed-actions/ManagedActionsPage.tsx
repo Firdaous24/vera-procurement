@@ -215,7 +215,7 @@ function ManagedActionsFilterBar({ values, updateFilter, clearFilters }: Managed
               >
                 <option value="">All roles</option>
                 <option value="buyer">buyer</option>
-                <option value="procurement_manager">procurement_manager</option>
+                <option value="validator">validator</option>
               </select>
             </label>
           </div>

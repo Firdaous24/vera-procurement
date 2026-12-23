@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { render } from "../test/render";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -57,7 +58,7 @@ describe("TenderDetailPage", () => {
     const assignmentCall = calls.find(([url]) => String(url).includes("/integrations/gmail/supplier-responses/GSR-BETA/assign-tender"));
     const assignmentBody = JSON.stringify(assignmentCall?.[1]?.body);
     expect(screen.queryByLabelText(/assigned by/i)).not.toBeInTheDocument();
-    expect(assignmentBody).toContain("development.user@eva.local");
+    expect(assignmentBody).toContain("development.user@example.test");
     expect(assignmentBody).not.toContain("Firdaous");
   });
 
@@ -108,12 +109,12 @@ describe("TenderDetailPage", () => {
     const validationCall = calls.find(([url]) => String(url).includes("/validation/VAL-001/decision"));
     const validationBody = JSON.stringify(validationCall?.[1]?.body);
     expect(screen.queryByLabelText(/decided by/i)).not.toBeInTheDocument();
-    expect(validationBody).toContain("development.user@eva.local");
+    expect(validationBody).toContain("development.user@example.test");
     expect(validationBody).not.toContain("Firdaous");
     const resumeCall = calls.find(([url]) => String(url).includes("/eva/workflows/EVA-WF-001/resume"));
     expect(resumeCall).toBeTruthy();
     const resumeBody = JSON.stringify(resumeCall?.[1]?.body);
-    expect(resumeBody).toContain("development.user@eva.local");
+    expect(resumeBody).toContain("development.user@example.test");
     expect(resumeBody).not.toContain("Firdaous");
     expect(resumeBody).not.toContain("human_validation_status");
     expect(resumeBody).not.toContain("recommendation_id");

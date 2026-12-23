@@ -15,6 +15,7 @@ from src.procurement import (
     ProcurementSessionService,
     ProcurementSkipRequest,
 )
+from tests.auth_helpers import HEADER, install_test_auth
 
 
 class ProcurementSessionServiceTests(unittest.TestCase):
@@ -235,7 +236,8 @@ class ProcurementSessionAPITests(unittest.TestCase):
     def setUp(self) -> None:
         self.service = ProcurementSessionService()
         app.dependency_overrides[get_procurement_session_service] = lambda: self.service
-        self.client = TestClient(app)
+        install_test_auth(app)
+        self.client = TestClient(app, headers={HEADER: "manager"})
 
     def tearDown(self) -> None:
         app.dependency_overrides.clear()

@@ -440,7 +440,13 @@ python -c "from src.llm import LLMClient, MockLLMProvider; from src.rag.models i
 
 ### 17. Run FastAPI API
 
-The FastAPI layer exposes EVA service methods over HTTP. It can optionally route selected endpoints through LangGraph workflows using feature flags. Sensitive mutation and operational endpoints use EVA's centralized authentication and RBAC dependency layer. Local development can use explicit `X-EVA-*` identity headers from the frontend AuthContext only when `EVA_DEV_HEADER_AUTH_ENABLED=true`; the default is `false`. `X-EVA-*` headers are not a production authentication mechanism. Production Entra ID SSO remains a later integration step.
+The FastAPI layer exposes EVA service methods over HTTP. It can optionally route selected endpoints through LangGraph workflows using feature flags. Every endpoint except `/health` requires a signed-in user (see "Authentication and RBAC" below). The `curl` examples in this document omit authentication for brevity; sign in once and reuse the session:
+
+```bash
+curl -c cookies.txt -H "Content-Type: application/json" -d "{\"email\":\"you@example.com\",\"password\":\"...\"}" http://localhost:8000/auth/login
+curl -b cookies.txt http://localhost:8000/tenders
+curl -b cookies.txt -H "X-CSRF-Token: <csrf_token returned by the login>" -X POST http://localhost:8000/tenders/actions/sync
+```
 
 Endpoints:
 
@@ -451,16 +457,27 @@ Endpoints:
 
 Authentication and RBAC:
 
-- `GET /health` remains public.
-- Sensitive mutations and operational views require an authenticated EVA principal.
-- Local development can use `X-EVA-User-Id`, `X-EVA-User-Email`, `X-EVA-Username`, and `X-EVA-Roles` headers supplied by the frontend development AuthContext only when `EVA_DEV_HEADER_AUTH_ENABLED=true`.
-- `EVA_DEV_HEADER_AUTH_ENABLED` defaults to `false`; when disabled, `X-EVA-*` headers are ignored and protected endpoints return `401` unless a production identity provider is configured.
-- Do not enable development header authentication in production or behind an untrusted network boundary.
-- Supported roles are `admin`, `procurement_manager`, `procurement_user`, and `reviewer`.
-- `admin` can access administrative integrations and cleanup operations.
-- `procurement_manager` can manage tenders, supplier assignments/evaluations, workflows, validation decisions, and managed actions.
-- `procurement_user` can create tenders and view supplier information, but cannot approve Human Validation.
-- `reviewer` can view supplier information and record Human Validation decisions.
+- `GET /health` is public.
+- Every other route requires a signed-in user, including `/docs`. The only exceptions are `POST /auth/login` and the Gmail and Microsoft webhooks, which verify their caller themselves and refuse everything until configured.
+- Users sign in with an email and password (Argon2id). The session is stored on the server; the browser holds an HttpOnly cookie. Sessions end after 2 hours without activity or 12 hours in total.
+- State-changing requests must send the `X-CSRF-Token` header returned by `POST /auth/login` and `GET /auth/me`.
+- There is no public sign-up. Create the first administrator from the command line, then create the other accounts on the Users page:
+
+  ```bash
+  docker compose run --rm eva-app python -m src.auth.cli create-admin --email you@example.com --name "Your Name"
+  ```
+
+  Without Docker, run `python -m src.auth.cli create-admin ...` from the repository root. `reset-password --email ...` recovers an account when no administrator can sign in. Both print a temporary password that must be changed at first sign-in.
+- A user may hold several roles, but can never approve their own request:
+
+  | Role | Rights |
+  | --- | --- |
+  | `buyer` | Use the assistant, create tenders, manage suppliers, offers, actions, and workflows, request validations |
+  | `validator` | Approve or reject validations, specifications, and award decisions |
+  | `admin` | Manage accounts and integrations, read the connected mailbox; no purchasing or approval right |
+
+- All signed-in users can read all tenders.
+- Open the UI with the same host name as the API (`http://localhost:5173` with `http://localhost:8000`), otherwise the browser does not send the session cookie.
 - Actor fields such as assignment, validation decision, and workflow human-action performer are stamped from the authenticated principal on the backend; request-body actor fields are retained only for backward-compatible schemas and are not trusted.
 - `POST /eva/compare-suppliers`
 - `POST /eva/generate-recommendation`

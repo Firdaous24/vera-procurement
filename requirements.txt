@@ -1,5 +1,6 @@
 # Direct runtime dependencies. Transitive versions are pinned in constraints.txt.
 # Install with: pip install -r requirements.txt -c constraints.txt
+argon2-cffi==25.1.0
 fastapi==0.115.0
 google-auth==2.48.0
 langgraph==1.0.9

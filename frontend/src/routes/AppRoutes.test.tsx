@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import { render, testUser } from "../test/render";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./AppRoutes";
 import { mockFetch } from "../test/mockApi";
 
@@ -253,11 +254,12 @@ describe("AppRoutes", () => {
   });
 
   it("supports keyboard activation for account settings and sign out cleanup", async () => {
-    localStorage.setItem("eva.procurementAssistant.state.v1", JSON.stringify({ sessionId: "S1", answeredQuestions: {} }));
+    const signOut = vi.fn(async () => undefined);
     render(
       <MemoryRouter initialEntries={["/missing"]} future={routerFuture}>
         <AppRoutes />
-      </MemoryRouter>
+      </MemoryRouter>,
+      { signOut }
     );
 
     const accountButton = screen.getByRole("button", { name: /open account menu/i });
@@ -273,8 +275,30 @@ describe("AppRoutes", () => {
     await userEvent.click(accountButton);
     await userEvent.click(screen.getByRole("menuitem", { name: /sign out/i }));
 
-    expect(localStorage.getItem("eva.procurementAssistant.state.v1")).toBeNull();
-    expect(screen.getByRole("dialog", { name: /signed out/i })).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it("limits navigation to what the user's roles allow", async () => {
+    const validator = { ...testUser, roles: ["validator" as const], permissions: ["validation.decide"] };
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/"]} future={routerFuture}>
+        <AppRoutes />
+      </MemoryRouter>,
+      { user: validator }
+    );
+    const sidebar = screen.getByLabelText(/main navigation/i);
+    expect(within(sidebar).queryByRole("link", { name: /^assistant$/i })).not.toBeInTheDocument();
+    expect(within(sidebar).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+    expect(within(sidebar).getByRole("link", { name: "Tender Registry" })).toHaveAttribute("aria-current", "page");
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/admin/users"]} future={routerFuture}>
+        <AppRoutes />
+      </MemoryRouter>,
+      { user: { ...testUser, roles: ["admin"], permissions: ["admin.access"] } }
+    );
+    expect(await screen.findByRole("heading", { name: "Users" })).toBeInTheDocument();
   });
 
   it("renders a not found page", () => {

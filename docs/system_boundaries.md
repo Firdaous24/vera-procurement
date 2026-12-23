@@ -72,7 +72,7 @@ The following actions must not cross from EVA to an external party without human
 | LLM integration | NVIDIA-compatible provider abstraction implemented; procurement session agents currently use deterministic typed functions. |
 | Graph/vector storage | Neo4j import/query layer and GraphRAG retrieval implemented; vector search is not implemented. |
 | Enterprise AI Brain | Implemented for gated generation, structured AI validation, persisted specification versions, learning objects, explainability, quality scoring, and persistent metrics. |
-| Authentication / RBAC | EVA has a centralized backend principal and permission-guard layer for sensitive application routes. Local development identity headers are accepted only when `EVA_DEV_HEADER_AUTH_ENABLED=true`; the default is `false`, and `X-EVA-*` headers are not production authentication. Microsoft 365 Graph auth is implemented for service integrations. Entra ID SSO, group mapping, and organization mapping remain future production integrations. |
+| Authentication / RBAC | Internal accounts (email and Argon2id password), server-side sessions, and three roles: buyer, validator, admin. Every route requires a signed-in user by default. External identity providers are not implemented; `user_identities` is designed to accept them. |
 | ERP or contract system integration | Not implemented. |
 
 ## Out Of Scope For EVA Core
