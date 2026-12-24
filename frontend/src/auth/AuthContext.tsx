@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ApiError, evaApi } from "../api/client";
 import { LoadingState } from "../components/LoadingState";
 import { clearProcurementState } from "../features/assistant/procurementState";
+import { hasUnsavedAnswers } from "../features/assistant/procurementSync";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { LoginPage } from "./LoginPage";
 import { onSessionExpired, setCsrfToken, toAuthenticatedUser } from "./session";
@@ -63,6 +64,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadSession]);
 
   const signOut = useCallback(async () => {
+    if (
+      hasUnsavedAnswers() &&
+      !window.confirm("Some interview answers are not saved on the server. Sign out and lose them?")
+    ) {
+      return;
+    }
     try {
       await evaApi.logout();
     } catch (error) {

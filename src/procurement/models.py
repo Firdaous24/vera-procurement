@@ -49,6 +49,8 @@ class ValidationCheckpointStatus(str, Enum):
 class ProcurementAnswer(BaseModel):
     value: str = ""
     skipped: bool = False
+    # Typed value behind the text (amount, date, quantities per site...).
+    data: dict[str, Any] | None = None
 
 
 class ProcurementEvidence(BaseModel):
@@ -224,12 +226,40 @@ class ProcurementSessionCreate(BaseModel):
     tender_reference: str | None = None
     created_by: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str | None = None
+
+
+class ProcurementAnswerInput(BaseModel):
+    question_id: str = Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9_]+$")
+    answer: str = Field(default="", max_length=20_000)
+    skipped: bool = False
+    data: dict[str, Any] | None = None
+
+
+class ProcurementAnswersUpdate(BaseModel):
+    """Several answers saved together: either all of them are stored, or none."""
+
+    expected_revision: int
+    answers: list[ProcurementAnswerInput] = Field(min_length=1, max_length=100)
+    idempotency_key: str | None = None
+    user_id: str | None = None
+
+
+class ProcurementDraft(BaseModel):
+    """Short description of an interview its author can resume."""
+
+    session_id: str
+    tender_reference: str
+    title: str
+    answered_count: int
+    updated_at: str
 
 
 class ProcurementAnswerUpdate(BaseModel):
     expected_revision: int
     changed_question_id: str
     answer: str = ""
+    data: dict[str, Any] | None = None
     action: Literal["answer_submitted", "answer_edited"] = "answer_submitted"
     idempotency_key: str | None = None
     user_id: str | None = None

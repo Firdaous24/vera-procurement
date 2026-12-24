@@ -328,6 +328,15 @@ class EVADatabase:
             )
             connection.execute(
                 """
+                CREATE TABLE IF NOT EXISTS tender_references (
+                    tender_reference TEXT PRIMARY KEY COLLATE NOCASE,
+                    session_id TEXT,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
                 CREATE INDEX IF NOT EXISTS idx_procurement_sessions_status
                 ON procurement_sessions(status)
                 """

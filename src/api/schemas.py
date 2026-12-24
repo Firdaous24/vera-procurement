@@ -154,6 +154,9 @@ class GeneratedTenderPayload(BaseModel):
 
     tender_reference: str = Field(..., min_length=1, description="Tender reference")
     title: str = Field(..., min_length=1, description="Tender title")
+    session_id: str | None = Field(
+        default=None, description="Interview the specification comes from"
+    )
     procurement_request: dict[str, Any] = Field(
         default_factory=dict,
         description="Structured procurement request captured by the assistant",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from typing import Any
 
 from src.persistence.database import EVADatabase
@@ -63,6 +64,113 @@ class SQLiteProcurementSessionRepository:
             connection.commit()
         finally:
             connection.close()
+
+    def update_session(self, session: ProcurementSession, expected_revision: int) -> bool:
+        """Save a session only if nobody changed it since `expected_revision`."""
+
+        connection = self.database.connect()
+        try:
+            cursor = connection.execute(
+                """
+                UPDATE procurement_sessions SET
+                    status = ?,
+                    revision_number = ?,
+                    readiness = ?,
+                    generation_allowed = ?,
+                    updated_at = ?,
+                    session_json = ?
+                WHERE session_id = ? AND revision_number = ?
+                """,
+                (
+                    session.status.value,
+                    session.revision_number,
+                    session.readiness,
+                    1 if session.generation_allowed else 0,
+                    session.updated_at,
+                    session.model_dump_json(),
+                    session.session_id,
+                    expected_revision,
+                ),
+            )
+            connection.commit()
+            return cursor.rowcount == 1
+        finally:
+            connection.close()
+
+    def assign_reference(self, session_id: str, year: int, now: str) -> str:
+        """Reserve and return the next free AO-<year>-<number> reference."""
+
+        prefix = f"AO-{year}-"
+        connection = self.database.connect()
+        try:
+            # Take the write lock first, so two sessions never read the same number.
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT COALESCE(MAX(CAST(substr(tender_reference, ?) AS INTEGER)), 0) AS last
+                FROM tender_references
+                WHERE tender_reference LIKE ?
+                """,
+                (len(prefix) + 1, f"{prefix}%"),
+            ).fetchone()
+            number = int(row["last"]) + 1
+            while _reference_used(connection, f"{prefix}{number:03d}"):
+                number += 1
+            reference = f"{prefix}{number:03d}"
+            connection.execute(
+                "INSERT INTO tender_references VALUES (?, ?, ?)", (reference, session_id, now)
+            )
+            connection.commit()
+            return reference
+        finally:
+            connection.close()
+
+    def claim_reference(self, reference: str, session_id: str | None, now: str) -> bool:
+        """Reserve a chosen reference. False if it belongs to another tender."""
+
+        connection = self.database.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT session_id FROM tender_references WHERE tender_reference = ?",
+                (reference,),
+            ).fetchone()
+            if row is not None:
+                return session_id is not None and row["session_id"] == session_id
+            if _reference_used(connection, reference):
+                return False
+            connection.execute(
+                "INSERT INTO tender_references VALUES (?, ?, ?)", (reference, session_id, now)
+            )
+            connection.commit()
+            return True
+        finally:
+            connection.close()
+
+    def list_drafts(self, user_id: str, limit: int) -> list[ProcurementSession]:
+        """Return a user's latest answered sessions.
+
+        Sessions created before references became unique all share one
+        placeholder and hold no written answer, so they are left out.
+        """
+
+        connection = self.database.connect()
+        try:
+            rows = connection.execute(
+                """
+                SELECT session_json
+                FROM procurement_sessions
+                WHERE user_id = ?
+                  AND tender_reference NOT LIKE 'RFP-____-DRAFT'
+                  AND json_extract(session_json, '$.answered_questions') != '{}'
+                ORDER BY updated_at DESC, session_id ASC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            ).fetchall()
+        finally:
+            connection.close()
+        return [ProcurementSession.model_validate_json(row["session_json"]) for row in rows]
 
     def get_session(self, session_id: str) -> ProcurementSession | None:
         connection = self.database.connect()
@@ -192,12 +300,14 @@ class SQLiteProcurementSessionRepository:
             connection.close()
         return int(row["sequence"])
 
-    def get_idempotency_result(self, key: str) -> dict[str, Any] | None:
+    def get_idempotency_result(self, key: str) -> tuple[str, dict[str, Any]] | None:
+        """Return the stored request hash and response for a key."""
+
         connection = self.database.connect()
         try:
             row = connection.execute(
                 """
-                SELECT response_json
+                SELECT request_hash, response_json
                 FROM procurement_session_idempotency
                 WHERE idempotency_key = ?
                 """,
@@ -207,7 +317,7 @@ class SQLiteProcurementSessionRepository:
             connection.close()
         if row is None:
             return None
-        return json.loads(row["response_json"])
+        return row["request_hash"], json.loads(row["response_json"])
 
     def save_idempotency_result(
         self,
@@ -281,3 +391,22 @@ class SQLiteProcurementSessionRepository:
             metadata=json.loads(row["metadata_json"]),
             sequence=int(row["sequence"]),
         )
+
+
+def _reference_used(connection: sqlite3.Connection, reference: str) -> bool:
+    """Tell whether a tender or an interview already carries a reference."""
+
+    return (
+        connection.execute(
+            """
+            SELECT 1 FROM tender_references WHERE tender_reference = :reference
+            UNION ALL
+            SELECT 1 FROM procurement_sessions WHERE lower(tender_reference) = lower(:reference)
+            UNION ALL
+            SELECT 1 FROM supplier_pipeline_runs WHERE lower(tender_reference) = lower(:reference)
+            LIMIT 1
+            """,
+            {"reference": reference},
+        ).fetchone()
+        is not None
+    )

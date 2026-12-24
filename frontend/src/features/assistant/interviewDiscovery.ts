@@ -190,6 +190,13 @@ export function insertFollowUps(queue: QuestionId[], afterId: QuestionId, follow
   return [...queue.slice(0, index + 1), ...additions.map((question) => question.id), ...queue.slice(index + 1)];
 }
 
+/** Rebuild the question list of an interview from its answers alone. */
+export function questionQueueForAnswers(answers: DiscoveryAnswers): QuestionId[] {
+  const queue = [...mandatoryQuestionIds];
+  if (!mandatoryQuestionIds.every((questionId) => Boolean(answers[questionId]))) return queue;
+  return insertFollowUps(queue, queue[queue.length - 1], buildOptionalClarifications(answers, queue));
+}
+
 export function buildCompiledNeed(answers: DiscoveryAnswers, queue: QuestionId[], followUp: string): string {
   const byStage = new Map<StageId, string[]>();
   for (const questionId of queue) {

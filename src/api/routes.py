@@ -177,6 +177,7 @@ from src.persistence import (
 )
 from src.rag.graph_retriever import GraphRetriever
 from src.procurement import (
+    ProcurementAnswersUpdate,
     ProcurementAnswerUpdate,
     ProcurementCheckpointConfirmation,
     ProcurementRetryRequest,
@@ -185,6 +186,7 @@ from src.procurement import (
     ProcurementSessionNotFoundError,
     ProcurementSessionService,
     ProcurementSkipRequest,
+    TenderReferenceUnavailableError,
     procurement_generation_result_to_dict,
     procurement_result_to_dict,
     procurement_session_to_dict,
@@ -1321,11 +1323,16 @@ def create_procurement_session(
 ) -> EVAAPIResponse:
     """Create a persistent backend procurement discovery session."""
 
-    result = service.create_session(
-        request.model_copy(
-            update={"user_id": principal.user_id, "created_by": principal.actor_id}
+    try:
+        result = service.create_session(
+            request.model_copy(
+                update={"user_id": principal.user_id, "created_by": principal.actor_id}
+            )
         )
-    )
+    except TenderReferenceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
 
 
@@ -1344,9 +1351,59 @@ def list_procurement_sessions(
         status="ok",
         data={
             "sessions": [procurement_session_to_dict(session) for session in sessions],
-            "pagination": _pagination(limit, offset, len(sessions), len(sessions)),
+            "pagination": _pagination(
+                limit, offset, len(sessions), service.count_sessions(user_id=user_id)
+            ),
         },
     )
+
+
+@router.get(
+    "/procurement/drafts",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
+def list_procurement_drafts(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
+) -> EVAAPIResponse:
+    """List the signed-in user's own interviews that can be resumed."""
+
+    drafts = service.list_drafts(principal.user_id)
+    return EVAAPIResponse(
+        status="ok", data={"drafts": [draft.model_dump(mode="json") for draft in drafts]}
+    )
+
+
+@router.patch(
+    "/procurement/sessions/{session_id}/answers/batch",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
+def save_procurement_session_answers(
+    session_id: str,
+    request: ProcurementAnswersUpdate,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
+) -> EVAAPIResponse:
+    """Save several answers at once using optimistic revision control."""
+
+    try:
+        result = service.save_answers(session_id, _as_actor(request, principal))
+    except ProcurementSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
+    except ProcurementRevisionConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "stale_procurement_revision",
+                "current_revision": exc.current_revision,
+                "submitted_revision": exc.submitted_revision,
+            },
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EVAAPIResponse(status="ok", data=procurement_result_to_dict(result))
 
 
 @router.get("/procurement/sessions/{session_id}", response_model=EVAAPIResponse)
@@ -3407,12 +3464,18 @@ def save_generated_specification_as_tender(
     decision_service: SupplierAwardDecisionService = Depends(
         get_supplier_award_decision_service
     ),
+    session_service: ProcurementSessionService = Depends(get_procurement_session_service),
 ) -> EVAAPIResponse:
     """Persist an EVA-generated specification through the tender lifecycle."""
 
     tender_reference = request.tender_reference.strip()
     if not tender_reference:
         raise HTTPException(status_code=400, detail="tender_reference is required.")
+    try:
+        # The same interview may be saved again; another tender may not reuse the reference.
+        session_service.claim_tender_reference(tender_reference, request.session_id)
+    except TenderReferenceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     tracker = _SupplierPipelineRunTracker(
         repository,
@@ -3429,6 +3492,7 @@ def save_generated_specification_as_tender(
         "generated_tender_saved",
         {
             "tender_reference": tender_reference,
+            "session_id": request.session_id,
             "title": request.title.strip(),
             "requested_by": principal.actor_id,
             "requested_by_user_id": principal.user_id,

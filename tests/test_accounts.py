@@ -249,6 +249,55 @@ class RequestForgeryTests(AccountTestCase):
         self.assertEqual(preflight(CSRF_HEADER), 200)
         self.assertEqual(preflight("X-EVA-Roles"), 400)
 
+    def test_saving_answers_is_allowed_from_the_application_origin_only(self) -> None:
+        def preflight(origin: str) -> int:
+            return TestClient(self.app).options(
+                "/procurement/sessions/any/answers/batch",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "PATCH",
+                    "Access-Control-Request-Headers": f"content-type,{CSRF_HEADER}",
+                },
+            ).status_code
+
+        self.assertEqual(preflight("http://localhost:5173"), 200)
+        self.assertEqual(preflight("https://evil.example"), 400)
+
+        client = self.sign_in("buyer@example.test")
+        session = client.post("/procurement/sessions", json={}).json()["data"]["session"]
+        path = f"/procurement/sessions/{session['session_id']}/answers/batch"
+        body = {
+            "expected_revision": 1,
+            "answers": [{"question_id": "scope_primary", "answer": "Laptops"}],
+        }
+        foreign = client.patch(path, json=body, headers={"Origin": "https://evil.example"})
+        self.assertEqual(foreign.status_code, 403)
+        allowed = client.patch(path, json=body, headers={"Origin": "http://localhost:5173"})
+        self.assertEqual(allowed.status_code, 200, allowed.text)
+
+    def test_a_second_computer_finds_only_the_interviews_of_its_user(self) -> None:
+        self.add_user("other@example.test", "buyer")
+        self.add_user("validator@example.test", "validator")
+        first = self.sign_in("buyer@example.test")
+        session = first.post("/procurement/sessions", json={}).json()["data"]["session"]
+        self.assertEqual(first.get("/procurement/drafts").json()["data"]["drafts"], [])
+        first.patch(
+            f"/procurement/sessions/{session['session_id']}/answers/batch",
+            json={
+                "expected_revision": 1,
+                "answers": [{"question_id": "project_overview_primary", "answer": "New laptops"}],
+            },
+        )
+
+        second = self.sign_in("buyer@example.test")
+        drafts = second.get("/procurement/drafts").json()["data"]["drafts"]
+        self.assertEqual([item["session_id"] for item in drafts], [session["session_id"]])
+        self.assertEqual(drafts[0]["title"], "New laptops")
+        other = self.sign_in("other@example.test")
+        self.assertEqual(other.get("/procurement/drafts").json()["data"]["drafts"], [])
+        validator = self.sign_in("validator@example.test")
+        self.assertEqual(validator.get("/procurement/drafts").status_code, 403)
+
 
 class RouteProtectionTests(AccountTestCase):
     def _routes(self):

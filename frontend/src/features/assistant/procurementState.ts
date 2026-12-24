@@ -141,12 +141,14 @@ export type ProcurementConversationMessage = {
 };
 
 const STORAGE_KEY = "eva.procurementAssistant.state.v1";
+export const PROCUREMENT_SYNC_KEY = "eva.procurementAssistant.sync.v1";
 
 export function createInitialProcurementState(sessionId: string = crypto.randomUUID()): ProcurementSharedState {
   const now = new Date().toISOString();
   return {
     sessionId,
-    tenderReference: `RFP-${new Date().getUTCFullYear()}-DRAFT`,
+    // Assigned by the server when the first answer is saved.
+    tenderReference: "",
     currentStage: "not_started",
     questionQueue: [],
     answeredQuestions: {},
@@ -215,6 +217,7 @@ export function loadProcurementState(): ProcurementSharedState | null {
 export function clearProcurementState(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(PROCUREMENT_SYNC_KEY);
   } catch {
     // Ignore unavailable storage.
   }

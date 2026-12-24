@@ -14,12 +14,15 @@ from src.procurement.models import (
     GenerationBlocker,
     GenerationGate,
     ProcurementAnswer,
+    ProcurementAnswerInput,
+    ProcurementAnswersUpdate,
     ProcurementAnswerUpdate,
     ProcurementAssumption,
     ProcurementAuditEvent,
     ProcurementCheckpointConfirmation,
     ProcurementClause,
     ProcurementContradiction,
+    ProcurementDraft,
     ProcurementEvidence,
     ProcurementGenerationResult,
     ProcurementRequirement,
@@ -50,6 +53,13 @@ class ProcurementSessionNotFoundError(LookupError):
     """Raised when a procurement session does not exist."""
 
 
+class TenderReferenceUnavailableError(ValueError):
+    """Raised when a tender reference already belongs to another tender."""
+
+    def __init__(self, reference: str) -> None:
+        super().__init__(f"Tender reference is already in use: {reference}")
+
+
 class ProcurementRevisionConflictError(RuntimeError):
     """Raised when an update is based on a stale session revision."""
 
@@ -74,6 +84,9 @@ CORE_QUESTION_QUEUE = [
 ]
 
 REQUIRED_QUESTIONS = set(CORE_QUESTION_QUEUE)
+
+# References in this form are only ever assigned by the server.
+ASSIGNED_REFERENCE = re.compile(r"AO-\d{4}-\d+", re.IGNORECASE)
 
 QUESTION_LABELS = {
     "project_overview_primary": "Tell me about the project: title, department, owner, sponsor, strategic objective, business problem, and expected value.",
@@ -108,20 +121,30 @@ class ProcurementSessionService:
         self.repository = repository
         self._sessions: dict[str, ProcurementSession] = {}
         self._events: dict[str, list[ProcurementAuditEvent]] = {}
-        self._idempotency: dict[str, dict[str, Any]] = {}
+        self._idempotency: dict[str, tuple[str, dict[str, Any]]] = {}
+        self._references: dict[str, str | None] = {}
 
     def create_session(
         self,
         request: ProcurementSessionCreate | None = None,
     ) -> ProcurementSessionResult:
         request = request or ProcurementSessionCreate()
+        existing = self._idempotent_result(request, ProcurementSessionResult)
+        if existing is not None:
+            return existing
         now = _utc_now()
         session_id = str(uuid.uuid4())
+        reference = (request.tender_reference or "").strip()
+        if reference:
+            if ASSIGNED_REFERENCE.fullmatch(reference):
+                raise ValueError("References in the form AO-YYYY-NNN are assigned by EVA.")
+            self.claim_tender_reference(reference, session_id)
+        else:
+            reference = self._assign_reference(session_id, now)
         session = ProcurementSession(
             session_id=session_id,
             user_id=request.user_id or "local_user",
-            tender_reference=request.tender_reference
-            or f"RFP-{datetime.now(UTC).year}-DRAFT",
+            tender_reference=reference,
             question_queue=list(CORE_QUESTION_QUEUE),
             validation_checkpoints=_default_checkpoints(),
             created_at=now,
@@ -137,12 +160,133 @@ class ProcurementSessionService:
             actor=request.created_by or request.user_id,
             metadata={"metadata": request.metadata},
         )
-        return ProcurementSessionResult(
+        result = ProcurementSessionResult(
             session=session,
             next_question_id=self._next_question_id(session),
             next_question=self._next_question_text(session),
             agents_run=[],
             audit_events=[event],
+        )
+        self._persist_result(result, request.idempotency_key, "create_session", request)
+        return result
+
+    def claim_tender_reference(self, reference: str, session_id: str | None) -> None:
+        """Reserve a reference, or refuse it when another tender carries it."""
+
+        if self.repository is not None:
+            claimed = self.repository.claim_reference(reference, session_id, _utc_now())
+        else:
+            key = reference.upper()
+            claimed = key not in self._references or (
+                session_id is not None and self._references[key] == session_id
+            )
+            if claimed:
+                self._references[key] = session_id
+        if not claimed:
+            raise TenderReferenceUnavailableError(reference)
+
+    def _assign_reference(self, session_id: str, now: str) -> str:
+        year = datetime.now(UTC).year
+        if self.repository is not None:
+            return self.repository.assign_reference(session_id, year, now)
+        number = 1
+        while f"AO-{year}-{number:03d}" in self._references:
+            number += 1
+        reference = f"AO-{year}-{number:03d}"
+        self._references[reference] = session_id
+        return reference
+
+    def list_drafts(self, user_id: str, *, limit: int = 5) -> list[ProcurementDraft]:
+        """Describe the interviews a user started and can resume."""
+
+        if self.repository is not None:
+            sessions = self.repository.list_drafts(user_id, limit)
+        else:
+            sessions = [
+                session
+                for session in self.list_sessions(user_id=user_id, limit=len(self._sessions))
+                if session.answered_questions
+            ][:limit]
+        return [
+            ProcurementDraft(
+                session_id=session.session_id,
+                tender_reference=session.tender_reference,
+                title=_title_from_session(session),
+                answered_count=len(session.answered_questions),
+                updated_at=session.updated_at,
+            )
+            for session in sessions
+        ]
+
+    def save_answers(
+        self,
+        session_id: str,
+        request: ProcurementAnswersUpdate,
+    ) -> ProcurementSessionResult:
+        """Save several answers in one revision."""
+
+        existing = self._idempotent_result(request, ProcurementSessionResult, session_id)
+        if existing is not None:
+            return existing
+        question_ids = [item.question_id for item in request.answers]
+        if len(set(question_ids)) != len(question_ids):
+            raise ValueError("A question can only be answered once per request.")
+        session = self.get_session(session_id)
+        self._check_revision(session, request.expected_revision)
+
+        answers = dict(session.answered_questions)
+        routed: list[str] = []
+        events: list[ProcurementAuditEvent] = []
+        for item in request.answers:
+            events.append(self._answer_event(session, item, request.user_id))
+            answers[item.question_id] = ProcurementAnswer(
+                value="" if item.skipped else item.answer.strip(),
+                skipped=item.skipped,
+                data=None if item.skipped else item.data,
+            )
+            routed += route_procurement_agents(item.question_id, "answer_submitted")
+        agents = _ordered_agents(routed)
+        updated = self._recompute(
+            session,
+            answers=answers,
+            skipped_questions=sorted(
+                question_id for question_id, answer in answers.items() if answer.skipped
+            ),
+            changed_question_id=question_ids[0] if len(question_ids) == 1 else None,
+            stage_question_id=question_ids[-1],
+            agents=agents,
+            actor=request.user_id,
+            events=events,
+        )
+        result = ProcurementSessionResult(
+            session=updated,
+            next_question_id=self._next_question_id(updated),
+            next_question=self._next_question_text(updated),
+            agents_run=agents,
+            audit_events=events,
+        )
+        self._persist_result(result, request.idempotency_key, "save_answers", request)
+        return result
+
+    def _answer_event(
+        self,
+        session: ProcurementSession,
+        item: ProcurementAnswerInput,
+        actor: str | None,
+    ) -> ProcurementAuditEvent:
+        if item.skipped:
+            event_type = "question_skipped"
+            summary = f"Question skipped with explicit human choice: {item.question_id}."
+        else:
+            edited = item.question_id in session.answered_questions
+            event_type = "answer_edited" if edited else "answer_submitted"
+            summary = f"Answer updated for {item.question_id}."
+        return self._event_preview(
+            session,
+            event_type,
+            summary,
+            actor=actor,
+            metadata={"question_id": item.question_id},
         )
 
     def get_session(self, session_id: str) -> ProcurementSession:
@@ -167,12 +311,17 @@ class ProcurementSessionService:
             offset : offset + limit
         ]
 
+    def count_sessions(self, *, user_id: str | None = None) -> int:
+        if self.repository is not None:
+            return self.repository.count_sessions(user_id=user_id)
+        return sum(user_id in (None, item.user_id) for item in self._sessions.values())
+
     def submit_answer(
         self,
         session_id: str,
         request: ProcurementAnswerUpdate,
     ) -> ProcurementSessionResult:
-        existing = self._idempotent_result(request.idempotency_key, ProcurementSessionResult)
+        existing = self._idempotent_result(request, ProcurementSessionResult, session_id)
         if existing is not None:
             return existing
 
@@ -183,6 +332,7 @@ class ProcurementSessionService:
         answers[request.changed_question_id] = ProcurementAnswer(
             value=request.answer.strip(),
             skipped=False,
+            data=request.data,
         )
         skipped = [
             item for item in session.skipped_questions if item != request.changed_question_id
@@ -224,7 +374,7 @@ class ProcurementSessionService:
         session_id: str,
         request: ProcurementSkipRequest,
     ) -> ProcurementSessionResult:
-        existing = self._idempotent_result(request.idempotency_key, ProcurementSessionResult)
+        existing = self._idempotent_result(request, ProcurementSessionResult, session_id)
         if existing is not None:
             return existing
         session = self.get_session(session_id)
@@ -300,7 +450,7 @@ class ProcurementSessionService:
         session_id: str,
         request: ProcurementCheckpointConfirmation,
     ) -> ProcurementSessionResult:
-        existing = self._idempotent_result(request.idempotency_key, ProcurementSessionResult)
+        existing = self._idempotent_result(request, ProcurementSessionResult, session_id)
         if existing is not None:
             return existing
         session = self.get_session(session_id)
@@ -347,7 +497,7 @@ class ProcurementSessionService:
                 else updated.review_status,
             }
         )
-        self._save_session(updated)
+        self._update_session(updated, session.revision_number)
         event = self._append_event(
             updated,
             "checkpoint_confirmed",
@@ -370,10 +520,7 @@ class ProcurementSessionService:
         session_id: str,
         request: ProcurementRetryRequest,
     ) -> ProcurementGenerationResult:
-        existing = self._idempotent_result(
-            request.idempotency_key,
-            ProcurementGenerationResult,
-        )
+        existing = self._idempotent_result(request, ProcurementGenerationResult, session_id)
         if existing is not None:
             return existing
         session = self.get_session(session_id)
@@ -413,7 +560,7 @@ class ProcurementSessionService:
                 "last_modified_by": request.user_id,
             }
         )
-        self._save_session(updated)
+        self._update_session(updated, session.revision_number)
         self._append_event(
             updated,
             "specification_generated",
@@ -454,15 +601,17 @@ class ProcurementSessionService:
         agents: list[str],
         actor: str | None,
         events: list[ProcurementAuditEvent],
+        stage_question_id: str | None = None,
     ) -> ProcurementSession:
         now = _utc_now()
+        stage_question_id = stage_question_id or changed_question_id
         revision = session.revision_number + 1
         state = session.model_copy(
             update={
                 "answered_questions": answers,
                 "skipped_questions": skipped_questions,
-                "current_stage": _stage_for_question(changed_question_id)
-                if changed_question_id
+                "current_stage": _stage_for_question(stage_question_id)
+                if stage_question_id
                 else session.current_stage,
                 "revision_number": revision,
                 "updated_at": now,
@@ -514,7 +663,7 @@ class ProcurementSessionService:
                 else ProcurementReviewStatus.BLOCKED,
             }
         )
-        self._save_session(state)
+        self._update_session(state, session.revision_number)
         next_sequence = (
             self.repository.next_sequence(state.session_id)
             if self.repository is not None
@@ -544,6 +693,17 @@ class ProcurementSessionService:
             self.repository.save_session(session)
         else:
             self._sessions[session.session_id] = session
+
+    def _update_session(self, session: ProcurementSession, expected_revision: int) -> None:
+        """Save a change unless another request changed the session meanwhile."""
+
+        if self.repository is None:
+            self._sessions[session.session_id] = session
+        elif not self.repository.update_session(session, expected_revision):
+            raise ProcurementRevisionConflictError(
+                current_revision=self.get_session(session.session_id).revision_number,
+                submitted_revision=expected_revision,
+            )
 
     def _save_event(self, event: ProcurementAuditEvent) -> None:
         if self.repository is not None:
@@ -617,19 +777,28 @@ class ProcurementSessionService:
 
     def _idempotent_result(
         self,
-        key: str | None,
+        request: Any,
         model: type[ProcurementSessionResult] | type[ProcurementGenerationResult],
+        session_id: str | None = None,
     ) -> Any | None:
+        key = request.idempotency_key
         if not key:
             return None
-        raw = (
+        stored = (
             self.repository.get_idempotency_result(key)
             if self.repository is not None
             else self._idempotency.get(key)
         )
-        if raw is None:
+        if stored is None:
             return None
-        return model.model_validate(raw)
+        request_hash, raw = stored
+        result = model.model_validate(raw)
+        # Replaying a result for another request would hide a change that was not saved.
+        if request_hash != _request_hash(request) or (
+            session_id is not None and result.session.session_id != session_id
+        ):
+            raise ValueError("The idempotency key was already used for another request.")
+        return result
 
     def _persist_result(
         self,
@@ -645,9 +814,7 @@ class ProcurementSessionService:
             if isinstance(result, ProcurementSessionResult)
             else procurement_generation_result_to_dict(result)
         )
-        request_hash = hashlib.sha256(
-            json.dumps(request.model_dump(mode="json"), sort_keys=True).encode("utf-8")
-        ).hexdigest()
+        request_hash = _request_hash(request)
         if self.repository is not None:
             self.repository.save_idempotency_result(
                 key=key,
@@ -658,7 +825,13 @@ class ProcurementSessionService:
                 created_at=_utc_now(),
             )
         else:
-            self._idempotency[key] = data
+            self._idempotency[key] = (request_hash, data)
+
+
+def _request_hash(request: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(request.model_dump(mode="json"), sort_keys=True).encode("utf-8")
+    ).hexdigest()
 
 
 def route_procurement_agents(changed_question_id: str | None, action: str) -> list[str]:

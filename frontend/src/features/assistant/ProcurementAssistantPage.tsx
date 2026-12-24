@@ -1,11 +1,11 @@
 import { AlertTriangle, Bot, CheckCircle2, Download, FileText, Lightbulb, RefreshCw, Save, Send, Sparkles, UserRound } from "lucide-react";
 import type { FormEvent } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { evaApi } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorState } from "../../components/ErrorState";
 import type { AIGenerationJob, AISpecification, AISpecificationSection, EVAAIResponse, GeneratedTenderSaveResponse } from "../../types/api";
-import type { ProcurementSession } from "../../types/api";
+import type { ProcurementDraft } from "../../types/api";
 import { downloadProfessionalDocx, downloadProfessionalPdf } from "./document";
 import {
   adaptiveFollowUps,
@@ -18,6 +18,7 @@ import {
   mandatoryQuestionIds,
   mapAnswersForDocument,
   nextUnansweredIndex,
+  questionQueueForAnswers,
   stageProgress,
   validateDiscoveryAnswer,
   validateDiscoveryReadiness,
@@ -44,6 +45,12 @@ import {
   saveProcurementState,
   type ProcurementSharedState
 } from "./procurementState";
+import { hasUnsavedAnswers } from "./procurementSync";
+import { ResumeDrafts, SaveStatus } from "./SaveStatus";
+import { useProcurementSync } from "./useProcurementSync";
+
+// Limit enforced by the server for one answer.
+const MAX_ANSWER_LENGTH = 20_000;
 
 type ChatMessage = {
   id: string;
@@ -65,10 +72,10 @@ const initialMessages: ChatMessage[] = [
 export function ProcurementAssistantPage() {
   const currentUser = useAuth();
   const restoredState = useMemo(() => loadProcurementState(), []);
-  const initialQueue = useMemo(() => {
-    const baseQueue = initialQuestionQueue();
-    return restoredState?.questionQueue?.length ? sanitizeRestoredQueue(restoredState.questionQueue, baseQueue) : baseQueue;
-  }, [restoredState]);
+  const initialQueue = useMemo(
+    () => questionQueueForAnswers(restoredState?.answeredQuestions ?? {}),
+    [restoredState]
+  );
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     restoredState?.conversationMessages?.length
       ? restoredState.conversationMessages
@@ -95,7 +102,6 @@ export function ProcurementAssistantPage() {
   const [aiGenerationJob, setAiGenerationJob] = useState<AIGenerationJob | null>(null);
   const [selectedAISectionId, setSelectedAISectionId] = useState<string | null>(null);
   const [savedTender, setSavedTender] = useState<GeneratedTenderSaveResponse | null>(null);
-  const [tenderReference, setTenderReference] = useState(restoredState?.tenderReference ?? defaultTenderReference());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState<"docx" | "pdf" | null>(null);
@@ -105,10 +111,12 @@ export function ProcurementAssistantPage() {
   const [procurementState, setProcurementState] = useState<ProcurementSharedState>(
     () => restoredState ?? createInitialProcurementState()
   );
-  const [backendSession, setBackendSession] = useState<ProcurementSession | null>(null);
+  const [drafts, setDrafts] = useState<ProcurementDraft[]>([]);
   const aiRequestId = useRef(0);
   const orchestratorRef = useRef(new ProcurementAgentOrchestrator());
-  const backendSessionRef = useRef<ProcurementSession | null>(null);
+  const answersRef = useRef(answers);
+  const { sync, status: syncStatus } = useProcurementSync(() => answersRef.current, showSavedAnswers);
+  const tenderReference = sync.reference;
 
   const currentQuestion = questionQueue[currentStepIndex] ? getQuestion(questionQueue[currentStepIndex]) : null;
   const interviewComplete = currentStepIndex >= questionQueue.length;
@@ -147,11 +155,92 @@ export function ProcurementAssistantPage() {
     saveProcurementState({ ...procurementState, questionQueue, tenderReference, conversationMessages: messages });
   }, [procurementState, questionQueue, tenderReference, messages]);
 
+  const loadDrafts = useCallback(async () => {
+    try {
+      const { drafts: saved } = await evaApi.getProcurementDrafts();
+      if (!Object.keys(answersRef.current).length) setDrafts(saved);
+    } catch {
+      // Resuming is optional: a new interview can always be started.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!Object.keys(answersRef.current).length && !sync.reference) void loadDrafts();
+  }, [loadDrafts, sync]);
+
+  function updateAnswers(nextAnswers: DiscoveryAnswers) {
+    answersRef.current = nextAnswers;
+    setAnswers(nextAnswers);
+  }
+
+  /** Show the answers held by the server when they differ from the page. */
+  function showSavedAnswers(savedAnswers: DiscoveryAnswers) {
+    if (sameAnswers(savedAnswers, answersRef.current)) return;
+    aiRequestId.current += 1;
+    const queue = questionQueueForAnswers(savedAnswers);
+    const nextIndex = nextUnansweredIndex(queue, savedAnswers, 0);
+    const insights = buildConsultantInsights(savedAnswers, queue, null);
+    const previous = createInitialProcurementState();
+    const state = updateSharedState({
+      previous,
+      answers: savedAnswers,
+      queue,
+      changedQuestionId: null,
+      insights,
+      agents: routeAgents(null, "review_requested"),
+      executionRecord: makeLocalExecutionRecord(previous.sessionId, "restored")
+    });
+    const gate = evaluateGenerationGate(state, savedAnswers, queue);
+    updateAnswers(savedAnswers);
+    setQuestionQueue(queue);
+    setCurrentStepIndex(nextIndex);
+    setProcurementState({ ...state, generationAllowed: gate.allowed, reviewStatus: gate.allowed ? "passed" : "blocked" });
+    setAnalysis(null);
+    setSpecification(null);
+    setAiGenerationJob(null);
+    setSelectedAISectionId(null);
+    setSavedTender(null);
+    setAiInsights(null);
+    setFormError("");
+    setError(null);
+    setMessages([
+      { id: "system-restored", role: "system", text: "Interview loaded from the server." },
+      ...queue
+        .filter((questionId) => savedAnswers[questionId])
+        .flatMap((questionId): ChatMessage[] => [
+          { id: `assistant-saved-${questionId}`, role: "assistant", text: getQuestion(questionId).question },
+          {
+            id: `user-saved-${questionId}`,
+            role: "user",
+            text: savedAnswers[questionId].skipped ? "Skipped" : savedAnswers[questionId].value
+          }
+        ]),
+      assistantMessage(
+        nextIndex < queue.length
+          ? conversationalQuestion(getQuestion(queue[nextIndex]))
+          : "The primary discovery is complete. You can generate the cahier des charges or edit an answer."
+      )
+    ]);
+  }
+
+  async function resumeDraft(sessionId: string) {
+    setError(null);
+    try {
+      await sync.open(sessionId);
+      setDrafts([]);
+    } catch {
+      setError("This interview could not be loaded. Try again.");
+    }
+  }
+
   function submitAnswer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!currentQuestion) return;
     const value = draftAnswer.trim();
-    const validation = validateDiscoveryAnswer(currentQuestion, value);
+    const validation =
+      value.length > MAX_ANSWER_LENGTH
+        ? `Please shorten this answer to ${MAX_ANSWER_LENGTH} characters at most.`
+        : validateDiscoveryAnswer(currentQuestion, value);
     if (validation) {
       setFormError(validation);
       appendAssistant(`I need one clarification before moving on: ${validation}`);
@@ -182,7 +271,8 @@ export function ProcurementAssistantPage() {
       executionRecord: makeLocalExecutionRecord(procurementState.sessionId, "fallback")
     });
     const nextGate = evaluateGenerationGate(nextState, nextAnswers, questionQueue);
-    setAnswers(nextAnswers);
+    updateAnswers(nextAnswers);
+    sync.save(Object.fromEntries(optionalRemaining.map((question) => [question.id, nextAnswers[question.id]])));
     setCurrentStepIndex(questionQueue.length);
     setProcurementState({ ...nextState, generationAllowed: nextGate.allowed, reviewStatus: nextGate.allowed ? "passed" : "blocked" });
     appendAssistant("No problem. I have skipped the remaining optional clarifications and kept them as open points for review.");
@@ -220,6 +310,11 @@ export function ProcurementAssistantPage() {
     }
 
     setLoading(true);
+    if (!(await sync.settled())) {
+      setLoading(false);
+      setError("Some answers are not saved on the server yet. Save them before generating the specification.");
+      return;
+    }
     setError(null);
     setAnalysis(null);
     setSpecification(null);
@@ -233,7 +328,7 @@ export function ProcurementAssistantPage() {
       setAnalysis(needAnalysis);
       appendAssistant(needAnalysis.generated_text);
 
-      const session = backendSessionRef.current ?? backendSession;
+      const session = sync.getSnapshot().session;
       if (session) {
         appendSystem("Starting backend AI Brain generation job.");
         const job = await evaApi.startAIGeneration(session.session_id);
@@ -272,9 +367,9 @@ export function ProcurementAssistantPage() {
 
   async function saveAsTender() {
     if (!specification) return;
-    const reference = tenderReference.trim();
+    const reference = tenderReference;
     if (!reference) {
-      setError("Tender reference is required before saving.");
+      setError("Answer at least one question first: the tender reference is assigned when it is saved.");
       return;
     }
     setSaving(true);
@@ -282,6 +377,7 @@ export function ProcurementAssistantPage() {
     try {
       const saved = await evaApi.saveGeneratedTender({
         tender_reference: reference,
+        session_id: syncStatus.session?.session_id ?? null,
         title: documentTitleFromAnswers(consultantDocumentAnswers),
         procurement_request: {
           answers,
@@ -325,10 +421,10 @@ export function ProcurementAssistantPage() {
   }
 
   async function reviewAISection(section: AISpecificationSection, decision: "approve" | "request_changes" | "reject") {
-    if (!backendSessionRef.current || !aiGenerationJob?.specification) return;
+    if (!syncStatus.session || !aiGenerationJob?.specification) return;
     try {
       const record = await evaApi.reviewAISection(
-        backendSessionRef.current.session_id,
+        syncStatus.session.session_id,
         aiGenerationJob.generation_id,
         section.section_id,
         {
@@ -347,10 +443,17 @@ export function ProcurementAssistantPage() {
   }
 
   function resetInterview() {
+    if (
+      hasUnsavedAnswers() &&
+      !window.confirm("Some answers are not saved on the server. Start over and lose them?")
+    ) {
+      return;
+    }
+    aiRequestId.current += 1;
     const nextQueue = initialQuestionQueue();
     setMessages(initialMessages);
     setQuestionQueue(nextQueue);
-    setAnswers({});
+    updateAnswers({});
     setCurrentStepIndex(0);
     setDraftAnswer("");
     setFollowUp("");
@@ -359,14 +462,13 @@ export function ProcurementAssistantPage() {
     setAiGenerationJob(null);
     setSelectedAISectionId(null);
     setSavedTender(null);
-    setTenderReference(defaultTenderReference());
     setError(null);
     setFormError("");
     setAiInsights(null);
     clearProcurementState();
     setProcurementState(createInitialProcurementState());
-    setBackendSession(null);
-    backendSessionRef.current = null;
+    sync.reset();
+    void loadDrafts();
   }
 
   function useSuggestion(value: string) {
@@ -406,7 +508,8 @@ export function ProcurementAssistantPage() {
       generationAllowed: fallbackGate.allowed,
       reviewStatus: fallbackGate.allowed ? "passed" : "blocked"
     };
-    setAnswers(nextAnswers);
+    updateAnswers(nextAnswers);
+    setDrafts([]);
     setQuestionQueue(nextQueue);
     setDraftAnswer("");
     setFormError("");
@@ -419,7 +522,7 @@ export function ProcurementAssistantPage() {
     setSavedTender(null);
     setAiInsights(null);
     setProcurementState(fallbackStateWithGate);
-    void syncBackendProcurementSession(step.id, value, skipped, orchestrationAction);
+    sync.save({ [step.id]: nextAnswers[step.id] });
     void refreshAIConsultant(nextAnswers, nextQueue, nextQuestionId, step.id, fallbackStateWithGate, orchestrationAction);
     setMessages((items) => [
       ...items,
@@ -493,39 +596,6 @@ export function ProcurementAssistantPage() {
     }
   }
 
-  async function syncBackendProcurementSession(
-    questionId: QuestionId,
-    value: string,
-    skipped: boolean,
-    action: "answer_submitted" | "answer_edited"
-  ) {
-    try {
-      const session = backendSessionRef.current ?? backendSession ?? (await evaApi.createProcurementSession()).session;
-      const result = skipped
-        ? await evaApi.skipProcurementQuestion(session.session_id, {
-            expected_revision: session.revision_number,
-            question_id: questionId,
-            idempotency_key: `skip:${session.session_id}:${questionId}:${session.revision_number}`
-          })
-        : await evaApi.updateProcurementAnswer(session.session_id, {
-            expected_revision: session.revision_number,
-            changed_question_id: questionId,
-            answer: value,
-            action,
-            idempotency_key: `answer:${session.session_id}:${questionId}:${session.revision_number}:${value}`
-          });
-      setBackendSession(result.session);
-      backendSessionRef.current = result.session;
-      setTenderReference(result.session.tender_reference);
-    } catch (error) {
-      if (error instanceof Error && /stale_procurement_revision/i.test(error.message)) {
-        setError("Backend procurement session changed elsewhere. Reload the latest session before continuing.");
-        return;
-      }
-      // Backend sessions are authoritative when available, but local memory keeps the interview usable offline.
-    }
-  }
-
   return (
     <>
       <header className="assistant-hero">
@@ -537,6 +607,14 @@ export function ProcurementAssistantPage() {
       <section className="assistant-workspace" aria-label="Procurement assistant conversation">
         <div className="wizard-main">
           <div className="wizard-card chat-session">
+            {drafts.length ? (
+              <ResumeDrafts
+                drafts={drafts}
+                onResume={(sessionId) => void resumeDraft(sessionId)}
+                onDismiss={() => setDrafts([])}
+              />
+            ) : null}
+
             <div id="assistant-conversation" className="conversation-recap" aria-label="Conversation" tabIndex={-1}>
               {messages.map((message) => (
                 <ChatBubble key={message.id} message={message} />
@@ -547,6 +625,8 @@ export function ProcurementAssistantPage() {
             </div>
 
             {error ? <ErrorState message={error} /> : null}
+
+            <SaveStatus status={syncStatus} reference={tenderReference} sync={sync} />
 
             {!interviewComplete && currentQuestion ? (
               <form className="wizard-question" onSubmit={submitAnswer}>
@@ -691,7 +771,8 @@ export function ProcurementAssistantPage() {
                 <input
                   id="tender-reference"
                   value={tenderReference}
-                  onChange={(event) => setTenderReference(event.target.value)}
+                  placeholder="Assigned when the first answer is saved"
+                  readOnly
                 />
               </label>
               <button type="button" onClick={() => void saveAsTender()} disabled={saving}>
@@ -1095,14 +1176,12 @@ function makeLocalExecutionRecord(sessionId: string, source: "fallback" | "resto
   };
 }
 
-function defaultTenderReference(): string {
-  return `RFP-${new Date().getUTCFullYear()}-DRAFT`;
-}
-
-function sanitizeRestoredQueue(restoredQueue: QuestionId[], baseQueue: QuestionId[]): QuestionId[] {
-  const base = new Set(baseQueue);
-  const restoredKnownQuestions = restoredQueue.filter((questionId) => base.has(questionId));
-  return restoredKnownQuestions.length ? restoredKnownQuestions : baseQueue;
+function sameAnswers(left: DiscoveryAnswers, right: DiscoveryAnswers): boolean {
+  const ids = Object.keys(left);
+  return (
+    ids.length === Object.keys(right).length &&
+    ids.every((id) => right[id]?.value === left[id].value && right[id].skipped === left[id].skipped)
+  );
 }
 
 function consultantEvidenceText(insights: ReturnType<typeof buildConsultantInsights>): string {

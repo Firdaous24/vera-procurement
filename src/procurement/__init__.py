@@ -4,6 +4,8 @@ from .models import (
     GenerationBlocker,
     GenerationGate,
     ProcurementAnswer,
+    ProcurementAnswerInput,
+    ProcurementAnswersUpdate,
     ProcurementAnswerUpdate,
     ProcurementAuditEvent,
     ProcurementCheckpointConfirmation,
@@ -36,12 +38,15 @@ from .session_service import (
     ProcurementRevisionConflictError,
     ProcurementSessionNotFoundError,
     ProcurementSessionService,
+    TenderReferenceUnavailableError,
 )
 
 __all__ = [
     "GenerationBlocker",
     "GenerationGate",
     "ProcurementAnswer",
+    "ProcurementAnswerInput",
+    "ProcurementAnswersUpdate",
     "ProcurementAnswerUpdate",
     "ProcurementAuditEvent",
     "ProcurementCheckpointConfirmation",
@@ -63,6 +68,7 @@ __all__ = [
     "ProcurementSessionStatus",
     "ProcurementSkipRequest",
     "ProcurementTimeline",
+    "TenderReferenceUnavailableError",
     "ProcurementReviewStatus",
     "QualityScore",
     "ValidationCheckpoint",

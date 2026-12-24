@@ -614,6 +614,9 @@ export function mockFetch() {
     if (url.includes("/eva/generate-specification") && method === "POST") {
       return response(aiResponseFixture);
     }
+    if (url.endsWith("/procurement/drafts")) {
+      return response({ drafts: [] });
+    }
     if (url.endsWith("/procurement/sessions") && method === "POST") {
       return response({
         session: procurementSessionFixture,

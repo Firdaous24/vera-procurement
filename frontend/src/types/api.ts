@@ -35,6 +35,15 @@ export type GeneratedTenderSaveResponse = {
 export type ProcurementAnswer = {
   value: string;
   skipped: boolean;
+  data?: Record<string, unknown> | null;
+};
+
+export type ProcurementDraft = {
+  session_id: string;
+  tender_reference: string;
+  title: string;
+  answered_count: number;
+  updated_at: string;
 };
 
 export type ProcurementGenerationBlocker = {

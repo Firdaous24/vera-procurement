@@ -1,5 +1,9 @@
+import os
+import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
@@ -7,6 +11,8 @@ from src.api.main import app
 from src.api.routes import get_procurement_session_service
 from src.persistence import EVADatabase, SQLiteProcurementSessionRepository
 from src.procurement import (
+    ProcurementAnswerInput,
+    ProcurementAnswersUpdate,
     ProcurementAnswerUpdate,
     ProcurementCheckpointConfirmation,
     ProcurementRetryRequest,
@@ -14,6 +20,7 @@ from src.procurement import (
     ProcurementSessionCreate,
     ProcurementSessionService,
     ProcurementSkipRequest,
+    TenderReferenceUnavailableError,
 )
 from tests.auth_helpers import HEADER, install_test_auth
 
@@ -232,6 +239,171 @@ class ProcurementSessionServiceTests(unittest.TestCase):
             self.assertEqual(timeline.events[0].event_type, "session_created")
 
 
+def _batch(revision: int, key: str | None = None, **answers: str) -> ProcurementAnswersUpdate:
+    return ProcurementAnswersUpdate(
+        expected_revision=revision,
+        idempotency_key=key,
+        user_id="buyer",
+        answers=[
+            ProcurementAnswerInput(question_id=question_id, answer=answer)
+            for question_id, answer in answers.items()
+        ],
+    )
+
+
+class SavedAnswersTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(temporary.cleanup)
+        self.path = os.path.join(temporary.name, "test.db")
+        self.service = self.open_service()
+        self.year = datetime.now(UTC).year
+
+    def open_service(self) -> ProcurementSessionService:
+        return ProcurementSessionService(
+            SQLiteProcurementSessionRepository(EVADatabase(self.path))
+        )
+
+    def create(self, **values: str):
+        return self.service.create_session(
+            ProcurementSessionCreate(user_id="buyer", **values)
+        ).session
+
+    def test_several_answers_are_saved_in_one_revision(self) -> None:
+        session = self.create()
+        request = _batch(1, scope_primary="25 laptops", commercial_primary="450000 MAD")
+        request.answers[1].data = {"amount": 450000, "currency": "MAD"}
+        request.answers.append(ProcurementAnswerInput(question_id="risks_primary", skipped=True))
+        result = self.service.save_answers(session.session_id, request)
+
+        stored = self.open_service().get_session(session.session_id)
+        self.assertEqual(stored.revision_number, 2)
+        self.assertEqual(stored.answered_questions["scope_primary"].value, "25 laptops")
+        self.assertEqual(
+            stored.answered_questions["commercial_primary"].data,
+            {"amount": 450000, "currency": "MAD"},
+        )
+        self.assertEqual(stored.skipped_questions, ["risks_primary"])
+        types = [event.event_type for event in result.audit_events[:3]]
+        self.assertEqual(types, ["answer_submitted", "answer_submitted", "question_skipped"])
+
+    def test_batch_gives_the_same_interview_as_separate_answers(self) -> None:
+        answers = {"scope_primary": "25 laptops", "operations_primary": "Three-year warranty"}
+        together = self.create()
+        batch = self.service.save_answers(together.session_id, _batch(1, **answers)).session
+        apart = self.create()
+        for revision, (question_id, answer) in enumerate(answers.items(), start=1):
+            single = self.service.save_answers(
+                apart.session_id, _batch(revision, **{question_id: answer})
+            ).session
+        self.assertEqual(batch.answered_questions, single.answered_questions)
+        self.assertEqual(batch.readiness, single.readiness)
+        self.assertEqual(
+            {item.title for item in batch.requirements},
+            {item.title for item in single.requirements},
+        )
+
+    def test_a_refused_batch_stores_nothing(self) -> None:
+        session = self.create()
+        with self.assertRaises(ProcurementRevisionConflictError):
+            self.service.save_answers(session.session_id, _batch(7, scope_primary="Late"))
+        twice = _batch(1, scope_primary="One")
+        twice.answers.append(ProcurementAnswerInput(question_id="scope_primary", answer="Two"))
+        with self.assertRaises(ValueError):
+            self.service.save_answers(session.session_id, twice)
+        stored = self.service.get_session(session.session_id)
+        self.assertEqual((stored.revision_number, stored.answered_questions), (1, {}))
+
+    def test_simultaneous_saves_never_overwrite_each_other(self) -> None:
+        session = self.create()
+
+        def save(number: int) -> bool:
+            try:
+                self.open_service().save_answers(
+                    session.session_id, _batch(1, scope_primary=f"Tab {number}")
+                )
+                return True
+            except ProcurementRevisionConflictError:
+                return False
+
+        with ThreadPoolExecutor(6) as pool:
+            outcomes = list(pool.map(save, range(6)))
+        self.assertEqual(outcomes.count(True), 1)
+        stored = self.service.get_session(session.session_id)
+        self.assertEqual(stored.revision_number, 2)
+        self.assertEqual(
+            stored.answered_questions["scope_primary"].value, f"Tab {outcomes.index(True)}"
+        )
+
+    def test_repeated_requests_are_applied_once(self) -> None:
+        create = ProcurementSessionCreate(user_id="buyer", idempotency_key="create-1")
+        session = self.service.create_session(create).session
+        self.assertEqual(
+            self.service.create_session(create).session.session_id, session.session_id
+        )
+        request = _batch(1, "save-1", scope_primary="25 laptops")
+        self.service.save_answers(session.session_id, request)
+        again = self.service.save_answers(session.session_id, request)
+        self.assertEqual(again.session.revision_number, 2)
+        with self.assertRaises(ValueError):
+            self.service.save_answers(
+                session.session_id, _batch(2, "save-1", scope_primary="30 laptops")
+            )
+        with self.assertRaises(ValueError):
+            self.service.save_answers(self.create().session_id, request)
+
+    def test_references_are_unique_even_when_created_together(self) -> None:
+        with ThreadPoolExecutor(6) as pool:
+            references = list(
+                pool.map(
+                    lambda _: self.open_service().create_session().session.tender_reference,
+                    range(12),
+                )
+            )
+        self.assertEqual(
+            sorted(references), [f"AO-{self.year}-{number:03d}" for number in range(1, 13)]
+        )
+
+    def test_numbering_continues_after_999(self) -> None:
+        connection = sqlite3.connect(self.path)
+        connection.execute(
+            "INSERT INTO tender_references VALUES (?, NULL, '')", (f"AO-{self.year}-999",)
+        )
+        connection.commit()
+        connection.close()
+        self.assertEqual(self.create().tender_reference, f"AO-{self.year}-1000")
+        self.assertEqual(self.create().tender_reference, f"AO-{self.year}-1001")
+
+    def test_chosen_references_cannot_be_duplicated_or_imitate_assigned_ones(self) -> None:
+        session = self.create(tender_reference="RFP-LAPTOPS")
+        for taken in ("RFP-LAPTOPS", "rfp-laptops"):
+            with self.assertRaises(TenderReferenceUnavailableError):
+                self.create(tender_reference=taken)
+        with self.assertRaises(ValueError):
+            self.create(tender_reference=f"AO-{self.year}-500")
+        self.service.claim_tender_reference("RFP-LAPTOPS", session.session_id)
+        with self.assertRaises(TenderReferenceUnavailableError):
+            self.service.claim_tender_reference("RFP-LAPTOPS", None)
+
+    def test_database_from_before_this_change_opens_unchanged(self) -> None:
+        old = [self.create(tender_reference=f"OLD-{number}") for number in range(2)]
+        connection = sqlite3.connect(self.path)
+        connection.execute("DROP TABLE tender_references")
+        connection.execute("UPDATE procurement_sessions SET tender_reference = 'RFP-2026-DRAFT'")
+        connection.commit()
+        before = connection.execute("SELECT * FROM procurement_sessions").fetchall()
+        self.service = self.open_service()
+        self.assertEqual(self.create().tender_reference, f"AO-{self.year}-001")
+        after = connection.execute(
+            "SELECT * FROM procurement_sessions WHERE session_id IN (?, ?)",
+            [session.session_id for session in old],
+        ).fetchall()
+        connection.close()
+        self.assertEqual(sorted(after), sorted(before))
+        with self.assertRaises(TenderReferenceUnavailableError):
+            self.create(tender_reference="RFP-2026-DRAFT")
+
+
 class ProcurementSessionAPITests(unittest.TestCase):
     def setUp(self) -> None:
         self.service = ProcurementSessionService()
@@ -278,6 +450,43 @@ class ProcurementSessionAPITests(unittest.TestCase):
         )
         self.assertEqual(timeline.status_code, 200)
         self.assertGreaterEqual(len(timeline.json()["data"]["events"]), 2)
+
+    def test_batch_api_reports_conflicts_and_invalid_answers(self) -> None:
+        session = self.client.post("/procurement/sessions", json={}).json()["data"]["session"]
+        path = f"/procurement/sessions/{session['session_id']}/answers/batch"
+        answer = {"question_id": "scope_primary", "answer": "25 laptops"}
+        saved = self.client.patch(path, json={"expected_revision": 1, "answers": [answer]})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["data"]["session"]["last_modified_by"], "procurement.manager@example.test")
+        stale = self.client.patch(path, json={"expected_revision": 1, "answers": [answer]})
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["detail"]["current_revision"], 2)
+        for answers, status in (([], 422), ([{"question_id": "a b"}], 422), ([answer] * 2, 400)):
+            refused = self.client.patch(path, json={"expected_revision": 2, "answers": answers})
+            self.assertEqual(refused.status_code, status)
+        missing = self.client.patch(
+            "/procurement/sessions/unknown/answers/batch",
+            json={"expected_revision": 1, "answers": [answer]},
+        )
+        self.assertEqual(missing.status_code, 404)
+
+    def test_api_refuses_a_reference_used_by_another_tender(self) -> None:
+        def create(reference: str) -> int:
+            return self.client.post(
+                "/procurement/sessions", json={"tender_reference": reference}
+            ).status_code
+
+        self.assertEqual(create("RFP-UNIQUE"), 200)
+        self.assertEqual(create("RFP-UNIQUE"), 409)
+        self.assertEqual(create("AO-2026-900"), 400)
+        payload = {
+            "tender_reference": "RFP-UNIQUE",
+            "title": "Copy",
+            "procurement_request": {},
+            "specification": {"generated_text": "Text"},
+        }
+        response = self.client.post("/tenders/generated-specification", json=payload)
+        self.assertEqual(response.status_code, 409)
 
     def test_generation_api_returns_blockers(self) -> None:
         session = self.client.post("/procurement/sessions", json={}).json()["data"]["session"]

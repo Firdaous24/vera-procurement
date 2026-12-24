@@ -18,7 +18,7 @@ describe("ProcurementAssistantPage", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   });
 
-  it("renders without calling the backend immediately", () => {
+  it("only looks for interviews to resume when it opens", async () => {
     render(<ProcurementAssistantPage />);
 
     expect(screen.getByRole("heading", { name: /hi development user, i'm eva/i })).toBeInTheDocument();
@@ -26,7 +26,8 @@ describe("ProcurementAssistantPage", () => {
     expect(screen.getByText(/let's work together to prepare/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /process map/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /project overview/i })).not.toBeInTheDocument();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchCalls()).toHaveLength(1));
+    expect(fetchCalls()[0]).toMatch(/\/procurement\/drafts$/);
   });
 
   it("does not render the full unanswered question bank in the summary panel", () => {
@@ -191,7 +192,7 @@ describe("ProcurementAssistantPage", () => {
         });
       }
       if (url.includes("/eva/analyze-need")) return okResponse(aiData("REQ-AI-CONSULTANT"));
-      return okResponse({});
+      return procurementResponse(url);
     }) as typeof fetch;
 
     render(<ProcurementAssistantPage />);
@@ -260,7 +261,7 @@ describe("ProcurementAssistantPage", () => {
       if (url.includes("/eva/generate-specification")) {
         return okResponse(aiData("REQ-SPEC"));
       }
-      return okResponse({});
+      return procurementResponse(url);
     }) as typeof fetch;
 
     render(<ProcurementAssistantPage />);
@@ -284,7 +285,7 @@ describe("ProcurementAssistantPage", () => {
       if (url.includes("/eva/generate-specification")) {
         return errorResponse("Generation provider unavailable", 504);
       }
-      return okResponse({});
+      return procurementResponse(url);
     }) as typeof fetch;
 
     render(<ProcurementAssistantPage />);
@@ -345,6 +346,110 @@ describe("ProcurementAssistantPage", () => {
     expect(calls.some((call) => call.includes("/ai/generations"))).toBe(true);
     expect(calls.some((call) => call.includes("/sections/SEC-AI-001/review"))).toBe(true);
   }, 30000);
+});
+
+describe("Saving the interview", () => {
+  const saved = { value: "Finance laptop renewal project", skipped: false };
+
+  beforeEach(() => {
+    clearProcurementState();
+  });
+
+  function serve(options: { drafts?: unknown[]; answers?: Record<string, unknown>; offline?: () => boolean }) {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (options.offline?.()) throw new TypeError("Failed to fetch");
+      if (url.endsWith("/procurement/drafts")) return okResponse({ drafts: options.drafts ?? [] });
+      if (url.includes("/eva/analyze-need")) return okResponse(aiData("REQ-AI-CONSULTANT"));
+      const session = {
+        ...procurementSessionFixture(init?.method === "PATCH" ? 2 : 1),
+        tender_reference: "AO-2026-001",
+        answered_questions: options.answers ?? {}
+      };
+      return okResponse(url.endsWith("/SESSION-BACKEND") ? session : { session });
+    }) as typeof fetch;
+  }
+
+  it("shows the reference assigned by the server once the answer is saved", async () => {
+    serve({});
+    render(<ProcurementAssistantPage />);
+    await answerCurrent(userEvent.setup(), saved.value);
+
+    expect(await screen.findByText("Saved - AO-2026-001")).toBeInTheDocument();
+  });
+
+  it("shows an outage, keeps the answer and saves it on retry", async () => {
+    let offline = true;
+    serve({ offline: () => offline });
+    render(<ProcurementAssistantPage />);
+    await answerCurrent(userEvent.setup(), saved.value);
+
+    expect(await screen.findByText("Not saved.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved/)).not.toBeInTheDocument();
+    offline = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("Saved - AO-2026-001")).toBeInTheDocument();
+  });
+
+  it("does not generate a specification from answers that are not saved", async () => {
+    serve({ offline: () => true });
+    render(<ProcurementAssistantPage />);
+    await answerCurrent(userEvent.setup(), saved.value);
+    await screen.findByText("Not saved.");
+    fireEvent.click(screen.getByRole("button", { name: /generate with available/i }));
+
+    expect(await screen.findByText(/save them before generating/i)).toBeInTheDocument();
+    expect(fetchCalls().some((url) => url.includes("generate-specification"))).toBe(false);
+  });
+
+  it("resumes on a new browser an interview saved elsewhere", async () => {
+    serve({
+      drafts: [
+        {
+          session_id: "SESSION-BACKEND",
+          tender_reference: "AO-2026-001",
+          title: saved.value,
+          answered_count: 1,
+          updated_at: "2026-07-29T00:00:00+00:00"
+        }
+      ],
+      answers: { project_overview_primary: saved }
+    });
+    render(<ProcurementAssistantPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume AO-2026-001" }));
+
+    expect(await screen.findByText("Saved - AO-2026-001")).toBeInTheDocument();
+    expect(screen.getByText(saved.value)).toBeInTheDocument();
+    expect(currentQuestionText()).toMatch(/happening today/i);
+  });
+
+  it("asks before sending a draft that only exists in this browser", async () => {
+    const draft = createInitialProcurementState("OLD-DRAFT");
+    draft.answeredQuestions = { project_overview_primary: saved };
+    saveProcurementState(draft);
+    serve({ answers: draft.answeredQuestions });
+    render(<ProcurementAssistantPage />);
+
+    const send = await screen.findByRole("button", { name: /save them on the server/i });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    fireEvent.click(send);
+
+    expect(await screen.findByText("Saved - AO-2026-001")).toBeInTheDocument();
+  });
+
+  it("does not start over without agreement when an answer is not saved", async () => {
+    serve({ offline: () => true });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<ProcurementAssistantPage />);
+    await answerCurrent(userEvent.setup(), saved.value);
+    await screen.findByText("Not saved.");
+    fireEvent.click(screen.getByRole("button", { name: /reset/i }));
+
+    expect(confirm).toHaveBeenCalled();
+    expect(screen.getByText(saved.value)).toBeInTheDocument();
+    confirm.mockRestore();
+  });
 });
 
 async function completeInterview(user: ReturnType<typeof userEvent.setup>) {
@@ -435,6 +540,15 @@ function okResponse(data: unknown): Response {
     status: 200,
     json: async () => ({ status: "ok", data })
   } as Response;
+}
+
+/** Answer the interview requests that a test does not care about. */
+function procurementResponse(url: string): Response {
+  if (url.endsWith("/procurement/drafts")) return okResponse({ drafts: [] });
+  if (url.includes("/ai/generations")) {
+    return okResponse({ generation_allowed: false, blocking_reasons: [] });
+  }
+  return okResponse({ session: procurementSessionFixture(1) });
 }
 
 function errorResponse(detail: string, status: number): Response {

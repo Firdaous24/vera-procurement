@@ -16,6 +16,7 @@ import type {
   ManagedAction,
   ManagedActionsResponse,
   QueryValue,
+  ProcurementDraft,
   ProcurementGenerationResult,
   ProcurementSessionResult,
   TenderActionAcknowledgeRequest,
@@ -182,8 +183,9 @@ export const evaApi = {
   compareSuppliers: (text: string) => post<EVAAIResponse>("/eva/compare-suppliers", { text }),
   generateRecommendation: (text: string) =>
     post<EVAAIResponse>("/eva/generate-recommendation", { text }),
-  createProcurementSession: () =>
-    post<ProcurementSessionResult>("/procurement/sessions", {}),
+  createProcurementSession: (body: { idempotency_key?: string } = {}) =>
+    post<ProcurementSessionResult>("/procurement/sessions", body),
+  getProcurementDrafts: () => get<{ drafts: ProcurementDraft[] }>("/procurement/drafts"),
   getProcurementSession: (sessionId: string) =>
     get<ProcurementSessionResult["session"]>(`/procurement/sessions/${encodeURIComponent(sessionId)}`),
   updateProcurementAnswer: (
@@ -198,6 +200,23 @@ export const evaApi = {
   ) =>
     patch<ProcurementSessionResult>(
       `/procurement/sessions/${encodeURIComponent(sessionId)}/answers`,
+      body
+    ),
+  updateProcurementAnswers: (
+    sessionId: string,
+    body: {
+      expected_revision: number;
+      answers: Array<{
+        question_id: string;
+        answer: string;
+        skipped: boolean;
+        data?: Record<string, unknown>;
+      }>;
+      idempotency_key?: string;
+    }
+  ) =>
+    patch<ProcurementSessionResult>(
+      `/procurement/sessions/${encodeURIComponent(sessionId)}/answers/batch`,
       body
     ),
   skipProcurementQuestion: (
@@ -248,6 +267,7 @@ export const evaApi = {
     ),
   saveGeneratedTender: (body: {
     tender_reference: string;
+    session_id?: string | null;
     title: string;
     procurement_request: Record<string, unknown>;
     specification: Record<string, unknown>;
