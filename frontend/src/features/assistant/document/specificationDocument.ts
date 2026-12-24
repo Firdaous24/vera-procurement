@@ -4,6 +4,9 @@ import type { DocumentBlock, SpecificationDocument } from "./documentTypes";
 const statusLabels: Record<string, string> = {
   generated: "Projet, non approuvé",
   review_required: "Projet à revoir, non approuvé",
+  submitted: "Soumis, en attente de décision",
+  changes_requested: "Modifications demandées, non approuvé",
+  rejected: "Refusé",
   superseded: "Version remplacée, non approuvée",
   approved: "Approuvé"
 };
@@ -23,8 +26,7 @@ export function buildSpecificationDocument(run: AISpecificationRun): Specificati
       { label: "Version", value: String(run.version_number) },
       { label: "Date", value: formatDate(specification.generated_at) },
       { label: "Statut", value: statusLabels[run.status] ?? run.status },
-      // Approvals do not record who decided yet: say so instead of leaving it out.
-      ...(run.status === "approved" ? [{ label: "Approbateur", value: "Non enregistré" }] : [])
+      ...(run.status === "approved" ? [{ label: "Approbateur", value: approver(run) }] : [])
     ],
     sections: specification.sections
       .filter((section) => section.paragraphs.length)
@@ -38,6 +40,12 @@ export function buildSpecificationDocument(run: AISpecificationRun): Specificati
         }))
       }))
   };
+}
+
+/** Earlier approvals did not record who decided: say so. */
+function approver(run: AISpecificationRun): string {
+  if (!run.approved_by_name || !run.approved_at) return "Non enregistré";
+  return `${run.approved_by_name}, le ${formatDate(run.approved_at)}`;
 }
 
 function reviewNote(paragraph: AISpecificationParagraph): string | null {

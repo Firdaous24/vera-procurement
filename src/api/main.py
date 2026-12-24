@@ -8,11 +8,12 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
+from src.ai_brain import SpecificationSubmittedError
 from src.auth.dependencies import CSRF_HEADER, allowed_origins, get_current_principal
 from src.integrations.gmail import GmailMaintenanceRuntime, GmailWatchConfigurationError
 
@@ -66,6 +67,11 @@ def create_app() -> FastAPI:
             CSRF_HEADER,
         ],
     )
+
+    @app.exception_handler(SpecificationSubmittedError)
+    async def submitted(_request: Request, exc: SpecificationSubmittedError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
     app.include_router(public_auth_router)
     app.include_router(auth_router)
     app.include_router(public_router)

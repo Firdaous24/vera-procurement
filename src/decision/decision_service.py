@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from src.validation import (
+    SPECIFICATION_VALIDATION,
     ValidationRecord,
     ValidationService,
     ValidationStatus,
@@ -106,6 +107,10 @@ class SupplierAwardDecisionService:
         if validation_record.status is not ValidationStatus.APPROVED:
             raise ValidationNotApprovedError(
                 "Final supplier award decision requires approved validation."
+            )
+        if validation_record.request.validation_type == SPECIFICATION_VALIDATION:
+            raise ValidationNotApprovedError(
+                "The approval of a specification does not allow an award."
             )
         if decision.pipeline_run_id:
             self._validate_pipeline_link(decision.pipeline_run_id, validation_record)

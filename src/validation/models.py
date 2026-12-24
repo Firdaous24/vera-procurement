@@ -16,6 +16,10 @@ class ValidationStatus(str, Enum):
     REJECTED = "rejected"
 
 
+# Its target is one version of a specification. Created only by submitting it.
+SPECIFICATION_VALIDATION = "specification_approval"
+
+
 @dataclass(frozen=True)
 class ValidationRequest:
     """Request to create a human validation record."""
@@ -37,6 +41,10 @@ class ValidationDecision:
     comments: str = ""
     changes_requested: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+    # Missing from decisions recorded before these fields existed.
+    decided_by_user_id: str | None = None
+    decided_by_name: str | None = None
+    decided_at: str | None = None
 
 
 @dataclass(frozen=True)

@@ -108,6 +108,11 @@ export const specificationRunFixture: AISpecificationRun = {
   version_number: 1,
   generated_by: "local_user",
   created_at: "2026-07-30T00:01:00+00:00",
+  validation_id: null,
+  submitted_at: null,
+  submitted_by_name: null,
+  approved_by_name: null,
+  approved_at: null,
   specification: specificationFixture
 };
 

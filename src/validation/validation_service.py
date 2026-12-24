@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -24,6 +25,14 @@ class ValidationRecordNotFoundError(KeyError):
     """Raised when a validation record cannot be found."""
 
 
+class ValidationAlreadyDecidedError(RuntimeError):
+    """Raised when a request already received its only decision."""
+
+
+class InvalidValidationDecisionError(ValueError):
+    """Raised when a decision is not one, or lacks its reason."""
+
+
 class ValidationRepository(Protocol):
     """Persistence boundary for validation records."""
 
@@ -33,6 +42,9 @@ class ValidationRepository(Protocol):
     def get(self, validation_id: str) -> ValidationRecord | None:
         """Return a validation record by ID."""
 
+    def decide(self, record: ValidationRecord) -> bool:
+        """Persist the decision of a pending record. False when it has one."""
+
 
 class ValidationService:
     """Simple in-memory store for explicit human validation decisions."""
@@ -40,6 +52,7 @@ class ValidationService:
     def __init__(self, repository: ValidationRepository | None = None) -> None:
         self._repository = repository
         self._records: dict[str, ValidationRecord] = {}
+        self._lock = threading.Lock()
 
     def create_validation_record(
         self,
@@ -71,18 +84,34 @@ class ValidationService:
         validation_id: str,
         decision: ValidationDecision,
     ) -> ValidationRecord:
-        """Attach an explicit human decision to an existing validation record."""
+        """Record the single human decision a pending request can receive."""
 
+        if decision.status is ValidationStatus.PENDING:
+            raise InvalidValidationDecisionError(
+                "La décision doit être : approuver, demander des modifications ou refuser."
+            )
+        reasons = [decision.comments, *decision.changes_requested]
+        if decision.status is not ValidationStatus.APPROVED and not any(
+            reason.strip() for reason in reasons
+        ):
+            raise InvalidValidationDecisionError(
+                "Un motif est obligatoire pour refuser ou demander des modifications."
+            )
         current = self.get_validation_record(validation_id)
+        now = _utc_now()
+        decision = replace(decision, decided_at=now)
         updated = ValidationRecord(
             validation_id=current.validation_id,
             request=current.request,
             status=decision.status,
             created_at=current.created_at,
-            updated_at=_utc_now(),
+            updated_at=now,
             decision=decision,
         )
-        self._save(updated)
+        if not self._decide(updated):
+            raise ValidationAlreadyDecidedError(
+                "Une décision est déjà enregistrée pour cette demande."
+            )
         logger.info(
             "Updated validation record validation_id=%s status=%s",
             validation_id,
@@ -124,6 +153,16 @@ class ValidationService:
                 "validation": record_to_dict(validation_record),
             },
         )
+
+    def _decide(self, record: ValidationRecord) -> bool:
+        if self._repository is not None:
+            return self._repository.decide(record)
+        with self._lock:
+            current = self._records[record.validation_id]
+            if current.status is not ValidationStatus.PENDING:
+                return False
+            self._records[record.validation_id] = record
+            return True
 
     def _save(self, record: ValidationRecord) -> None:
         if self._repository is not None:

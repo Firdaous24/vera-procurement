@@ -141,7 +141,7 @@ describe("TenderDetailPage", () => {
     const validationCall = calls.find(([url]) => String(url).includes("/validation/VAL-001/decision"));
     const validationBody = JSON.stringify(validationCall?.[1]?.body);
     expect(screen.queryByLabelText(/decided by/i)).not.toBeInTheDocument();
-    expect(validationBody).toContain("development.user@example.test");
+    expect(validationBody).not.toContain("development.user@example.test");
     expect(validationBody).not.toContain("Firdaous");
     const resumeCall = calls.find(([url]) => String(url).includes("/eva/workflows/EVA-WF-001/resume"));
     expect(resumeCall).toBeTruthy();

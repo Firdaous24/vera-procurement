@@ -27,10 +27,10 @@ from src.auth import (
 from src.ai_brain import (
     AIGenerationInvalidStateError,
     AIGenerationJob,
+    SpecificationNotReadyError,
     SpecificationVersionConflictError,
     AIGenerationJobNotFoundError,
     AIGenerationBlockedError,
-    AISpecificationRunStatus,
     EnterpriseAIBrainService,
     SectionReviewDecision,
     enterprise_report_to_dict,
@@ -253,7 +253,11 @@ from src.tender import (
     tender_resolution_result_to_dict,
 )
 from src.validation import (
+    InvalidValidationDecisionError,
+    SPECIFICATION_VALIDATION,
+    ValidationAlreadyDecidedError,
     ValidationDecision,
+    ValidationRecord,
     ValidationRecordNotFoundError,
     ValidationRequest,
     ValidationService,
@@ -1916,6 +1920,54 @@ def revise_procurement_session_ai_specification(
 
 
 @router.post(
+    "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/submit",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.VALIDATION_REQUEST))],
+)
+def submit_procurement_session_ai_specification(
+    session_id: str,
+    generation_id: str,
+    session: ProcurementSession = Depends(require_session_owner),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    repository: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
+) -> EVAAPIResponse:
+    """Ask any validator to decide on this exact version, which is then frozen."""
+
+    run = repository.get_run(generation_id)
+    if run is None or run.session_id != session_id:
+        raise HTTPException(status_code=404, detail=f"Specification not found: {generation_id}")
+    now = datetime.now(UTC).isoformat()
+    request = ValidationRecord(
+        validation_id=str(uuid.uuid4()),
+        request=ValidationRequest(
+            target_id=generation_id,
+            validation_type=SPECIFICATION_VALIDATION,
+            requested_by=principal.actor_id,
+            summary=run.specification.title if run.specification else "",
+            metadata={
+                "requested_by_user_id": principal.user_id,
+                "requested_by_name": principal.username or principal.actor_id,
+                "session_id": session.session_id,
+                "tender_reference": run.tender_reference,
+                "version_number": run.version_number,
+            },
+        ),
+        status=ValidationStatus.PENDING,
+        created_at=now,
+        updated_at=now,
+    )
+    try:
+        submitted = repository.submit_run(
+            run, request, submitted_by=principal.username or principal.actor_id
+        )
+    except SpecificationNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return EVAAPIResponse(status="ok", data=ai_specification_run_to_dict(submitted))
+
+
+@router.post(
     "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/approve",
     response_model=EVAAPIResponse,
     dependencies=[Depends(require_permission(Permission.VALIDATION_DECIDE))],
@@ -1928,29 +1980,26 @@ def approve_procurement_session_ai_specification(
         get_ai_specification_repository
     ),
     service: ProcurementSessionService = Depends(get_procurement_session_service),
+    validation_service: ValidationService = Depends(get_validation_service),
 ) -> EVAAPIResponse:
-    """Mark a generated specification version as approved."""
+    """Approve a submitted version. Same rules and same record as a decision."""
 
     run = repository.get_run(generation_id)
     if run is None or run.session_id != session_id:
         raise HTTPException(status_code=404, detail=f"Specification not found: {generation_id}")
-    try:
+    if run.validation_id is None:
         session = service.get_session(session_id)
-    except ProcurementSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
-    if principal.user_id == session.user_id or principal.actor_id in {
-        session.created_by,
-        session.last_modified_by,
-    }:
-        raise HTTPException(status_code=403, detail=OWN_REQUEST_DETAIL)
-    if run.status.value == "review_required":
+        if principal.user_id == session.user_id:
+            raise HTTPException(status_code=403, detail=OWN_REQUEST_DETAIL)
         raise HTTPException(
-            status_code=409,
-            detail="Specification has unresolved review issues and cannot be approved.",
+            status_code=409, detail="La validation de cette version n'a pas été demandée."
         )
-    updated = run.model_copy(update={"status": AISpecificationRunStatus.APPROVED})
-    repository.save_run(updated)
-    return EVAAPIResponse(status="ok", data=ai_specification_run_to_dict(updated))
+    _record_decision(
+        validation_service, run.validation_id, ValidationStatus.APPROVED, principal
+    )
+    return EVAAPIResponse(
+        status="ok", data=ai_specification_run_to_dict(repository.get_run(generation_id))
+    )
 
 
 @router.post(
@@ -5215,6 +5264,10 @@ def create_validation_request(
 ) -> EVAAPIResponse:
     """Create an explicit pending human validation request."""
 
+    if request.validation_type == SPECIFICATION_VALIDATION:
+        raise HTTPException(
+            status_code=400, detail="Submit the specification version to request its approval."
+        )
     record = validation_service.create_validation_record(
         ValidationRequest(
             target_id=request.target_id,
@@ -5249,32 +5302,20 @@ def update_validation_decision(
         raise HTTPException(
             status_code=400,
             detail=(
-                "Invalid validation status. Expected one of: pending, approved, "
+                "Invalid validation status. Expected one of: approved, "
                 "changes_requested, rejected."
             ),
         ) from exc
 
-    try:
-        _refuse_own_request(validation_service, validation_id, principal)
-        record = validation_service.update_validation_decision(
-            validation_id,
-            ValidationDecision(
-                status=status,
-                decided_by=principal.actor_id,
-                comments=decision.comments,
-                changes_requested=decision.changes_requested,
-                metadata={
-                    **decision.metadata,
-                    "decided_by_user_id": principal.user_id,
-                    "request_body_decided_by": decision.decided_by,
-                },
-            ),
-        )
-    except ValidationRecordNotFoundError as exc:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Validation record not found: {validation_id}",
-        ) from exc
+    record = _record_decision(
+        validation_service,
+        validation_id,
+        status,
+        principal,
+        comments=decision.comments,
+        changes_requested=decision.changes_requested,
+        metadata={**decision.metadata, "request_body_decided_by": decision.decided_by},
+    )
     return EVAAPIResponse(status="ok", data=record_to_dict(record))
 
 
@@ -5320,6 +5361,42 @@ def _as_actor(request: Any, principal: AuthenticatedPrincipal) -> Any:
     """Attribute a procurement request to the signed-in user."""
 
     return request.model_copy(update={"user_id": principal.actor_id})
+
+
+def _record_decision(
+    validation_service: ValidationService,
+    validation_id: str,
+    status: ValidationStatus,
+    principal: AuthenticatedPrincipal,
+    *,
+    comments: str = "",
+    changes_requested: list[str] | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> ValidationRecord:
+    """Record the only decision of a request, in the name of the signed-in person."""
+
+    try:
+        _refuse_own_request(validation_service, validation_id, principal)
+        return validation_service.update_validation_decision(
+            validation_id,
+            ValidationDecision(
+                status=status,
+                decided_by=principal.actor_id,
+                decided_by_user_id=principal.user_id,
+                decided_by_name=principal.username or principal.actor_id,
+                comments=comments,
+                changes_requested=changes_requested or [],
+                metadata={**(metadata or {}), "decided_by_user_id": principal.user_id},
+            ),
+        )
+    except ValidationRecordNotFoundError as exc:
+        raise HTTPException(
+            status_code=404, detail=f"Validation record not found: {validation_id}"
+        ) from exc
+    except InvalidValidationDecisionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValidationAlreadyDecidedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 def _refuse_own_request(

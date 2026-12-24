@@ -268,6 +268,12 @@ export const evaApi = {
       `${aiPath(sessionId)}/specifications/${encodeURIComponent(generationId)}/revisions`,
       { changes }
     ),
+  /** Freeze this version and ask for its approval. */
+  submitSpecification: (sessionId: string, generationId: string) =>
+    post<AISpecificationRun>(
+      `${aiPath(sessionId)}/specifications/${encodeURIComponent(generationId)}/submit`,
+      {}
+    ),
   /** The server reads the text of this version from its database. */
   saveGeneratedTender: (body: { session_id: string; generation_id: string }) =>
     post<GeneratedTenderSaveResponse>("/tenders/generated-specification", body),

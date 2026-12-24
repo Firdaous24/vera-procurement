@@ -373,6 +373,16 @@ class EnterpriseAIBrainService:
                     "generated_by": actor,
                     "created_at": now,
                     "completed_at": now,
+                    **dict.fromkeys(
+                        (
+                            "validation_id",
+                            "submitted_at",
+                            "submitted_by_name",
+                            "approved_by_user_id",
+                            "approved_by_name",
+                            "approved_at",
+                        )
+                    ),
                     "fallback_used": _has_copied_text(sections),
                     "specification": specification,
                 }

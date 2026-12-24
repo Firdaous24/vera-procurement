@@ -173,7 +173,10 @@ class AISpecificationRunStatus(str, Enum):
     IN_PROGRESS = "in_progress"
     GENERATED = "generated"
     REVIEW_REQUIRED = "review_required"
+    SUBMITTED = "submitted"
     APPROVED = "approved"
+    CHANGES_REQUESTED = "changes_requested"
+    REJECTED = "rejected"
     SUPERSEDED = "superseded"
     FAILED = "failed"
 
@@ -210,6 +213,19 @@ class AIGenerationJob(BaseModel):
     specification: MultiPassSpecification | None = None
 
 
+class SpecificationNotReadyError(RuntimeError):
+    """Raised when a version cannot be submitted. The message says why."""
+
+
+class SpecificationSubmittedError(RuntimeError):
+    """Raised when the text cannot change because a decision is expected on it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Une version attend une décision. Le document ne peut pas changer avant."
+        )
+
+
 class AISpecificationRun(BaseModel):
     generation_id: str
     session_id: str
@@ -227,6 +243,13 @@ class AISpecificationRun(BaseModel):
     generated_by: str | None = None
     created_at: str
     completed_at: str | None = None
+    # Written only by the submission and by its decision.
+    validation_id: str | None = None
+    submitted_at: str | None = None
+    submitted_by_name: str | None = None
+    approved_by_user_id: str | None = None
+    approved_by_name: str | None = None
+    approved_at: str | None = None
     specification: MultiPassSpecification | None = None
 
 

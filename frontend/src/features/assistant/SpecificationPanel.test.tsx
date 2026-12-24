@@ -39,10 +39,10 @@ function version(number: number, text: string, changes: Partial<AISpecificationR
   };
 }
 
-let server: { job: AIGenerationJob | null; versions: AISpecificationRun[]; offline: boolean; requests: string[] };
+let server: { job: AIGenerationJob | null; versions: AISpecificationRun[]; offline: boolean; requests: string[]; validation: unknown };
 
 beforeEach(() => {
-  server = { job: null, versions: [], offline: false, requests: [] };
+  server = { job: null, versions: [], offline: false, requests: [], validation: { validation_id: "V-1", status: "pending", decision: null } };
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^.*\/ai\//, "");
     const method = init?.method ?? "GET";
@@ -53,6 +53,11 @@ beforeEach(() => {
     if (path.endsWith("/cancel")) return reply((server.job = { ...running, status: "cancelled" }));
     if (path.startsWith("generations/")) return reply(server.job);
     if (path.startsWith("specifications?")) return reply({ specifications: server.versions });
+    if (path.endsWith("/submit")) {
+      server.versions[0] = { ...server.versions[0], status: "submitted", validation_id: "V-1" };
+      return reply(server.versions[0]);
+    }
+    if (path.endsWith("/validation/V-1")) return reply(server.validation);
     if (path.endsWith("/revisions")) {
       const { changes } = JSON.parse(String(init?.body)) as { changes: Array<{ text?: string }> };
       server.versions = [version(2, changes[0].text ?? "Repris"), ...server.versions];
@@ -148,5 +153,33 @@ describe("SpecificationPanel", () => {
     render(<Harness revision={5} />);
 
     expect(await screen.findByText(/your answers changed after this version/i)).toBeInTheDocument();
+  });
+
+  it("asks for the approval of a version, then freezes it", async () => {
+    server.versions = [version(2, "Texte relu.")];
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "Request approval" }));
+    expect(await screen.findByText(/waiting for a validator/i)).toBeInTheDocument();
+    expect(server.requests).toContain("POST specifications/GEN-2/submit {}");
+    expect(screen.queryByRole("button", { name: "Correct" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request approval" })).not.toBeInTheDocument();
+  });
+
+  it("shows why changes are requested and lets the buyer correct the text", async () => {
+    server.versions = [{ ...version(2, "Texte soumis."), status: "changes_requested", validation_id: "V-1" }];
+    server.validation = {
+      validation_id: "V-1",
+      status: "changes_requested",
+      decision: { status: "changes_requested", decided_by_name: "Nadia", comments: "Précisez la garantie." }
+    };
+    render(<Harness />);
+    expect(await screen.findByText(/Précisez la garantie/)).toHaveTextContent("Changes requested by Nadia");
+    expect(screen.getByRole("button", { name: "Correct" })).toBeEnabled();
+  });
+
+  it("does not submit a version that still holds passages to review", async () => {
+    server.versions = [{ ...version(1, "À relire."), status: "generated" }];
+    render(<Harness />);
+    expect(await screen.findByRole("button", { name: "Request approval" })).toBeDisabled();
   });
 });

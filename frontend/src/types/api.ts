@@ -197,10 +197,25 @@ export type AISpecificationSummary = {
   session_id: string;
   tender_reference: string;
   session_revision: number;
-  status: "in_progress" | "generated" | "review_required" | "approved" | "superseded" | "failed";
+  status:
+    | "in_progress"
+    | "generated"
+    | "review_required"
+    | "submitted"
+    | "approved"
+    | "changes_requested"
+    | "rejected"
+    | "superseded"
+    | "failed";
   version_number: number;
   generated_by: string | null;
   created_at: string;
+  validation_id: string | null;
+  submitted_at: string | null;
+  submitted_by_name: string | null;
+  /** Null when the approval was recorded before approvers were. */
+  approved_by_name: string | null;
+  approved_at: string | null;
 };
 
 export type AISpecificationRun = AISpecificationSummary & { specification: AISpecification | null };
@@ -563,6 +578,7 @@ export type ValidationRecord = {
   decision: {
     status: string;
     decided_by?: string | null;
+    decided_by_name?: string | null;
     comments?: string;
     changes_requested?: string[];
     metadata?: Record<string, unknown>;
@@ -574,7 +590,6 @@ export type ValidationRecord = {
 
 export type ValidationDecisionRequest = {
   status: "approved" | "changes_requested" | "rejected";
-  decided_by: string;
   comments?: string;
   changes_requested?: string[];
   metadata?: Record<string, unknown>;

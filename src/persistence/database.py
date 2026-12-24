@@ -443,6 +443,15 @@ class EVADatabase:
                 )
                 """
             )
+            for column_name in [
+                "validation_id",
+                "submitted_at",
+                "submitted_by_name",
+                "approved_by_user_id",
+                "approved_by_name",
+                "approved_at",
+            ]:
+                _ensure_column(connection, "ai_specification_runs", column_name, "TEXT")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS ai_specification_sections (

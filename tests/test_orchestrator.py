@@ -778,6 +778,7 @@ class CentralEVAOrchestratorTests(unittest.TestCase):
             ValidationDecision(
                 status=ValidationStatus.REJECTED,
                 decided_by="procurement_manager",
+                comments="Offer incomplete.",
             ),
         )
 

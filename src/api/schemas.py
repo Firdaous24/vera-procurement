@@ -400,10 +400,12 @@ class ValidationDecisionPayload(BaseModel):
 
     status: str = Field(
         ...,
-        description="One of pending, approved, changes_requested, rejected",
+        description="One of approved, changes_requested, rejected",
     )
-    decided_by: str = Field(..., min_length=1, description="Human decision-maker")
-    comments: str = Field(default="", description="Decision comments")
+    decided_by: str = Field(
+        default="", description="Ignored: the signed-in person is recorded"
+    )
+    comments: str = Field(default="", max_length=5000, description="Decision comments")
     changes_requested: list[str] = Field(
         default_factory=list,
         description="Requested changes when status is changes_requested",

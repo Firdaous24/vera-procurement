@@ -7,6 +7,7 @@ from dataclasses import asdict
 from typing import Any
 
 from src.validation.models import (
+    SPECIFICATION_VALIDATION,
     ValidationDecision,
     ValidationRecord,
     ValidationRequest,
@@ -27,37 +28,51 @@ class SQLiteValidationRepository:
 
         connection = self._database.connect()
         try:
-            connection.execute(
-                """
-                INSERT INTO validation_records (
-                    validation_id,
-                    status,
-                    request_json,
-                    decision_json,
-                    created_at,
-                    updated_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(validation_id) DO UPDATE SET
-                    status = excluded.status,
-                    request_json = excluded.request_json,
-                    decision_json = excluded.decision_json,
-                    updated_at = excluded.updated_at
-                """,
-                (
-                    record.validation_id,
-                    record.status.value,
-                    json.dumps(_request_to_dict(record.request), sort_keys=True),
-                    (
-                        json.dumps(_decision_to_dict(record.decision), sort_keys=True)
-                        if record.decision is not None
-                        else None
-                    ),
-                    record.created_at,
-                    record.updated_at,
-                ),
-            )
+            write_validation_record(connection, record)
             connection.commit()
+        finally:
+            connection.close()
+
+    def decide(self, record: ValidationRecord) -> bool:
+        """Store the decision of a pending record. False when it already has one.
+
+        The specification version submitted with the request changes in the same
+        transaction, so the version and its request never disagree.
+        """
+
+        decision = record.decision
+        connection = self._database.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            pending = connection.execute(
+                "SELECT 1 FROM validation_records WHERE validation_id = ? AND status = 'pending'",
+                (record.validation_id,),
+            ).fetchone()
+            if pending is None or decision is None:
+                return False
+            write_validation_record(connection, record)
+            if record.request.validation_type == SPECIFICATION_VALIDATION:
+                approved = record.status is ValidationStatus.APPROVED
+                changed = connection.execute(
+                    """
+                    UPDATE ai_specification_runs
+                    SET status = ?, approved_by_user_id = ?, approved_by_name = ?,
+                        approved_at = ?
+                    WHERE generation_id = ? AND validation_id = ? AND status = 'submitted'
+                    """,
+                    (
+                        record.status.value,
+                        decision.decided_by_user_id if approved else None,
+                        (decision.decided_by_name or decision.decided_by) if approved else None,
+                        decision.decided_at if approved else None,
+                        record.request.target_id,
+                        record.validation_id,
+                    ),
+                )
+                if changed.rowcount != 1:
+                    return False
+            connection.commit()
+            return True
         finally:
             connection.close()
 
@@ -80,6 +95,41 @@ class SQLiteValidationRepository:
         if row is None:
             return None
         return _record_from_row(row)
+
+
+def write_validation_record(connection: Any, record: ValidationRecord) -> None:
+    """Insert or update a record inside the caller's transaction."""
+
+    connection.execute(
+        """
+        INSERT INTO validation_records (
+            validation_id,
+            status,
+            request_json,
+            decision_json,
+            created_at,
+            updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(validation_id) DO UPDATE SET
+            status = excluded.status,
+            request_json = excluded.request_json,
+            decision_json = excluded.decision_json,
+            updated_at = excluded.updated_at
+        """,
+        (
+            record.validation_id,
+            record.status.value,
+            json.dumps(_request_to_dict(record.request), sort_keys=True),
+            (
+                json.dumps(_decision_to_dict(record.decision), sort_keys=True)
+                if record.decision is not None
+                else None
+            ),
+            record.created_at,
+            record.updated_at,
+        ),
+    )
 
 
 def _request_to_dict(request: ValidationRequest) -> dict[str, Any]:
@@ -115,6 +165,9 @@ def _record_from_row(row: Any) -> ValidationRecord:
                 comments=decision_data.get("comments", ""),
                 changes_requested=decision_data.get("changes_requested", []),
                 metadata=decision_data.get("metadata", {}),
+                decided_by_user_id=decision_data.get("decided_by_user_id"),
+                decided_by_name=decision_data.get("decided_by_name"),
+                decided_at=decision_data.get("decided_at"),
             )
             if decision_data is not None
             else None

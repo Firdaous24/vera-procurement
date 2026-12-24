@@ -115,9 +115,15 @@ describe("specification files", () => {
   });
 
   it("say that the approver was not recorded for an approved version", () => {
-    const document = buildSpecificationDocument(runWith([{ text: "Texte." }], { status: "approved" }));
+    const run = runWith([{ text: "Texte." }], { status: "approved" });
+    const document = buildSpecificationDocument(run);
 
     expect(document.details).toContainEqual({ label: "Approbateur", value: "Non enregistré" });
+    const known = { ...run, approved_by_name: "Nadia", approved_at: "2026-08-02T10:00:00+00:00" };
+    expect(buildSpecificationDocument(known).details).toContainEqual({
+      label: "Approbateur",
+      value: "Nadia, le 2 août 2026"
+    });
   });
 
   it("keep every word of a long document and of a table row taller than a page", async () => {

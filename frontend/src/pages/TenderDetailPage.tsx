@@ -630,7 +630,6 @@ function ValidationTab({
     try {
       await evaApi.updateValidationDecision(validation.validation_id, {
         status: decision,
-        decided_by: actorValue,
         comments: comments.trim(),
         metadata: { source: "tender_workspace" }
       });

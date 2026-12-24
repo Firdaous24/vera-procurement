@@ -464,7 +464,8 @@ class SeparationOfDutiesTests(AccountTestCase):
         )
         path = f"/procurement/sessions/{session['session_id']}/ai/specifications/G/approve"
         self.assertEqual(self.author.post(path).status_code, 403)
-        self.assertEqual(self.other.post(path).status_code, 200)
+        # Nobody asked for its approval yet.
+        self.assertEqual(self.other.post(path).status_code, 409)
 
 
 class AdministrationTests(AccountTestCase):

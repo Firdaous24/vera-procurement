@@ -5,7 +5,8 @@ import type {
   AIGenerationStartResponse,
   AISpecificationRun,
   AISpecificationSummary,
-  PassageChange
+  PassageChange,
+  ValidationRecord
 } from "../../types/api";
 
 const POLL_INTERVAL_MS = 2000;
@@ -15,16 +16,23 @@ type State = {
   /** Readable versions, newest first. */
   versions: AISpecificationSummary[];
   run: AISpecificationRun | null;
+  /** The request about `run`, with its decision once taken. */
+  validation: ValidationRecord | null;
   busy: boolean;
   /** The writing goes on, but its progress cannot be read for now. */
   connectionLost: boolean;
   error: string;
 };
 
-const empty: State = { job: null, versions: [], run: null, busy: false, connectionLost: false, error: "" };
+const empty: State = { job: null, versions: [], run: null, validation: null, busy: false, connectionLost: false, error: "" };
 
 export function isActive(job: AIGenerationJob | null): boolean {
   return job !== null && ["queued", "running", "reviewing", "rewriting"].includes(job.status);
+}
+
+async function readVersion(sessionId: string, generationId: string) {
+  const run = await evaApi.getSpecification(sessionId, generationId);
+  return { run, validation: run.validation_id ? await evaApi.getValidationRecord(run.validation_id) : null };
 }
 
 /** Follow the writing of a specification and its versions, all kept by the server. */
@@ -46,8 +54,8 @@ export function useSpecification(sessionId: string | null) {
       evaApi.getSpecificationVersions(id)
     ]);
     const versions = specifications.filter((item) => !["in_progress", "failed"].includes(item.status));
-    const run = versions[0] ? await evaApi.getSpecification(id, versions[0].generation_id) : null;
-    if (token === current.current && request === loads.current) setState({ ...empty, job, versions, run });
+    const shown = versions[0] ? await readVersion(id, versions[0].generation_id) : null;
+    if (token === current.current && request === loads.current) setState({ ...empty, job, versions, ...shown });
   }, []);
 
   /** Run one action at a time and show its failure. True when it succeeded. */
@@ -129,8 +137,13 @@ export function useSpecification(sessionId: string | null) {
       }),
     select: (generationId: string) =>
       perform(async (id, token) => {
-        const run = await evaApi.getSpecification(id, generationId);
-        if (token === current.current) setState((value) => ({ ...value, run }));
+        const shown = await readVersion(id, generationId);
+        if (token === current.current) setState((value) => ({ ...value, ...shown }));
+      }),
+    submit: (generationId: string) =>
+      perform(async (id, token) => {
+        await evaApi.submitSpecification(id, generationId);
+        await load(id, token);
       }),
     revise: (generationId: string, changes: PassageChange[]) =>
       perform(async (id, token) => {

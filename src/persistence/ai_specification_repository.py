@@ -15,9 +15,13 @@ from src.ai_brain.models import (
     ExecutionMetric,
     MultiPassSpecification,
     SectionReviewDecision,
+    SpecificationNotReadyError,
     SpecificationSectionDraft,
+    SpecificationSubmittedError,
 )
 from src.persistence.database import EVADatabase
+from src.persistence.validation_repository import write_validation_record
+from src.validation.models import ValidationRecord
 
 
 # Written out for SQL: these jobs have a thread working on them.
@@ -49,14 +53,8 @@ class SQLiteAISpecificationRepository:
             if existing is not None:
                 run = self._run_from_row(existing).model_copy(update={"status": run.status})
             else:
-                latest = connection.execute(
-                    """
-                    SELECT generation_id FROM ai_specification_runs
-                    WHERE session_id = ? AND status != 'failed'
-                    ORDER BY version_number DESC LIMIT 1
-                    """,
-                    (run.session_id,),
-                ).fetchone()
+                self._refuse_if_submitted(connection, run.session_id)
+                latest = self._latest_row(connection, run.session_id)
                 if expected_latest is not None and (
                     latest is None or latest["generation_id"] != expected_latest
                 ):
@@ -77,6 +75,56 @@ class SQLiteAISpecificationRepository:
             return run
         finally:
             connection.close()
+
+    def submit_run(
+        self, run: AISpecificationRun, request: ValidationRecord, *, submitted_by: str
+    ) -> AISpecificationRun:
+        """Freeze the latest version and store its validation request, together."""
+
+        connection = self.database.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            latest = self._latest_row(connection, run.session_id)
+            if (
+                latest is None
+                or latest["generation_id"] != run.generation_id
+                or self._active_job_row(connection, run.session_id) is not None
+            ):
+                raise SpecificationNotReadyError(
+                    "Une version plus récente existe ou est en cours de rédaction."
+                )
+            _require_ready(self._run_from_row(latest))
+            write_validation_record(connection, request)
+            connection.execute(
+                """
+                UPDATE ai_specification_runs
+                SET status = 'submitted', validation_id = ?, submitted_at = ?,
+                    submitted_by_name = ?
+                WHERE generation_id = ?
+                """,
+                (request.validation_id, request.created_at, submitted_by, run.generation_id),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        return self.get_run(run.generation_id)
+
+    def _latest_row(self, connection: Any, session_id: str) -> Any:
+        return connection.execute(
+            """
+            SELECT * FROM ai_specification_runs
+            WHERE session_id = ? AND status != 'failed'
+            ORDER BY version_number DESC LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+
+    def _refuse_if_submitted(self, connection: Any, session_id: str) -> None:
+        if connection.execute(
+            "SELECT 1 FROM ai_specification_runs WHERE session_id = ? AND status = 'submitted'",
+            (session_id,),
+        ).fetchone():
+            raise SpecificationSubmittedError
 
     def complete_run(self, run: AISpecificationRun) -> None:
         """Store a finished version. Older ones stay readable as superseded."""
@@ -199,6 +247,7 @@ class SQLiteAISpecificationRepository:
             active = self._active_job_row(connection, job.session_id)
             if active is not None:
                 return self._job_from_row(active), False
+            self._refuse_if_submitted(connection, job.session_id)
             self._write_job(connection, job)
             connection.commit()
             return job, True
@@ -240,6 +289,7 @@ class SQLiteAISpecificationRepository:
         connection = self.database.connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            self._refuse_if_submitted(connection, job.session_id)
             latest = connection.execute(
                 """
                 SELECT job_id, status, retry_count FROM ai_generation_jobs
@@ -715,6 +765,12 @@ class SQLiteAISpecificationRepository:
             generated_by=row["generated_by"],
             created_at=row["created_at"],
             completed_at=row["completed_at"],
+            validation_id=row["validation_id"],
+            submitted_at=row["submitted_at"],
+            submitted_by_name=row["submitted_by_name"],
+            approved_by_user_id=row["approved_by_user_id"],
+            approved_by_name=row["approved_by_name"],
+            approved_at=row["approved_at"],
             specification=specification,
         )
 
@@ -755,6 +811,33 @@ class SQLiteAISpecificationRepository:
             reviewed_at=row["reviewed_at"],
             specification_version=row["specification_version"],
         )
+
+
+def _require_ready(run: AISpecificationRun) -> None:
+    """Refuse a version nobody should be asked to approve."""
+
+    if run.status is not AISpecificationRunStatus.GENERATED or run.specification is None:
+        raise SpecificationNotReadyError(
+            {
+                AISpecificationRunStatus.IN_PROGRESS: "Cette version est en cours de rédaction.",
+                AISpecificationRunStatus.SUBMITTED: "Cette version attend déjà une décision.",
+                AISpecificationRunStatus.APPROVED: "Cette version est déjà approuvée.",
+                AISpecificationRunStatus.SUPERSEDED: "Cette version a été remplacée.",
+                AISpecificationRunStatus.REVIEW_REQUIRED: "Cette version contient un problème à corriger.",
+                AISpecificationRunStatus.CHANGES_REQUESTED: "Corrigez le document avant de le soumettre de nouveau.",
+                AISpecificationRunStatus.REJECTED: "Cette version a été refusée. Corrigez-la avant de la soumettre de nouveau.",
+            }.get(run.status, "Cette version n'a pas de texte.")
+        )
+    sections = run.specification.sections
+    written = {section.section_type for section in sections}
+    missing = [title for kind, title in SECTION_TITLES.items() if kind not in written]
+    if missing:
+        raise SpecificationNotReadyError(f"Sections absentes : {', '.join(missing)}.")
+    to_review = sum(
+        paragraph.needs_review for section in sections for paragraph in section.paragraphs
+    )
+    if to_review:
+        raise SpecificationNotReadyError(f"Passages encore à vérifier : {to_review}.")
 
 
 def ai_specification_run_summary(run: AISpecificationRun) -> dict[str, Any]:

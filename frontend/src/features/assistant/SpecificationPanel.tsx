@@ -1,6 +1,7 @@
-import { Download, Save } from "lucide-react";
+import { Download, Save, Send } from "lucide-react";
 import { useState } from "react";
 import { evaApi } from "../../api/client";
+import { usePermission } from "../../auth/AuthContext";
 import type { AIGenerationJob, AISpecificationParagraph, GeneratedTenderSaveResponse, PassageChange } from "../../types/api";
 import {
   buildSpecificationDocument,
@@ -114,7 +115,10 @@ function Document({ specification, outdated }: { specification: SpecificationSta
   const [problem, setProblem] = useState("");
   const document = buildSpecificationDocument(run);
   const isLatest = versions[0]?.generation_id === run.generation_id;
-  const canChange = isLatest && !active && !busy;
+  const waiting = run.status === "submitted";
+  const canChange = isLatest && !active && !busy && !waiting;
+  const canSubmit = usePermission("validation.request");
+  const validation = specification.validation;
   const paragraphs = new Map(
     run.specification!.sections.flatMap((section) => section.paragraphs).map((item) => [item.paragraph_id, item])
   );
@@ -185,6 +189,16 @@ function Document({ specification, outdated }: { specification: SpecificationSta
           <Save size={16} aria-hidden="true" />
           {saving ? "Saving..." : "Save as Tender"}
         </button>
+        {canSubmit && run.status === "generated" ? (
+          <button
+            type="button"
+            disabled={!canChange || toReview > 0}
+            onClick={() => void specification.submit(run.generation_id)}
+          >
+            <Send size={16} aria-hidden="true" />
+            Request approval
+          </button>
+        ) : null}
       </div>
       {problem ? (
         <p className="form-error" role="alert">
@@ -195,6 +209,20 @@ function Document({ specification, outdated }: { specification: SpecificationSta
         <p className="specification-hint">
           Your answers changed after this version was written. Generate the specification again to include them.
         </p>
+      ) : null}
+      {waiting ? (
+        <p className="specification-hint" role="status">
+          This version is waiting for a validator. It cannot change until a decision is recorded.
+        </p>
+      ) : null}
+      {validation?.decision && validation.status !== "approved" ? (
+        <div className="save-status notice warning">
+          <p>
+            <strong>{validation.status === "rejected" ? "Rejected" : "Changes requested"}</strong> by{" "}
+            {validation.decision.decided_by_name ?? validation.decision.decided_by}: {validation.decision.comments}
+          </p>
+          {isLatest ? <p>Correct the document, then request approval of the new version.</p> : null}
+        </div>
       ) : null}
       {!isLatest ? (
         <p className="specification-hint">This is an older version. It can be read and downloaded, not changed.</p>
@@ -235,7 +263,7 @@ function Document({ specification, outdated }: { specification: SpecificationSta
                 key={passage.id}
                 passage={passage}
                 paragraph={paragraphs.get(passage.id)!}
-                editable={isLatest && !active}
+                editable={isLatest && !active && !waiting}
                 disabled={!canChange}
                 onChange={(change) => specification.revise(run.generation_id, [change])}
               />
