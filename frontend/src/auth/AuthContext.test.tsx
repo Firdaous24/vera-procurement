@@ -61,7 +61,7 @@ describe("AuthProvider", () => {
     await userEvent.type(screen.getByLabelText("Mot de passe"), "wrong");
     await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("L'adresse ou le mot de passe est incorrect.");
     expect(screen.getByLabelText("Mot de passe")).toHaveValue("");
   });
 

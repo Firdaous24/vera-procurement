@@ -125,15 +125,6 @@ export function AppLayout() {
   );
 }
 
-/** A screen that still has its former look, inside the new frame. */
-export function FormerScreen() {
-  return (
-    <div className="former">
-      <Outlet />
-    </div>
-  );
-}
-
 /** A button that unfolds a short list. Escape, a choice or a click elsewhere closes it. */
 function Popover({
   label,

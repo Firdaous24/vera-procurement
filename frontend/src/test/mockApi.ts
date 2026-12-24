@@ -1,8 +1,6 @@
 import type {
   ActionItem,
   ActionList,
-  ManagedActionDashboard,
-  ManagedActionsResponse,
   AIGenerationJob,
   Dossier,
   DossierList,
@@ -10,40 +8,17 @@ import type {
   HomeTask,
   AISpecification,
   AISpecificationRun,
-  EVAAIResponse,
   EVACentralWorkflowState,
   EVAWorkflowEventsResponse,
   GmailAwardRecommendation,
   GmailSupplierComparison,
   GmailSupplierEvaluationListResponse,
   GmailSupplierResponseListResponse,
-  TenderActionAuditTimeline,
-  TenderAuditResponse,
   TenderLifecycleSummary,
   TenderLifecycleTrace,
-  TenderSLAResponse,
   TenderRegistryResponse,
   ValidationRecord
 } from "../types/api";
-
-export const aiResponseFixture: EVAAIResponse = {
-  metadata: {
-    request_id: "REQ-AI-001",
-    operation: "generate_specification_draft",
-    created_at: "2026-07-23T12:00:00+00:00",
-    input_text: "Need laptops",
-    retrieval_method: "retrieve_complete_procurement_context",
-    prompt_type: "specification_generation"
-  },
-  generated_text:
-    "Specification draft\n\n1. Scope: Supply enterprise laptops.\n2. Warranty: Minimum three years.\n3. Evaluation: Price, compliance, delivery, and support.",
-  llm_response: {
-    provider: "mock",
-    model: "mock-model"
-  },
-  source_ids: ["PN1001", "TPL_IT_HARDWARE"],
-  confidence_score: 0.82
-};
 
 export const specificationFixture: AISpecification = {
   session_id: "SESSION-BACKEND",
@@ -143,48 +118,6 @@ export const aiGenerationJobFixture: AIGenerationJob = {
   sections: [{ section_type: "technical_requirements", title: "Exigences techniques" }]
 };
 
-export const dashboardFixture: ManagedActionDashboard = {
-  total_managed_actions: 3,
-  open_actions: 1,
-  acknowledged_actions: 1,
-  completed_actions: 1,
-  dismissed_actions: 0,
-  overdue_actions: 1,
-  actions_by_priority: { critical: 1, high: 2, medium: 0, low: 0 },
-  actions_by_category: { review_validation: 1, record_final_decision: 1 },
-  actions_by_assignee: { buyer_1: 2, unassigned: 1 },
-  actions_by_role: { buyer: 2, unassigned: 1 },
-  actions_by_tender: { "RFP-2026-IT": 2, "RFP-2026-FAC": 1 },
-  upcoming_due_actions: []
-};
-
-export const actionsFixture: ManagedActionsResponse = {
-  actions: [
-    {
-      action_id: "RFP-2026-IT:review_validation",
-      tender_reference: "RFP-2026-IT",
-      action_type: "review_validation",
-      priority: "high",
-      lifecycle_status: "pending_validation",
-      state: "open",
-      assigned_to: "buyer_1",
-      assigned_role: "buyer",
-      acknowledged_by: null,
-      acknowledged_at: null,
-      resolution_note: "",
-      created_at: "2026-07-20T09:00:00+00:00",
-      updated_at: "2026-07-20T09:00:00+00:00",
-      source_pipeline_run_id: "PIPE-001",
-      validation_id: "VAL-001",
-      metadata: { due_at: "2026-07-21T09:00:00+00:00" },
-      sla_status: "warning",
-      escalation_level: 0,
-      due_at: "2026-07-21T09:00:00+00:00"
-    }
-  ],
-  pagination: { limit: 20, offset: 0, returned: 1, total: 1, has_more: false }
-};
-
 const procurementSessionFixture = {
   session_id: "SESSION-BACKEND",
   user_id: "local_user",
@@ -204,37 +137,6 @@ const procurementSessionFixture = {
   revision_number: 2,
   created_at: "2026-07-30T00:00:00+00:00",
   updated_at: "2026-07-30T00:00:00+00:00"
-};
-
-export const slaFixture: TenderSLAResponse = {
-  slas: [
-    {
-      action_id: "RFP-2026-IT:review_validation",
-      tender_reference: "RFP-2026-IT",
-      priority: "high",
-      action_type: "review_validation",
-      sla_policy_id: "SLA_DEFAULT_HIGH",
-      created_at: "2026-07-20T09:00:00+00:00",
-      due_at: "2026-07-21T09:00:00+00:00",
-      status: "warning",
-      breached_at: null,
-      completed_at: null,
-      remaining_seconds: 3600,
-      elapsed_seconds: 82800,
-      escalation_level: 0
-    }
-  ],
-  summary: {
-    total_sla_records: 1,
-    healthy: 0,
-    warning: 1,
-    breached: 0,
-    completed: 0,
-    average_remaining_hours: 1,
-    average_overdue_hours: null,
-    highest_escalation_level: 0
-  },
-  pagination: { limit: 20, offset: 0, returned: 1, total: 1, has_more: false }
 };
 
 export function dossier(changes: Partial<Dossier> = {}): Dossier {
@@ -657,47 +559,6 @@ export const tenderTraceFixture: TenderLifecycleTrace = {
   final_decision: null
 };
 
-export const actionAuditFixture: TenderActionAuditTimeline = {
-  action_id: "RFP-2026-IT:review_validation",
-  tender_reference: "RFP-2026-IT",
-  events: [
-    {
-      audit_event_id: "AUD-001",
-      action_id: "RFP-2026-IT:review_validation",
-      tender_reference: "RFP-2026-IT",
-      event_type: "action_generated",
-      performed_by: "system",
-      performed_role: null,
-      created_at: "2026-07-20T09:00:00+00:00",
-      sequence: 1,
-      payload: { lifecycle_status: "pending_validation" }
-    },
-    {
-      audit_event_id: "AUD-002",
-      action_id: "RFP-2026-IT:review_validation",
-      tender_reference: "RFP-2026-IT",
-      event_type: "action_acknowledged",
-      performed_by: "buyer_1",
-      performed_role: "buyer",
-      created_at: "2026-07-20T10:00:00+00:00",
-      sequence: 2,
-      payload: { old_state: "open", new_state: "acknowledged" }
-    }
-  ]
-};
-
-export const tenderAuditFixture: TenderAuditResponse = {
-  tender_reference: "RFP-2026-IT",
-  timelines: [
-    actionAuditFixture,
-    {
-      action_id: "RFP-2026-IT:record_final_decision",
-      tender_reference: "RFP-2026-IT",
-      events: []
-    }
-  ]
-};
-
 export const actionItem: ActionItem = {
   action_id: "RFP-2026-IT:review_validation",
   action_type: "review_validation",
@@ -740,23 +601,14 @@ export function mockFetch() {
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    if (url.includes("/eva/analyze-need") && method === "POST") {
-      return response({
-        ...aiResponseFixture,
-        metadata: {
-          ...aiResponseFixture.metadata,
-          request_id: "REQ-ANALYSIS-001",
-          operation: "analyze_purchasing_need",
-          prompt_type: "purchasing_need_analysis"
-        },
-        generated_text: "EVA analysis: the request is complete enough to draft a specification."
-      });
-    }
     if (url.includes("/home?")) {
       return response(homeFixture);
     }
     if (url.includes("/tenders/actions/overview")) {
       return response(actionList([actionItem]));
+    }
+    if (url.endsWith("/audit") && url.includes("/tenders/actions/managed/")) {
+      return response({ action_id: actionItem.action_id, tender_reference: actionItem.tender_reference, events: [] });
     }
     if (url.includes("/tenders/overview")) {
       return response(dossiersFixture);
@@ -782,15 +634,6 @@ export function mockFetch() {
         audit_events: []
       });
     }
-    if (url.includes("/procurement/sessions/SESSION-BACKEND/skip") && method === "POST") {
-      return response({
-        session: procurementSessionFixture,
-        next_question_id: null,
-        next_question: null,
-        agents_run: ["clarification"],
-        audit_events: []
-      });
-    }
     if (url.endsWith("/SESSION-BACKEND/ai/generations")) {
       if (method === "POST") written = true;
       return response(method === "POST" ? aiGenerationJobFixture : { job: written ? aiGenerationJobFixture : null });
@@ -812,9 +655,6 @@ export function mockFetch() {
           status: "started"
         }
       });
-    }
-    if (url.includes("/tenders/actions/managed/dashboard")) {
-      return response(dashboardFixture);
     }
     if (url.includes("/tenders/RFP-MISSING/")) {
       return response({ detail: "Tender not found" }, 404);
@@ -912,48 +752,6 @@ export function mockFetch() {
     }
     if (url.includes("/eva/workflows/EVA-WF-001")) {
       return response(workflowFixture);
-    }
-    if (url.includes("/tenders/actions/managed/sla")) {
-      return response(slaFixture);
-    }
-    if (url.includes("/tenders/actions/managed/RFP-2026-IT%3Areview_validation/audit")) {
-      return response(actionAuditFixture);
-    }
-    if (url.includes("/tenders/actions/managed/RFP-2026-IT%3Areview_validation/sla")) {
-      return response(slaFixture.slas[0]);
-    }
-    if (
-      url.includes("/tenders/actions/managed/RFP-2026-IT%3Areview_validation/") &&
-      method === "POST"
-    ) {
-      return response({
-        ...actionsFixture.actions[0],
-        state: url.includes("/resolve")
-          ? "resolved"
-          : url.includes("/dismiss")
-            ? "dismissed"
-            : url.includes("/start")
-              ? "in_progress"
-              : url.includes("/acknowledge")
-                ? "acknowledged"
-                : actionsFixture.actions[0].state,
-        updated_at: "2026-07-20T11:00:00+00:00"
-      });
-    }
-    if (url.includes("/tenders/actions/managed/RFP-2026-IT%3Areview_validation")) {
-      return response(actionsFixture.actions[0]);
-    }
-    if (url.includes("/tenders/actions/managed/missing/audit")) {
-      return response({ detail: "Action not found" }, 404);
-    }
-    if (url.includes("/tenders/actions/managed/missing")) {
-      return response({ detail: "Action not found" }, 404);
-    }
-    if (url.includes("/tenders/actions/managed")) {
-      return response(actionsFixture);
-    }
-    if (url.includes("/tenders/RFP-2026-IT/audit")) {
-      return response(tenderAuditFixture);
     }
     if (url.includes("/tenders/RFP-MISSING/audit")) {
       return response({ detail: "Tender audit not found" }, 404);

@@ -3,28 +3,6 @@ export type ApiEnvelope<T> = {
   data: T;
 };
 
-export type EVAAIResponse = {
-  metadata: {
-    request_id: string;
-    operation: string;
-    created_at: string;
-    input_text: string;
-    retrieval_method: string;
-    prompt_type: string;
-  };
-  generated_text: string;
-  llm_response?: {
-    provider: string;
-    model: string;
-    usage?: Record<string, unknown>;
-    latency?: number;
-    timestamp?: string;
-  };
-  source_ids: string[];
-  confidence_score: number;
-  metadata_extra?: Record<string, unknown>;
-};
-
 export type GeneratedTenderSaveResponse = {
   tender_reference: string;
   pipeline_run_id: string;
@@ -90,13 +68,6 @@ export type ProcurementSessionResult = {
   next_question: string | null;
   agents_run: string[];
   audit_events: Array<Record<string, unknown>>;
-};
-
-export type ProcurementGenerationResult = {
-  session: ProcurementSession;
-  generation_allowed: boolean;
-  blocking_reasons: ProcurementGenerationBlocker[];
-  specification: Record<string, unknown> | null;
 };
 
 export type AIGenerationBlocker = ProcurementGenerationBlocker;
@@ -305,52 +276,6 @@ export type ActionList = {
   pagination: Pagination;
 };
 
-export type ManagedActionsResponse = {
-  actions: ManagedAction[];
-  pagination: Pagination;
-};
-
-export type ManagedActionDashboard = {
-  total_managed_actions: number;
-  open_actions: number;
-  acknowledged_actions: number;
-  completed_actions: number;
-  dismissed_actions: number;
-  overdue_actions: number;
-  actions_by_priority: Record<string, number>;
-  actions_by_category: Record<string, number>;
-  actions_by_assignee: Record<string, number>;
-  actions_by_role: Record<string, number>;
-  actions_by_tender: Record<string, number>;
-  upcoming_due_actions: Array<{
-    action_id: string;
-    tender_reference: string;
-    action_type: string;
-    priority: TenderActionPriority;
-    state: TenderActionState;
-    assigned_to: string | null;
-    assigned_role: string | null;
-    due_at: string;
-    updated_at: string;
-  }>;
-};
-
-export type TenderSLA = {
-  action_id: string;
-  tender_reference: string;
-  priority: TenderActionPriority;
-  action_type: string;
-  sla_policy_id: string;
-  created_at: string;
-  due_at: string;
-  status: TenderSLAStatus;
-  breached_at: string | null;
-  completed_at: string | null;
-  remaining_seconds: number;
-  elapsed_seconds: number;
-  escalation_level: number;
-};
-
 export type TenderActionAssignRequest = {
   assigned_to?: string | null;
   assigned_role?: string | null;
@@ -362,23 +287,6 @@ export type TenderActionAcknowledgeRequest = {
 
 export type TenderActionResolutionRequest = {
   resolution_note: string;
-};
-
-export type TenderSLASummary = {
-  total_sla_records: number;
-  healthy: number;
-  warning: number;
-  breached: number;
-  completed: number;
-  average_remaining_hours: number | null;
-  average_overdue_hours: number | null;
-  highest_escalation_level: number;
-};
-
-export type TenderSLAResponse = {
-  slas: TenderSLA[];
-  summary: TenderSLASummary;
-  pagination: Pagination;
 };
 
 export type TenderRegistryItem = {

@@ -1,3 +1,5 @@
+import { serverText } from "../serverTexts";
+import { texts } from "../texts";
 import type {
   ActionList,
   ApiEnvelope,
@@ -10,7 +12,6 @@ import type {
   AwardDecisionRequest,
   ConnectionState,
   DossierList,
-  EVAAIResponse,
   EVACentralWorkflowState,
   EVAWorkflowEventsResponse,
   GeneratedTenderSaveResponse,
@@ -20,13 +21,10 @@ import type {
   GmailSupplierResponseListResponse,
   GmailSupplierResponseTenderAssignmentResponse,
   Home,
-  ManagedActionDashboard,
   ManagedAction,
-  ManagedActionsResponse,
   PassageChange,
   QueryValue,
   ProcurementDraft,
-  ProcurementGenerationResult,
   ProcurementSessionResult,
   TenderActionAcknowledgeRequest,
   TenderActionAuditTimeline,
@@ -35,8 +33,6 @@ import type {
   TenderAuditResponse,
   TenderLifecycleSummary,
   TenderLifecycleTrace,
-  TenderSLA,
-  TenderSLAResponse,
   TenderRegistryResponse,
   ValidationDecisionRequest,
   ValidationRecord
@@ -80,104 +76,40 @@ export function buildQuery(params: Record<string, QueryValue>): string {
   return query ? `?${query}` : "";
 }
 
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(`${baseUrl}${path}`, { credentials: "include", ...init });
+  if (response.ok) return response;
+  if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  // Details that are not a sentence describe the request, not something to tell the user.
+  const detail = typeof body?.detail === "string" ? serverText(body.detail) : texts.common.refused(response.status);
+  throw new ApiError(detail, response.status);
+}
+
 async function get<T>(path: string, params: Record<string, QueryValue> = {}): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
-    credentials: "include",
-    headers: { Accept: "application/json" }
-  });
-
-  let body: unknown = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-
-  if (!response.ok) {
-    if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
-    const detail =
-      typeof body === "object" && body !== null && "detail" in body
-        ? String((body as { detail: unknown }).detail)
-        : `Request failed with status ${response.status}`;
-    throw new ApiError(detail, response.status);
-  }
-
-  return (body as ApiEnvelope<T>).data;
+  const response = await send(`${path}${buildQuery(params)}`, { headers: { Accept: "application/json" } });
+  return ((await response.json()) as ApiEnvelope<T>).data;
 }
 
 /** Read a file that only signed-in people may download. */
 async function getFile(path: string, params: Record<string, QueryValue> = {}): Promise<Blob> {
-  const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, { credentials: "include" });
-  if (!response.ok) {
-    if (response.status === 401) notifySessionExpired();
-    throw new ApiError(`Request failed with status ${response.status}`, response.status);
-  }
-  return response.blob();
+  return (await send(`${path}${buildQuery(params)}`)).blob();
 }
 
-async function post<T>(path: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: "POST",
-    credentials: "include",
-    signal: options.signal,
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...getCsrfHeaders()
-    },
+type Options = { signal?: AbortSignal };
+
+async function write<T>(method: "POST" | "PATCH", path: string, body: unknown, { signal }: Options = {}): Promise<T> {
+  const response = await send(path, {
+    method,
+    signal,
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...getCsrfHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-
-  let responseBody: unknown = null;
-  try {
-    responseBody = await response.json();
-  } catch {
-    responseBody = null;
-  }
-
-  if (!response.ok) {
-    if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
-    const detail =
-      typeof responseBody === "object" && responseBody !== null && "detail" in responseBody
-        ? String((responseBody as { detail: unknown }).detail)
-        : `Request failed with status ${response.status}`;
-    throw new ApiError(detail, response.status);
-  }
-
-  return (responseBody as ApiEnvelope<T>).data;
+  return ((await response.json()) as ApiEnvelope<T>).data;
 }
 
-async function patch<T>(path: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: "PATCH",
-    credentials: "include",
-    signal: options.signal,
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...getCsrfHeaders()
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-
-  let responseBody: unknown = null;
-  try {
-    responseBody = await response.json();
-  } catch {
-    responseBody = null;
-  }
-
-  if (!response.ok) {
-    if (response.status === 401 && path !== "/auth/login") notifySessionExpired();
-    const detail =
-      typeof responseBody === "object" && responseBody !== null && "detail" in responseBody
-        ? JSON.stringify((responseBody as { detail: unknown }).detail)
-        : `Request failed with status ${response.status}`;
-    throw new ApiError(detail, response.status);
-  }
-
-  return (responseBody as ApiEnvelope<T>).data;
-}
+const post = <T>(path: string, body?: unknown, options?: Options) => write<T>("POST", path, body, options);
+const patch = <T>(path: string, body?: unknown, options?: Options) => write<T>("PATCH", path, body, options);
 
 function aiPath(sessionId: string): string {
   return `/procurement/sessions/${encodeURIComponent(sessionId)}/ai`;
@@ -211,30 +143,11 @@ export const evaApi = {
   gmailConsentAddress: `${baseUrl}/integrations/gmail/oauth/authorize`,
   followGmail: () => post<unknown>("/integrations/gmail/watch"),
   getConnections: () => get<{ connections: ConnectionState[] }>("/integrations/status"),
-  analyzeNeed: (text: string, options: { signal?: AbortSignal } = {}) =>
-    post<EVAAIResponse>("/eva/analyze-need", { text }, options),
-  compareSuppliers: (text: string) => post<EVAAIResponse>("/eva/compare-suppliers", { text }),
-  generateRecommendation: (text: string) =>
-    post<EVAAIResponse>("/eva/generate-recommendation", { text }),
   createProcurementSession: (body: { idempotency_key?: string } = {}) =>
     post<ProcurementSessionResult>("/procurement/sessions", body),
   getProcurementDrafts: () => get<{ drafts: ProcurementDraft[] }>("/procurement/drafts"),
   getProcurementSession: (sessionId: string) =>
     get<ProcurementSessionResult["session"]>(`/procurement/sessions/${encodeURIComponent(sessionId)}`),
-  updateProcurementAnswer: (
-    sessionId: string,
-    body: {
-      expected_revision: number;
-      changed_question_id: string;
-      answer: string;
-      action: "answer_submitted" | "answer_edited";
-      idempotency_key?: string;
-    }
-  ) =>
-    patch<ProcurementSessionResult>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/answers`,
-      body
-    ),
   updateProcurementAnswers: (
     sessionId: string,
     body: {
@@ -250,26 +163,6 @@ export const evaApi = {
   ) =>
     patch<ProcurementSessionResult>(
       `/procurement/sessions/${encodeURIComponent(sessionId)}/answers/batch`,
-      body
-    ),
-  skipProcurementQuestion: (
-    sessionId: string,
-    body: {
-      expected_revision: number;
-      question_id: string;
-      idempotency_key?: string;
-    }
-  ) =>
-    post<ProcurementSessionResult>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/skip`,
-      body
-    ),
-  generateProcurementSession: (
-    sessionId: string,
-    body: { expected_revision: number; idempotency_key?: string }
-  ) =>
-    post<ProcurementGenerationResult>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/generate`,
       body
     ),
   startAIGeneration: (sessionId: string) =>
@@ -306,7 +199,6 @@ export const evaApi = {
   /** The server reads the text of this version from its database. */
   saveGeneratedTender: (body: { session_id: string; generation_id: string }) =>
     post<GeneratedTenderSaveResponse>("/tenders/generated-specification", body),
-  getDashboard: () => get<ManagedActionDashboard>("/tenders/actions/managed/dashboard"),
   getTenders: (params: Record<string, QueryValue>) =>
     get<TenderRegistryResponse>("/tenders", params),
   getTenderLifecycle: (tenderReference: string) =>
@@ -348,14 +240,6 @@ export const evaApi = {
     get<EVAWorkflowEventsResponse>(`/eva/workflows/${encodeURIComponent(workflowId)}/events`),
   resumeWorkflow: (workflowId: string, body: Record<string, unknown>) =>
     post<EVACentralWorkflowState>(`/eva/workflows/${encodeURIComponent(workflowId)}/resume`, body),
-  getManagedActions: (params: Record<string, QueryValue>) =>
-    get<ManagedActionsResponse>("/tenders/actions/managed", params),
-  getManagedAction: (actionId: string) =>
-    get<ManagedAction>(`/tenders/actions/managed/${encodeURIComponent(actionId)}`),
-  getManagedActionSLA: (actionId: string) =>
-    get<TenderSLA>(`/tenders/actions/managed/${encodeURIComponent(actionId)}/sla`),
-  getSLAs: (params: Record<string, QueryValue>) =>
-    get<TenderSLAResponse>("/tenders/actions/managed/sla", params),
   getActionAudit: (actionId: string) =>
     get<TenderActionAuditTimeline>(
       `/tenders/actions/managed/${encodeURIComponent(actionId)}/audit`

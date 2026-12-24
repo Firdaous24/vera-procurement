@@ -24,4 +24,10 @@ describe("texts of the server", () => {
     expect(durationText("10 business days")).toBe("10 jours ouvrés");
     expect(durationText("sous huitaine")).toBe("sous huitaine");
   });
+
+  it("explains a refusal of the server", () => {
+    expect(serverText("At least one active administrator is required.")).toBe("Il faut garder au moins un administrateur actif.");
+    expect(serverText("Password must contain 12 to 128 characters.")).toBe("Le mot de passe doit contenir de 12 à 128 caractères.");
+    expect(serverText("Cannot start a resolved action.")).toBe("L'état de cette action a changé. Rechargez la page.");
+  });
 });

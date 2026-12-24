@@ -6,6 +6,8 @@ import { problems } from "./readable";
 const screens: Array<[login: string, address: string, heading: string | RegExp]> = [
   ["cumul", "/", "Accueil"],
   ["admin", "/", "Accueil"],
+  ["acheteur", "/", "Accueil"],
+  ["validateur", "/", "Accueil"],
   ["cumul", "/admin/tenders", "Appels d'offres"],
   ["cumul", "/assistant", "Que voulez-vous acheter, et pour qui ?"],
   ["cumul", "/account", "Mon compte"],

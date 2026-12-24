@@ -11,7 +11,11 @@ export const texts = {
     next: "Page suivante",
     page: (page: number, pages: number) => `Page ${page} sur ${pages}`,
     offline: "Le serveur ne répond pas. Réessayez dans un instant.",
-    unknownError: "La demande n'a pas abouti."
+    unknownError: "La demande n'a pas abouti.",
+    refused: (status: number) =>
+      status >= 500
+        ? `Le serveur a rencontré un problème (erreur ${status}). Réessayez dans un instant.`
+        : `La demande n'a pas été acceptée (erreur ${status}).`
   },
   menu: {
     label: "Menu principal",

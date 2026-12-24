@@ -1,5 +1,4 @@
-/* Shared by every redesigned screen. All rules live under .v, so that they
-   never reach a screen that still has its former look. */
+/* Shared by every screen. All rules live under .v. */
 html {
   background: var(--page);
   color-scheme: light;
@@ -28,10 +27,6 @@ body {
 .shell > main {
   padding: 0;
   overflow: auto;
-}
-/* A screen that has not been redesigned yet scrolls inside the new frame. */
-.former {
-  padding: 18px 32px 32px;
 }
 
 .v {
@@ -1407,9 +1402,6 @@ body {
   .shell {
     height: auto;
     min-height: 100dvh;
-  }
-  .former {
-    padding: 12px 16px 24px;
   }
 }
 

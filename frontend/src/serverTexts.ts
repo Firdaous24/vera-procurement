@@ -40,6 +40,44 @@ const criteria: Record<string, string> = {
 };
 
 const sentences: Record<string, string> = {
+  // Accounts and rights
+  "Incorrect email or password.": "L'adresse ou le mot de passe est incorrect.",
+  "Authentication is required.": "Connectez-vous pour continuer.",
+  "Your session has expired.": "Votre session a expiré. Reconnectez-vous.",
+  "Current password is incorrect.": "Le mot de passe actuel est incorrect.",
+  "Choose a password different from the current one.": "Choisissez un mot de passe différent de l'actuel.",
+  "Password is too repetitive.": "Ce mot de passe répète trop les mêmes caractères.",
+  "Password must not contain your email name.": "Le mot de passe ne doit pas contenir le début de votre adresse e-mail.",
+  "Enter a valid email address.": "Saisissez une adresse e-mail valide.",
+  "An account already uses this email.": "Un compte utilise déjà cette adresse e-mail.",
+  "Account not found.": "Ce compte n'existe plus.",
+  "You cannot deactivate your own account.": "Vous ne pouvez pas désactiver votre propre compte.",
+  "Use the change password form for your own account.": "Changez votre propre mot de passe depuis la page Mon compte.",
+  "At least one active administrator is required.": "Il faut garder au moins un administrateur actif.",
+  "Too many attempts. Try again in 15 minutes.": "Trop d'essais. Réessayez dans 15 minutes.",
+  "Name must contain 1 to 100 characters.": "Le nom doit contenir de 1 à 100 caractères.",
+  "Unknown role.": "Ce rôle n'existe pas.",
+  "Select at least one role.": "Choisissez au moins un rôle.",
+  "Insufficient permission.": "Vos rôles ne permettent pas cette opération.",
+  "Request origin is not allowed.": "Cette adresse n'est pas autorisée par le serveur.",
+  "Invalid or missing CSRF token.": "La page est ouverte depuis trop longtemps. Rechargez-la.",
+  // Writing and saving
+  "Only the person who created this tender can change it.": "Seule la personne qui a créé ce dossier peut le modifier.",
+  "Submit the specification version to request its approval.": "Soumettez d'abord cette version à la validation.",
+  "Only the latest finished version can be saved as a tender.": "Seule la dernière version terminée peut être enregistrée.",
+  "A newer version of this specification exists.": "Une version plus récente de ce texte existe.",
+  "The configured LLM provider could not complete the request.": "L'assistant de rédaction n'a pas répondu. Réessayez dans un instant.",
+  "A critical risk has no mitigation.": "Un risque critique n'a pas de réponse prévue.",
+  "Tender reference not found.": "Cet appel d'offres est introuvable.",
+  // Actions
+  "Only open actions can be acknowledged.": "Cette action est déjà prise en compte ou terminée.",
+  "Action was already acknowledged by a different user.": "Une autre personne s'occupe déjà de cette action.",
+  // Gmail
+  "Gmail authorization failed. Reconnect Gmail OAuth and try again.": "L'accord Gmail n'est plus valable. Renouvelez-le.",
+  "Gmail API is temporarily unavailable. Try again later.": "Gmail ne répond pas. Réessayez plus tard.",
+  "Gmail API is temporarily unreachable. Try again later.": "Gmail ne répond pas. Réessayez plus tard.",
+  "Gmail rate limit reached. Try again later.": "Gmail a reçu trop de demandes. Réessayez plus tard.",
+  "Gmail returned an unreadable response. Try again later.": "La réponse de Gmail est illisible. Réessayez plus tard.",
   // Reading of the offers
   "Conflicting currencies were detected; currency was left missing.": "Plusieurs devises ont été trouvées. La devise n'a pas été retenue.",
   "Ambiguous amount format was skipped.": "Un montant était écrit de façon ambiguë. Il n'a pas été retenu.",
@@ -115,6 +153,10 @@ const states: Record<string, string> = {
 };
 
 const patterns: Array<[RegExp, (...parts: string[]) => string]> = [
+  [/^Password must contain (\d+) to (\d+) characters\.$/, (least, most) => `Le mot de passe doit contenir de ${least} à ${most} caractères.`],
+  [/^Cannot \w+ (?:a \w+ action|action from state \w+)\.$/, () => "L'état de cette action a changé. Rechargez la page."],
+  [/^Tender action not found/, () => "Cette action n'existe plus."],
+  [/^Missing Gmail OAuth configuration/, () => "Les réglages de Gmail manquent sur le serveur."],
   [/^Price comparison was skipped/, () => "Les prix ne sont pas comparables : un prix manque ou les devises sont différentes."],
   [/^Conflicting (\w+) values were detected; field was left missing\.$/, (name) => `Plusieurs valeurs trouvées pour « ${fieldName(name)} ». Aucune n'a été retenue.`],
   [/^Attachment (.+) was skipped: \w+\.$/, (name) => `La pièce jointe ${name} n'a pas été lue.`],
