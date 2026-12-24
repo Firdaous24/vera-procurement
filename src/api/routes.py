@@ -7,6 +7,7 @@ import os
 import uuid
 import base64
 import urllib.parse
+from collections.abc import Iterator
 from dataclasses import asdict, is_dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
@@ -24,6 +25,7 @@ from src.auth import (
     get_current_principal,
     require_permission,
 )
+from src.auth.dependencies import get_account_service
 from src.ai_brain import (
     AIGenerationInvalidStateError,
     AIGenerationJob,
@@ -52,6 +54,7 @@ from src.decision import (
 from src.evaluation import SupplierEvaluationService
 from src.graph.graph_repository import Neo4jGraphRepository
 from src.graph.neo4j_client import Neo4jClient
+from src.integrations.connection_status import read_connections
 from src.integrations.gmail import (
     GmailAPIMailboxRepository,
     GmailDocumentExtractionConfigurationError,
@@ -156,6 +159,7 @@ from src.persistence import (
     SQLiteTenderActionAuditRepository,
     SQLiteTenderActionRepository,
     SQLiteTenderActionReminderRepository,
+    SQLiteTenderFactsRepository,
     SQLiteTenderSLARepository,
     SQLiteValidationRepository,
     ai_generation_job_to_dict,
@@ -252,6 +256,14 @@ from src.tender import (
     tender_registry_result_to_dict,
     tender_resolution_result_to_dict,
 )
+from src.tender.home_service import HomeReader, HomeService
+from src.tender.overview_service import (
+    DossierFilters,
+    DueFilter,
+    SortKey,
+    TenderOverviewService,
+)
+from src.tender.stages import TenderStage
 from src.validation import (
     ApprovalListService,
     InvalidValidationDecisionError,
@@ -878,6 +890,7 @@ def get_tender_lifecycle_service() -> TenderLifecycleService:
         get_supplier_pipeline_history_repository(),
         SQLiteAwardDecisionRepository(get_eva_database()),
         get_validation_service(),
+        SQLiteTenderFactsRepository(get_eva_database()),
     )
 
 
@@ -888,6 +901,40 @@ def get_tender_registry_service() -> TenderRegistryService:
     return TenderRegistryService(
         get_supplier_pipeline_history_repository(),
         get_tender_lifecycle_service(),
+        SQLiteTenderFactsRepository(get_eva_database()),
+    )
+
+
+def get_tender_overview_service() -> TenderOverviewService:
+    """Return the tenders the way the home page and the registry show them."""
+
+    return TenderOverviewService(
+        get_tender_registry_service(),
+        SQLiteTenderActionRepository(get_eva_database()),
+        get_tender_sla_service(),
+    )
+
+
+def get_connection_states() -> list[dict[str, Any]]:
+    """Return the state of the outside services, without any secret."""
+
+    load_dotenv()
+    return read_connections(
+        get_eva_database(),
+        os.environ,
+        writer_available=lambda: _optional_llm_client() is not None,
+    )
+
+
+def get_home_service() -> HomeService:
+    """Return the service behind the home page of every role."""
+
+    return HomeService(
+        get_tender_overview_service(),
+        approvals=get_approval_list_service(),
+        facts=SQLiteTenderFactsRepository(get_eva_database()),
+        accounts=lambda: get_account_service().list_users(),
+        connections=get_connection_states,
     )
 
 
@@ -908,6 +955,16 @@ def get_tender_action_management_service() -> TenderActionManagementService:
         get_tender_action_audit_service(),
         get_tender_sla_service(),
     )
+
+
+def align_actions_after(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: TenderActionManagementService = Depends(get_tender_action_management_service),
+) -> Iterator[None]:
+    """Align the actions once the route has recorded its change."""
+
+    yield
+    _align_actions(service, principal)
 
 
 def get_approval_list_service() -> ApprovalListService:
@@ -1259,7 +1316,11 @@ def run_eva(
     )
 
 
-@router.post("/eva/workflows", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/workflows",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(align_actions_after)],
+)
 def start_central_eva_workflow(
     request: EVACentralWorkflowStartRequest,
     principal: AuthenticatedPrincipal = Depends(
@@ -1296,7 +1357,11 @@ def get_central_eva_workflow(
     return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
 
 
-@router.post("/eva/workflows/{workflow_id}/resume", response_model=EVAAPIResponse)
+@router.post(
+    "/eva/workflows/{workflow_id}/resume",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(align_actions_after)],
+)
 def resume_central_eva_workflow(
     workflow_id: str,
     request: EVACentralWorkflowResumeRequest,
@@ -1707,6 +1772,7 @@ def generate_procurement_session_ai_specification(
     dependencies=[
         Depends(require_permission(Permission.ASSISTANT_USE)),
         Depends(require_session_owner),
+        Depends(align_actions_after),
     ],
 )
 def start_procurement_session_ai_generation_job(
@@ -1901,6 +1967,7 @@ def get_procurement_session_ai_specification(
     dependencies=[
         Depends(require_permission(Permission.ASSISTANT_USE)),
         Depends(require_session_owner),
+        Depends(align_actions_after),
     ],
 )
 def revise_procurement_session_ai_specification(
@@ -1936,7 +2003,10 @@ def revise_procurement_session_ai_specification(
 @router.post(
     "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/submit",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.VALIDATION_REQUEST))],
+    dependencies=[
+        Depends(require_permission(Permission.VALIDATION_REQUEST)),
+        Depends(align_actions_after),
+    ],
 )
 def submit_procurement_session_ai_specification(
     session_id: str,
@@ -1984,7 +2054,10 @@ def submit_procurement_session_ai_specification(
 @router.post(
     "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/approve",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.VALIDATION_DECIDE))],
+    dependencies=[
+        Depends(require_permission(Permission.VALIDATION_DECIDE)),
+        Depends(align_actions_after),
+    ],
 )
 def approve_procurement_session_ai_specification(
     session_id: str,
@@ -4855,6 +4928,108 @@ def list_tenders(
     return EVAAPIResponse(status="ok", data=tender_registry_result_to_dict(result))
 
 
+def _dossier_filters(
+    search: str | None = Query(default=None, max_length=200),
+    stage: TenderStage | None = Query(default=None),
+    owner: str | None = Query(default=None, max_length=100),
+    due: DueFilter | None = Query(default=None),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> DossierFilters:
+    """Read the filters shared by the list and its export. "me" is the reader."""
+
+    return DossierFilters(
+        search=search,
+        stage=stage,
+        owner=principal.user_id if owner == "me" else owner or None,
+        due=due,
+    )
+
+
+@router.get("/tenders/overview", response_model=EVAAPIResponse)
+def list_dossiers(
+    filters: DossierFilters = Depends(_dossier_filters),
+    sort: SortKey = Query(default="urgency"),
+    descending: bool = Query(default=False),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    overview: TenderOverviewService = Depends(get_tender_overview_service),
+) -> EVAAPIResponse:
+    """List tenders and interviews in progress, with exact counts by stage."""
+
+    return EVAAPIResponse(
+        status="ok",
+        data=overview.list_page(
+            filters, sort=sort, descending=descending, limit=limit, offset=offset
+        ),
+    )
+
+
+@router.get("/tenders/export.csv")
+def export_dossiers(
+    filters: DossierFilters = Depends(_dossier_filters),
+    sort: SortKey = Query(default="urgency"),
+    descending: bool = Query(default=False),
+    overview: TenderOverviewService = Depends(get_tender_overview_service),
+) -> Response:
+    """Export every tender matching the filters of the list."""
+
+    content = overview.export_csv(filters, sort=sort, descending=descending)
+    # The mark at the start lets Excel read the accents.
+    return Response(
+        content="\ufeff" + content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="appels-offres.csv"'},
+    )
+
+
+@router.get("/home", response_model=EVAAPIResponse)
+def read_home(
+    day_start: datetime | None = Query(default=None),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    home: HomeService = Depends(get_home_service),
+) -> EVAAPIResponse:
+    """Return the home page of the signed-in person. Their session decides its content."""
+
+    now = datetime.now(UTC)
+    start = day_start or now
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=UTC)
+    if day_start is None or not now - timedelta(hours=25) <= start <= now:
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    permissions = principal.permissions
+    return EVAAPIResponse(
+        status="ok",
+        data=home.build(
+            HomeReader(
+                user_id=principal.user_id,
+                names=frozenset(
+                    name
+                    for name in (principal.user_id, principal.email, principal.username)
+                    if name
+                ),
+                can_buy=Permission.ASSISTANT_USE.value in permissions,
+                can_decide=Permission.VALIDATION_DECIDE.value in permissions,
+                is_admin=Permission.ADMIN_ACCESS.value in permissions,
+            ),
+            actor_id=principal.actor_id,
+            day_start=start,
+        ),
+    )
+
+
+@router.get(
+    "/integrations/status",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
+)
+def read_connection_states(
+    connections: list[dict[str, Any]] = Depends(get_connection_states),
+) -> EVAAPIResponse:
+    """Return the state of Gmail, the writing assistant and Microsoft 365."""
+
+    return EVAAPIResponse(status="ok", data={"connections": connections})
+
+
 @router.get("/tenders/summary", response_model=EVAAPIResponse)
 def get_tender_portfolio_summary(
     registry_service: TenderRegistryService = Depends(get_tender_registry_service),
@@ -5448,6 +5623,17 @@ def _record_decision(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ValidationAlreadyDecidedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+def align_stored_actions() -> None:
+    """Align the stored actions when the server starts."""
+
+    try:
+        service = get_tender_action_management_service()
+    except Exception:
+        logger.exception("Tender actions could not be aligned at start")
+        return
+    _align_actions(service)
 
 
 def _align_actions(

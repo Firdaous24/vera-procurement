@@ -45,6 +45,9 @@ export type SyncApi = Pick<
   "createProcurementSession" | "updateProcurementAnswers" | "getProcurementSession"
 >;
 
+/** Another interview has answers that only exist in this browser. */
+export class UnsentAnswersError extends Error {}
+
 export class ProcurementSync {
   private store: StoredSync = loadStoredSync() ?? emptyStore();
   private snapshot: SyncSnapshot;
@@ -125,7 +128,19 @@ export class ProcurementSync {
   }
 
   /** Continue an interview saved on the server. */
+  /**
+   * Show another interview. Answers the server does not have are sent first;
+   * if that fails, the current interview stays open and nothing is dropped.
+   */
   async open(sessionId: string): Promise<void> {
+    if (this.store.session?.id === sessionId) return this.start();
+    if (hasAnswers(this.store.pending)) {
+      await this.start();
+      if (hasAnswers(this.store.pending)) throw new UnsentAnswersError();
+    } else if (!this.store.session && hasAnswers(this.knownAnswers())) {
+      this.publish("local");
+      throw new UnsentAnswersError();
+    }
     this.replaceEpoch();
     const epoch = this.epoch;
     const session = await this.api.getProcurementSession(sessionId);

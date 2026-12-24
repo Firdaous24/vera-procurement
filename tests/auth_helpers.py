@@ -5,8 +5,11 @@ The override lives only in tests: the application ignores this header.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from fastapi import FastAPI, HTTPException, Request
 
+from src.api.routes import get_tender_action_management_service
 from src.auth import (
     AuthenticatedPrincipal,
     EVARole,
@@ -48,3 +51,8 @@ def install_test_auth(app: FastAPI) -> None:
         return found
 
     app.dependency_overrides[get_current_principal] = principal
+    # Without this, a route that closes actions would open the default database.
+    app.dependency_overrides.setdefault(
+        get_tender_action_management_service,
+        lambda: SimpleNamespace(sync_generated_actions=lambda **_options: []),
+    )

@@ -58,6 +58,7 @@ from .tender_action_reminder_repository import (
     tender_action_reminder_event_to_dict,
     tender_action_reminder_record_to_dict,
 )
+from .tender_facts_repository import SQLiteTenderFactsRepository
 from .tender_sla_repository import (
     SQLiteTenderSLARepository,
     tender_action_escalation_to_dict,
@@ -88,6 +89,7 @@ __all__ = [
     "SQLiteTenderActionRepository",
     "SQLiteTenderActionAuditRepository",
     "SQLiteTenderActionReminderRepository",
+    "SQLiteTenderFactsRepository",
     "SQLiteTenderSLARepository",
     "SQLiteValidationRepository",
     "ai_generation_job_to_dict",

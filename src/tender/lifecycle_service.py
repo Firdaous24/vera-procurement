@@ -16,6 +16,7 @@ from src.validation import (
     record_to_dict,
 )
 
+from .facts import TenderFacts, TenderFactsRepository
 from .models import TenderLifecycleStatus, TenderLifecycleSummary, TenderLifecycleTrace
 
 
@@ -64,34 +65,50 @@ class TenderLifecycleService:
         supplier_pipeline_repository: SupplierPipelineHistoryRepository,
         award_decision_repository: AwardDecisionRepository,
         validation_service: ValidationService,
+        facts_repository: TenderFactsRepository | None = None,
     ) -> None:
         self._pipeline_repository = supplier_pipeline_repository
         self._award_repository = award_decision_repository
         self._validation_service = validation_service
+        self._facts_repository = facts_repository
 
-    def get_lifecycle_summary(self, tender_reference: str) -> TenderLifecycleSummary:
+    def get_lifecycle_summary(
+        self, tender_reference: str, facts: TenderFacts | None = None
+    ) -> TenderLifecycleSummary:
         """Return the current lifecycle summary for a tender reference."""
 
-        trace = self.get_lifecycle_trace(tender_reference)
-        return trace.summary
+        return self._resolve(_validate_tender_reference(tender_reference), facts)[0]
 
-    def get_lifecycle_trace(self, tender_reference: str) -> TenderLifecycleTrace:
-        """Return a full lifecycle trace for a tender reference."""
+    def _resolve(
+        self, reference: str, facts: TenderFacts | None = None
+    ) -> tuple[
+        TenderLifecycleSummary,
+        list[SupplierPipelineRun],
+        ValidationRecord | None,
+        AwardDecisionRecord | None,
+    ]:
+        """Combine the supplier pipeline with offers and requests from elsewhere."""
 
-        reference = _validate_tender_reference(tender_reference)
         runs = self._pipeline_repository.list_runs_by_tender_reference_newest(
             reference
         )
         if not runs:
             raise TenderLifecycleNotFoundError(reference)
+        if facts is None and self._facts_repository is not None:
+            facts = self._facts_repository.load(reference).get(reference)
+        facts = facts or TenderFacts(tender_reference=reference)
 
         latest_run = runs[0]
-        validation_record = _load_validation(
+        run_validation = _load_validation(
             self._validation_service,
             latest_run.validation_id,
         )
+        validation_record = _latest_validation(
+            run_validation,
+            _load_validation(self._validation_service, facts.supplier_validation_id),
+        )
         final_decision = self._decision_for_run_or_tender(latest_run, reference)
-        warnings = _warnings(latest_run, validation_record, final_decision)
+        warnings = _warnings(latest_run, run_validation, final_decision)
         summary = TenderLifecycleSummary(
             tender_reference=reference,
             lifecycle_status=_resolve_status(
@@ -99,12 +116,17 @@ class TenderLifecycleService:
                 validation_record,
                 final_decision,
                 warnings,
+                facts,
             ),
             latest_pipeline_run_id=latest_run.pipeline_run_id,
             pipeline_run_count=len(runs),
-            supplier_count=latest_run.supplier_count,
+            supplier_count=max(latest_run.supplier_count, facts.offer_count),
             best_supplier_name=latest_run.best_supplier_name,
-            validation_id=latest_run.validation_id,
+            validation_id=(
+                validation_record.validation_id
+                if validation_record is not None
+                else latest_run.validation_id
+            ),
             validation_status=(
                 validation_record.status.value if validation_record is not None else None
             ),
@@ -125,6 +147,15 @@ class TenderLifecycleService:
             updated_at=max(run.updated_at for run in runs),
             warnings=warnings,
         )
+        return summary, runs, validation_record, final_decision
+
+    def get_lifecycle_trace(self, tender_reference: str) -> TenderLifecycleTrace:
+        """Return a full lifecycle trace for a tender reference."""
+
+        summary, runs, validation_record, final_decision = self._resolve(
+            _validate_tender_reference(tender_reference)
+        )
+        latest_run = runs[0]
         events = []
         for run in runs:
             events.extend(
@@ -205,17 +236,29 @@ def _load_validation(
         return None
 
 
+def _latest_validation(
+    first: ValidationRecord | None, second: ValidationRecord | None
+) -> ValidationRecord | None:
+    if first is None or second is None:
+        return first or second
+    return second if second.created_at > first.created_at else first
+
+
 def _resolve_status(
     latest_run: SupplierPipelineRun,
     validation_record: ValidationRecord | None,
     final_decision: AwardDecisionRecord | None,
     warnings: list[str],
+    facts: TenderFacts,
 ) -> TenderLifecycleStatus:
+    has_offers = facts.offer_count > 0 or facts.supplier_validation_id is not None
     if latest_run.status is SupplierPipelineRunStatus.FAILED:
         return TenderLifecycleStatus.FAILED
-    if latest_run.status is SupplierPipelineRunStatus.STARTED:
+    # A saved specification leaves its run started: offers then arrive by email.
+    started = latest_run.status is SupplierPipelineRunStatus.STARTED
+    if started and not has_offers and not (facts.saved_as_tender and final_decision):
         return TenderLifecycleStatus.INTAKE_STARTED
-    if final_decision is not None:
+    if final_decision is not None and not _asked_again(final_decision, validation_record):
         return _status_from_final_decision(final_decision)
     if validation_record is not None:
         if validation_record.status is ValidationStatus.PENDING:
@@ -226,6 +269,12 @@ def _resolve_status(
             return TenderLifecycleStatus.VALIDATION_REJECTED
         if validation_record.status is ValidationStatus.APPROVED:
             return TenderLifecycleStatus.APPROVED_FOR_DECISION
+    if facts.has_recommendation:
+        return TenderLifecycleStatus.RECOMMENDATION_READY
+    if facts.evaluated_count > 0:
+        return TenderLifecycleStatus.EVALUATED
+    if started:
+        return TenderLifecycleStatus.RESPONSES_RECEIVED
     if latest_run.supplier_count == 0:
         return TenderLifecycleStatus.RESPONSES_RECEIVED
     if latest_run.ranking_snapshot:
@@ -235,6 +284,20 @@ def _resolve_status(
     if warnings:
         return TenderLifecycleStatus.RESPONSES_RECEIVED
     return TenderLifecycleStatus.RESPONSES_RECEIVED
+
+
+def _asked_again(
+    decision: AwardDecisionRecord, validation_record: ValidationRecord | None
+) -> bool:
+    """Tell whether a new request followed a decision that did not end the tender."""
+
+    return (
+        validation_record is not None
+        and decision.decision_status
+        in {AwardDecisionStatus.NEGOTIATION_REQUIRED, AwardDecisionStatus.TENDER_RELAUNCHED}
+        and validation_record.validation_id != decision.validation_id
+        and validation_record.created_at > decision.created_at
+    )
 
 
 def _status_from_final_decision(

@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from .facts import TenderDocument
+
 
 class TenderLifecycleStatus(str, Enum):
     """Supported read-model statuses for a tender lifecycle."""
@@ -151,6 +153,12 @@ class TenderRegistryItem:
     created_at: str | None
     updated_at: str | None
     warning_count: int
+    title: str | None = None
+    owner_user_id: str | None = None
+    owner_name: str | None = None
+    # False for an interview that has not been saved as a tender yet.
+    saved_as_tender: bool = True
+    document: TenderDocument | None = None
 
 
 @dataclass(frozen=True)

@@ -1,16 +1,16 @@
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { AuditTimelinePage } from "../features/audit/AuditTimelinePage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { ProcurementAssistantPage } from "../features/assistant/ProcurementAssistantPage";
-import { DashboardPage } from "../features/dashboard/DashboardPage";
+import { HomePage } from "../features/home/HomePage";
 import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActionDetailPage";
 import { ManagedActionsPage } from "../features/managed-actions/ManagedActionsPage";
+import { RegistryPage } from "../features/registry/RegistryPage";
 import { SLAManagementPage } from "../features/sla/SLAManagementPage";
 import { UsersPage } from "../features/users/UsersPage";
 import { usePermission } from "../auth/AuthContext";
 import { AppLayout } from "../layouts/AppLayout";
 import { TenderDetailPage } from "../pages/TenderDetailPage";
-import { TendersPage } from "../pages/TendersPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
 export function AppRoutes() {
@@ -26,9 +26,9 @@ export function AppRoutes() {
             canUseAssistant ? <ProcurementAssistantPage /> : <Navigate to="/admin/tenders" replace />
           }
         />
-        <Route path="/assistant" element={<Navigate to="/" replace />} />
-        <Route path="/admin/dashboard" element={<DashboardPage />} />
-        <Route path="/admin/tenders" element={<TendersPage />} />
+        <Route path="/assistant" element={canUseAssistant ? <OpenedInterview /> : <Navigate to="/" replace />} />
+        <Route path="/admin/dashboard" element={<HomePage />} />
+        <Route path="/admin/tenders" element={<RegistryPage />} />
         <Route path="/admin/tenders/:tenderReference" element={<TenderDetailPage />} />
         <Route path="/admin/actions" element={<ManagedActionsPage />} />
         <Route path="/admin/actions/:actionId" element={<ManagedActionDetailPage />} />
@@ -47,6 +47,13 @@ export function AppRoutes() {
       </Route>
     </Routes>
   );
+}
+
+/** The assistant, on the interview named in the address if there is one. */
+function OpenedInterview() {
+  const [address] = useSearchParams();
+  const sessionId = address.get("dossier");
+  return <ProcurementAssistantPage key={sessionId} openSessionId={sessionId} />;
 }
 
 function LegacyActionRedirect() {

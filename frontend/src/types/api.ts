@@ -680,3 +680,95 @@ export type EVAWorkflowEventsResponse = {
 };
 
 export type QueryValue = string | number | boolean | null | undefined;
+
+export type Stage = "drafting" | "offers_expected" | "evaluation" | "validation" | "awarded" | "cancelled";
+
+export type StageCounts = Record<Stage, number>;
+
+/** One tender, or one interview not saved as a tender yet. */
+export type Dossier = {
+  tender_reference: string;
+  title: string | null;
+  owner_user_id: string | null;
+  owner_name: string | null;
+  stage: Stage;
+  lifecycle_status: string;
+  document_status: string | null;
+  session_id: string | null;
+  saved_as_tender: boolean;
+  needs_check: boolean;
+  offer_count: number;
+  next_step: string | null;
+  next_role: "buyer" | "validator" | null;
+  action_id: string | null;
+  action_type: string | null;
+  due_at: string | null;
+  late: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type DossierList = {
+  dossiers: Dossier[];
+  stage_counts: StageCounts;
+  owners: Array<{ user_id: string; name: string }>;
+  total_dossiers: number;
+  pagination: Pagination;
+};
+
+export type HomeTask = {
+  id: string;
+  kind: string;
+  title: string | null;
+  tender_reference: string | null;
+  session_id: string | null;
+  validation_id: string | null;
+  saved_as_tender: boolean | null;
+  due_at: string | null;
+  late: boolean;
+  since: string | null;
+};
+
+export type ConnectionState = {
+  service: "gmail" | "writing" | "microsoft365";
+  state:
+    | "not_configured"
+    | "not_connected"
+    | "connected"
+    | "connected_manual"
+    | "configured"
+    | "simulated"
+    | "interrupted";
+  account: string | null;
+  last_activity_at: string | null;
+  since: string | null;
+  missing: string[];
+  last_was_fallback?: boolean | null;
+  settings_saved_at?: string | null;
+};
+
+type Shares<T> = { team: T; mine: T };
+
+/** A null part could not be read. It is never the same as zero. */
+export type Home = {
+  tasks: HomeTask[];
+  task_total: number;
+  done_today: Array<{
+    kind: "requested" | "decided" | "awarded";
+    id: string;
+    at: string;
+    title: string | null;
+    tender_reference: string | null;
+  }> | null;
+  unavailable: string[];
+  stages: Shares<StageCounts> | null;
+  upcoming: Shares<Dossier[]> | null;
+  late: Shares<number> | null;
+  decisions?: {
+    count: number;
+    supplier_choices: number;
+    amount: { total: number; currency: string } | null;
+  } | null;
+  connections?: ConnectionState[] | null;
+  accounts?: { active: number; waiting_first_login: number } | null;
+};

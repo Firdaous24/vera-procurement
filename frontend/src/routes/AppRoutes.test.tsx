@@ -95,7 +95,7 @@ describe("AppRoutes", () => {
 
     await userEvent.click(screen.getByRole("link", { name: /admin dashboard/i }));
     expect(
-      await screen.findByRole("heading", { name: /administration dashboard/i })
+      await screen.findByRole("heading", { name: /^accueil$/i })
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("link", { name: /^assistant$/i }));
@@ -124,8 +124,7 @@ describe("AppRoutes", () => {
       </MemoryRouter>
     );
 
-    const draftLinks = await screen.findAllByRole("link", { name: /rfp-2026-draft/i });
-    await userEvent.click(draftLinks[0]);
+    await userEvent.click(await screen.findByRole("link", { name: "Ordinateurs portables" }));
 
     expect(await screen.findByRole("heading", { name: "RFP-2026-DRAFT" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /supplier responses/i })).toBeInTheDocument();

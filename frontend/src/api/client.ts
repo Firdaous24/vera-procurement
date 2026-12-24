@@ -7,6 +7,8 @@ import type {
   ApprovalGroup,
   ApprovalList,
   AwardDecisionRequest,
+  ConnectionState,
+  DossierList,
   EVAAIResponse,
   EVACentralWorkflowState,
   EVAWorkflowEventsResponse,
@@ -16,6 +18,7 @@ import type {
   GmailSupplierEvaluationListResponse,
   GmailSupplierResponseListResponse,
   GmailSupplierResponseTenderAssignmentResponse,
+  Home,
   ManagedActionDashboard,
   ManagedAction,
   ManagedActionsResponse,
@@ -99,6 +102,16 @@ async function get<T>(path: string, params: Record<string, QueryValue> = {}): Pr
   }
 
   return (body as ApiEnvelope<T>).data;
+}
+
+/** Read a file that only signed-in people may download. */
+async function getFile(path: string, params: Record<string, QueryValue> = {}): Promise<Blob> {
+  const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, { credentials: "include" });
+  if (!response.ok) {
+    if (response.status === 401) notifySessionExpired();
+    throw new ApiError(`Request failed with status ${response.status}`, response.status);
+  }
+  return response.blob();
 }
 
 async function post<T>(path: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
@@ -185,6 +198,14 @@ export const evaApi = {
     post<{ temporary_password: string }>(
       `/auth/users/${encodeURIComponent(userId)}/reset-password`
     ),
+  getHome: () => {
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    return get<Home>("/home", { day_start: midnight.toISOString() });
+  },
+  getDossiers: (params: Record<string, QueryValue>) => get<DossierList>("/tenders/overview", params),
+  exportDossiers: (params: Record<string, QueryValue>) => getFile("/tenders/export.csv", params),
+  getConnections: () => get<{ connections: ConnectionState[] }>("/integrations/status"),
   analyzeNeed: (text: string, options: { signal?: AbortSignal } = {}) =>
     post<EVAAIResponse>("/eva/analyze-need", { text }, options),
   compareSuppliers: (text: string) => post<EVAAIResponse>("/eva/compare-suppliers", { text }),

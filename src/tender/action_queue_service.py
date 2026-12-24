@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 
 from .models import (
@@ -113,18 +113,12 @@ class TenderActionQueueService:
         return actions
 
     def _registry_items(self, *, search: str | None = None) -> list[TenderRegistryItem]:
-        first_page = self._registry_service.list_tenders(
-            search=search,
-            limit=1,
-            offset=0,
-        )
-        if first_page.total == 0:
-            return []
-        return self._registry_service.list_tenders(
-            search=search,
-            limit=first_page.total,
-            offset=0,
-        ).items
+        wanted = (search or "").strip().lower()
+        return [
+            item
+            for item in self._registry_service.list_dossiers()
+            if wanted in item.tender_reference.lower()
+        ]
 
 
 def tender_action_queue_result_to_dict(
@@ -201,7 +195,9 @@ def _actions_from_registry_item(item: TenderRegistryItem) -> list[TenderActionIt
                 "The latest supplier pipeline run failed and needs investigation.",
             )
         )
-    if item.lifecycle_status is TenderLifecycleStatus.INTAKE_STARTED:
+    if item.lifecycle_status is TenderLifecycleStatus.INTAKE_STARTED and item.document:
+        actions.extend(_document_actions(item))
+    elif item.lifecycle_status is TenderLifecycleStatus.INTAKE_STARTED:
         actions.append(
             _action(
                 item,
@@ -220,6 +216,30 @@ def _actions_from_registry_item(item: TenderRegistryItem) -> list[TenderActionIt
             )
         )
     return actions
+
+
+def _document_actions(item: TenderRegistryItem) -> list[TenderActionItem]:
+    """A specification needs an action once somebody waits for an answer."""
+
+    document = item.document
+    assert document is not None
+    if document.status == "submitted":
+        action = _action(
+            item,
+            TenderActionType.REVIEW_VALIDATION,
+            TenderActionPriority.HIGH,
+            "Le cahier des charges attend la décision d'un validateur.",
+        )
+    elif document.status in {"changes_requested", "rejected"}:
+        action = _action(
+            item,
+            TenderActionType.REVIEW_REQUESTED_CHANGES,
+            TenderActionPriority.HIGH,
+            "Le validateur demande de corriger le cahier des charges.",
+        )
+    else:
+        return []
+    return [replace(action, validation_id=document.validation_id)]
 
 
 def _action(

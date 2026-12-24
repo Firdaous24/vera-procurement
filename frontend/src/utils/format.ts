@@ -54,6 +54,21 @@ export function formatMoney(amount: number, currency: string | null): string {
   return currency ? `${number} ${currency}` : number;
 }
 
+const relativeDays = new Intl.RelativeTimeFormat("fr-FR", { numeric: "auto" });
+
+/** Say how far a date is, in calendar days of the reader. */
+export function formatDaysFromNow(value: string, now = new Date()): string {
+  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return relativeDays.format(Math.round((midnight(new Date(value)) - midnight(now)) / 86_400_000), "day");
+}
+
+/** Say when an action is due, or that nothing is. */
+export function dueText({ due_at, late }: { due_at: string | null; late: boolean }): string {
+  if (!due_at) return texts.due.none;
+  const when = formatDaysFromNow(due_at);
+  return late ? texts.due.late(when) : when.charAt(0).toUpperCase() + when.slice(1);
+}
+
 /** What to tell the user about a failed request. */
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) return error.message;

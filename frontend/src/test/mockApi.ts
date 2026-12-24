@@ -2,6 +2,10 @@ import type {
   ManagedActionDashboard,
   ManagedActionsResponse,
   AIGenerationJob,
+  Dossier,
+  DossierList,
+  Home,
+  HomeTask,
   AISpecification,
   AISpecificationRun,
   EVAAIResponse,
@@ -229,6 +233,71 @@ export const slaFixture: TenderSLAResponse = {
     highest_escalation_level: 0
   },
   pagination: { limit: 20, offset: 0, returned: 1, total: 1, has_more: false }
+};
+
+export function dossier(changes: Partial<Dossier> = {}): Dossier {
+  return {
+    tender_reference: "RFP-2026-DRAFT",
+    title: "Ordinateurs portables",
+    owner_user_id: "user-1",
+    owner_name: "Development User",
+    stage: "drafting",
+    lifecycle_status: "intake_started",
+    document_status: null,
+    session_id: null,
+    saved_as_tender: true,
+    needs_check: false,
+    offer_count: 0,
+    next_step: "finish_intake",
+    next_role: "buyer",
+    action_id: null,
+    action_type: null,
+    due_at: null,
+    late: false,
+    created_at: "2026-07-24T15:20:00+00:00",
+    updated_at: "2026-07-24T16:20:00+00:00",
+    ...changes
+  };
+}
+
+const stageCounts = { drafting: 1, offers_expected: 2, evaluation: 0, validation: 1, awarded: 0, cancelled: 1 };
+
+export const dossiersFixture: DossierList = {
+  dossiers: [dossier()],
+  stage_counts: stageCounts,
+  owners: [
+    { user_id: "user-1", name: "Development User" },
+    { user_id: "user-2", name: "Autre Personne" }
+  ],
+  total_dossiers: 5,
+  pagination: { limit: 20, offset: 0, returned: 1, total: 1, has_more: false }
+};
+
+export function homeTask(changes: Partial<HomeTask> = {}): HomeTask {
+  return {
+    id: "resume_interview:AO-2026-001",
+    kind: "resume_interview",
+    title: "Ordinateurs portables",
+    tender_reference: "AO-2026-001",
+    session_id: "S1",
+    validation_id: null,
+    saved_as_tender: false,
+    due_at: null,
+    late: false,
+    since: "2026-07-24T16:20:00+00:00",
+    ...changes
+  };
+}
+
+export const homeFixture: Home = {
+  tasks: [homeTask()],
+  task_total: 1,
+  done_today: [],
+  unavailable: [],
+  stages: { team: stageCounts, mine: { ...stageCounts, offers_expected: 0, validation: 0 } },
+  upcoming: { team: [], mine: [] },
+  late: { team: 0, mine: 0 },
+  decisions: { count: 0, supplier_choices: 0, amount: null }
 };
 
 export const tendersFixture: TenderRegistryResponse = {
@@ -637,6 +706,12 @@ export function mockFetch() {
         },
         generated_text: "EVA analysis: the request is complete enough to draft a specification."
       });
+    }
+    if (url.includes("/home?")) {
+      return response(homeFixture);
+    }
+    if (url.includes("/tenders/overview")) {
+      return response(dossiersFixture);
     }
     if (url.endsWith("/procurement/drafts")) {
       return response({ drafts: [] });

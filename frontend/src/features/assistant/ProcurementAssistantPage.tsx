@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { evaApi } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorState } from "../../components/ErrorState";
+import { texts } from "../../texts";
 import type { ProcurementDraft } from "../../types/api";
 import {
   adaptiveFollowUps,
@@ -43,6 +44,7 @@ import {
 import { hasUnsavedAnswers } from "./procurementSync";
 import { ResumeDrafts, SaveStatus } from "./SaveStatus";
 import { SpecificationPanel } from "./SpecificationPanel";
+import { UnsentAnswersError } from "./procurementSync";
 import { useProcurementSync } from "./useProcurementSync";
 import { useSpecification } from "./useSpecification";
 
@@ -69,7 +71,7 @@ const initialMessages: ChatMessage[] = [
   }
 ];
 
-export function ProcurementAssistantPage() {
+export function ProcurementAssistantPage({ openSessionId = null }: { openSessionId?: string | null }) {
   const currentUser = useAuth();
   const restoredState = useMemo(() => loadProcurementState(), []);
   const initialQueue = useMemo(
@@ -147,8 +149,18 @@ export function ProcurementAssistantPage() {
   }, []);
 
   useEffect(() => {
-    if (!Object.keys(answersRef.current).length && !sync.reference) void loadDrafts();
-  }, [loadDrafts, sync]);
+    if (openSessionId) {
+      sync
+        .open(openSessionId)
+        .catch((reason: unknown) =>
+          setError(
+            reason instanceof UnsentAnswersError
+              ? texts.assistant.unsentFirst
+              : "This interview could not be loaded. Try again."
+          )
+        );
+    } else if (!Object.keys(answersRef.current).length && !sync.reference) void loadDrafts();
+  }, [loadDrafts, openSessionId, sync]);
 
   function updateAnswers(nextAnswers: DiscoveryAnswers) {
     answersRef.current = nextAnswers;

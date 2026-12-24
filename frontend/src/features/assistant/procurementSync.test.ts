@@ -3,7 +3,7 @@ import { ApiError } from "../../api/client";
 import type { ProcurementSession, ProcurementSessionResult } from "../../types/api";
 import type { DiscoveryAnswers } from "./interviewDiscovery";
 import { clearProcurementState } from "./procurementState";
-import { ProcurementSync, hasUnsavedAnswers, type SyncApi } from "./procurementSync";
+import { ProcurementSync, UnsentAnswersError, hasUnsavedAnswers, type SyncApi } from "./procurementSync";
 
 const a = (value: string) => ({ value, skipped: false });
 
@@ -228,5 +228,35 @@ describe("ProcurementSync", () => {
 
     expect(phase()).toBe("idle");
     expect(sync.reference).toBe("");
+  });
+
+  it("sends unsaved answers before it opens another interview", async () => {
+    const { sync, loaded, reaches } = openPage();
+    const { session: other } = await server.createProcurementSession({ idempotency_key: "other" });
+    server.change(other.session_id, { one: a("other") });
+    sync.save({ one: a("mine") });
+    await sync.open(other.session_id);
+    await reaches("saved");
+
+    expect(server.sessions.get("S2")?.answered_questions).toEqual({ one: a("mine") });
+    expect(loaded).toHaveBeenLastCalledWith({ one: a("other") });
+  });
+
+  it("keeps the current interview when its answers cannot be sent", async () => {
+    const { sync, reaches } = openPage();
+    const { session: other } = await server.createProcurementSession({ idempotency_key: "other" });
+    server.offline = true;
+    sync.save({ one: a("mine") });
+    await reaches("error");
+    await expect(sync.open(other.session_id)).rejects.toBeInstanceOf(UnsentAnswersError);
+    expect(sync.getSnapshot().pending).toEqual({ one: a("mine") });
+    expect(hasUnsavedAnswers()).toBe(true);
+  });
+
+  it("never replaces a draft that only exists in this browser", async () => {
+    const { sync, loaded, phase } = openPage({ one: a("draft") });
+    await expect(sync.open("S1")).rejects.toBeInstanceOf(UnsentAnswersError);
+    expect(phase()).toBe("local");
+    expect(loaded).not.toHaveBeenCalled();
   });
 });
