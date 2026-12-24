@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import type { ProcurementSession, ProcurementSessionResult } from "../../types/api";
-import type { DiscoveryAnswers } from "./interviewDiscovery";
+import type { Answers } from "./procurementState";
 import { clearProcurementState } from "./procurementState";
 import { ProcurementSync, UnsentAnswersError, hasUnsavedAnswers, type SyncApi } from "./procurementSync";
 
@@ -44,7 +44,7 @@ class FakeServer implements SyncApi {
     return this.find(id);
   };
 
-  change(id: string, answers: DiscoveryAnswers): ProcurementSession {
+  change(id: string, answers: Answers): ProcurementSession {
     const session = this.find(id);
     return this.store({
       ...session,
@@ -91,7 +91,7 @@ describe("ProcurementSync", () => {
     server = new FakeServer();
   });
 
-  function openPage(known: DiscoveryAnswers = {}) {
+  function openPage(known: Answers = {}) {
     const loaded = vi.fn();
     const sync = new ProcurementSync(() => known, loaded, server);
     const phase = () => sync.getSnapshot().phase;
@@ -208,7 +208,7 @@ describe("ProcurementSync", () => {
   });
 
   it("saves the whole interview again when the server no longer has it", async () => {
-    const known: DiscoveryAnswers = { one: a("1") };
+    const known: Answers = { one: a("1") };
     const { sync, reaches } = openPage(known);
     sync.save({ one: a("1") });
     await reaches("saved");

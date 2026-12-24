@@ -77,7 +77,7 @@ describe("AppRoutes", () => {
 
   it("opens the assistant for a buyer, and the home page for the others", async () => {
     const { unmount } = show("/assistant");
-    expect(await screen.findByRole("heading", { name: /hi development user/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Que voulez-vous acheter, et pour qui ?" })).toBeInTheDocument();
     unmount();
     show("/assistant", { user: person("validator") });
     expect(await screen.findByRole("heading", { name: "Accueil" })).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { ApiError, evaApi } from "../../api/client";
+import { texts } from "../../texts";
 import type { ProcurementSession } from "../../types/api";
-import type { DiscoveryAnswers, QuestionId } from "./interviewDiscovery";
-import { PROCUREMENT_SYNC_KEY, loadProcurementState } from "./procurementState";
+import { PROCUREMENT_SYNC_KEY, loadProcurementState, type Answer, type Answers } from "./procurementState";
 
 /**
  * Saves interview answers on the server, one request at a time and in order.
@@ -24,18 +24,18 @@ export type SyncPhase =
 export type SyncSnapshot = {
   phase: SyncPhase;
   session: ProcurementSession | null;
-  pending: DiscoveryAnswers;
+  pending: Answers;
   message: string;
 };
 
 type SessionPointer = { id: string; revision: number; reference: string };
 
-type Batch = { key: string; expectedRevision: number; answers: DiscoveryAnswers };
+type Batch = { key: string; expectedRevision: number; answers: Answers };
 
 type StoredSync = {
   createKey: string;
   session: SessionPointer | null;
-  pending: DiscoveryAnswers;
+  pending: Answers;
   /** Request whose outcome is unknown. It is repeated unchanged, with the same key. */
   batch: Batch | null;
 };
@@ -58,8 +58,8 @@ export class ProcurementSync {
   private epoch = 0;
 
   constructor(
-    private readonly knownAnswers: () => DiscoveryAnswers,
-    private readonly onAnswersLoaded: (answers: DiscoveryAnswers) => void,
+    private readonly knownAnswers: () => Answers,
+    private readonly onAnswersLoaded: (answers: Answers) => void,
     private readonly api: SyncApi = evaApi
   ) {
     this.snapshot = { phase: "idle", session: null, pending: this.store.pending, message: "" };
@@ -98,7 +98,7 @@ export class ProcurementSync {
   }
 
   /** Record answers in the browser, then send them. */
-  save(answers: DiscoveryAnswers): void {
+  save(answers: Answers): void {
     this.store.pending = { ...this.store.pending, ...answers };
     this.persist();
     if (this.snapshot.phase === "conflict" || this.snapshot.phase === "local") {
@@ -127,7 +127,6 @@ export class ProcurementSync {
     return !hasAnswers(this.store.pending) && Boolean(this.snapshot.session) === Boolean(this.store.session);
   }
 
-  /** Continue an interview saved on the server. */
   /**
    * Show another interview. Answers the server does not have are sent first;
    * if that fails, the current interview stays open and nothing is dropped.
@@ -211,7 +210,8 @@ export class ProcurementSync {
           answers: Object.entries(batch.answers).map(([question_id, answer]) => ({
             question_id,
             answer: answer.value,
-            skipped: answer.skipped
+            skipped: answer.skipped,
+            data: answer.data ?? undefined
           })),
           idempotency_key: batch.key
         });
@@ -348,30 +348,50 @@ function loadStoredSync(): StoredSync | null {
   }
 }
 
-function hasAnswers(answers: DiscoveryAnswers): boolean {
+function hasAnswers(answers: Answers): boolean {
   return Object.keys(answers).length > 0;
 }
 
-function toAnswers(session: ProcurementSession): DiscoveryAnswers {
+function toAnswers(session: ProcurementSession): Answers {
   return Object.fromEntries(
     Object.entries(session.answered_questions).map(([id, answer]) => [
       id,
-      { value: answer.value, skipped: answer.skipped }
+      { value: answer.value, skipped: answer.skipped, ...(answer.data ? { data: answer.data } : {}) }
     ])
   );
 }
 
-/** Remove the answers the server already holds with the same content. */
-function withoutSaved(pending: DiscoveryAnswers, saved: DiscoveryAnswers): DiscoveryAnswers {
-  return Object.fromEntries(
-    Object.entries(pending).filter(([id, answer]: [QuestionId, DiscoveryAnswers[string]]) => {
-      const other = saved[id];
-      return !other || other.value.trim() !== answer.value.trim() || other.skipped !== answer.skipped;
-    })
+export function sameAnswers(left: Answers, right: Answers): boolean {
+  const ids = Object.keys(left);
+  return ids.length === Object.keys(right).length && ids.every((id) => sameAnswer(left[id], right[id]));
+}
+
+function sameAnswer(left: Answer, right: Answer | undefined): boolean {
+  return Boolean(
+    right &&
+      left.value.trim() === right.value.trim() &&
+      left.skipped === right.skipped &&
+      sameData(left.data, right.data)
   );
 }
 
+/** Remove the answers the server already holds with the same content. */
+function withoutSaved(pending: Answers, saved: Answers): Answers {
+  return Object.fromEntries(
+    Object.entries(pending).filter(([id, answer]) => !sameAnswer(answer, saved[id]))
+  );
+}
+
+/** The server may return the same values with their names in another order. */
+function sameData(left: unknown, right: unknown): boolean {
+  const ordered = (_: string, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      : value;
+  return JSON.stringify(left ?? null, ordered) === JSON.stringify(right ?? null, ordered);
+}
+
 function describe(error: unknown): string {
-  if (error instanceof ApiError && error.status < 500) return `The server refused the request (${error.status}).`;
-  return "The server cannot be reached.";
+  if (error instanceof ApiError && error.status < 500) return texts.save.refused(error.status);
+  return texts.common.offline;
 }

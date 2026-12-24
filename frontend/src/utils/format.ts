@@ -49,6 +49,11 @@ export function formatDay(value: string): string {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(value));
 }
 
+/** A day written as 2027-03-31, without any time zone. */
+export function formatCalendarDay(value: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+}
+
 /** A date with its time, for something that happened. */
 export function formatMoment(value: string): string {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(new Date(value));

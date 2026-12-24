@@ -23,7 +23,7 @@ function Block({ block }: { block: DocumentBlock }) {
     );
   }
   return (
-    <div className="specification-table">
+    <div className="table-scroll">
       <table>
         <thead>
           <tr>

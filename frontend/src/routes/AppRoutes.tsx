@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { AuditTimelinePage } from "../features/audit/AuditTimelinePage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
-import { ProcurementAssistantPage } from "../features/assistant/ProcurementAssistantPage";
+import { AssistantPage } from "../features/assistant/AssistantPage";
 import { ConnectionsPage } from "../features/connections/ConnectionsPage";
 import { HomePage } from "../features/home/HomePage";
 import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActionDetailPage";
@@ -22,12 +22,12 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
+        <Route path="/assistant" element={canUseAssistant ? <OpenedInterview /> : <Navigate to="/" replace />} />
         <Route path="/account" element={<AccountPage />} />
         {isAdmin ? <Route path="/admin/connections" element={<ConnectionsPage />} /> : null}
         <Route path="*" element={<NotFoundPage />} />
         <Route element={<FormerScreen />}>
         <Route index element={<HomePage />} />
-        <Route path="/assistant" element={canUseAssistant ? <OpenedInterview /> : <Navigate to="/" replace />} />
         <Route path="/admin/tenders" element={<RegistryPage />} />
         <Route path="/admin/tenders/:tenderReference" element={<TenderDetailPage />} />
         <Route path="/admin/actions" element={<ManagedActionsPage />} />
@@ -54,7 +54,7 @@ export function AppRoutes() {
 function OpenedInterview() {
   const [address] = useSearchParams();
   const sessionId = address.get("dossier");
-  return <ProcurementAssistantPage key={sessionId} openSessionId={sessionId} />;
+  return <AssistantPage key={sessionId} openSessionId={sessionId} />;
 }
 
 function LegacyActionRedirect() {

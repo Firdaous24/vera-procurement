@@ -236,6 +236,18 @@ class BackgroundWritingTests(SpecificationTestCase):
         self.assertIn("Aucune livraison le vendredi.", annex)
         self.assertTrue(self.repository.get_run(job.generation_id).fallback_used)
 
+    def test_a_question_left_open_is_named_beside_the_answered_ones(self) -> None:
+        self.answer("current_situation_primary", "")
+        self.answer("operations_primary", "")
+        job = self.write()
+        by_type = {item.section_type.value: item for item in job.specification.sections}
+        need = by_type["business_need"].paragraphs
+        self.assertEqual([item.origin for item in need], ["ai", "missing"])
+        self.assertEqual(need[1].text, "À préciser : les raisons du changement.")
+        self.assertTrue(need[1].needs_review)
+        self.assertIn("À préciser : le support attendu.", [item.text for item in by_type["annexes"].paragraphs])
+        self.assertEqual(len(by_type["evaluation"].paragraphs), 1)
+
 
 class RevisionTests(SpecificationTestCase):
     def setUp(self) -> None:

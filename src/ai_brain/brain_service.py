@@ -70,6 +70,13 @@ SECTION_QUESTIONS: dict[SpecificationSectionType, tuple[str, ...]] = {
     SpecificationSectionType.COMMERCIAL_CLAUSES: ("commercial_primary",),
     SpecificationSectionType.ANNEXES: ("operations_primary", "risks_primary", "final_note"),
 }
+# How the document names a question left unanswered beside others in its section.
+OPEN_POINTS = {
+    "current_situation_primary": "les raisons du changement",
+    "scope_primary": "les quantités et les lieux",
+    "operations_primary": "le support attendu",
+    "risks_primary": "les risques à couvrir",
+}
 
 
 class AIGenerationBlockedError(RuntimeError):
@@ -636,6 +643,7 @@ class EnterpriseAIBrainService:
                 section = rewritten
                 if progress_callback:
                     progress_callback("rewrite_completed", section_type.value, index - 1)
+            section = _with_open_points(session, section, section_evidence)
             sections.append(section)
             if self.specification_repository is not None:
                 self.specification_repository.save_section(
@@ -1216,7 +1224,34 @@ def _fallback_section(
 
 
 def _written_by_ai(section: SpecificationSectionDraft) -> bool:
-    return all(paragraph.origin == "ai" for paragraph in section.paragraphs)
+    return any(paragraph.origin == "ai" for paragraph in section.paragraphs)
+
+
+def _with_open_points(
+    session: ProcurementSession,
+    section: SpecificationSectionDraft,
+    evidence: list[EvidenceReference],
+) -> SpecificationSectionDraft:
+    """Name the questions the buyer skipped, so that no gap goes unnoticed."""
+
+    questions = SECTION_QUESTIONS.get(section.section_type, ())
+    answers = session.answered_questions
+    if not any(item in answers and answers[item].value.strip() for item in questions):
+        return section  # Nothing is known: the section already says so.
+    added = [
+        EvidenceAwareParagraph(
+            paragraph_id=str(uuid.uuid4()),
+            text=f"À préciser : {OPEN_POINTS[item]}.",
+            evidence_ids=[entry.evidence_id for entry in evidence[:5]],
+            evidence_source_ids=[entry.source_id for entry in evidence[:5]],
+            confidence=_confidence(evidence),
+            origin="missing",
+            needs_review=True,
+        )
+        for item in questions
+        if item in OPEN_POINTS and item in answers and not answers[item].value.strip()
+    ]
+    return section.model_copy(update={"paragraphs": [*section.paragraphs, *added]})
 
 
 def _has_copied_text(sections: list[SpecificationSectionDraft]) -> bool:

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, evaApi } from "../../api/client";
+import { texts } from "../../texts";
+import { errorText } from "../../utils/format";
 import type {
   AIGenerationJob,
   AIGenerationStartResponse,
@@ -116,7 +118,7 @@ export function useSpecification(sessionId: string | null) {
 
   const follow = async (id: string, token: number, reply: AIGenerationStartResponse) => {
     if ("generation_allowed" in reply) {
-      throw new Error(reply.blocking_reasons.map((item) => item.message).join(" "));
+      throw new Error(reply.blocking_reasons.map((item) => texts.assistant.blockers[item.code] ?? item.message).join(" "));
     }
     await load(id, token);
   };
@@ -152,8 +154,7 @@ export function useSpecification(sessionId: string | null) {
         } catch (error) {
           if (error instanceof ApiError && error.status === 409) {
             throw new Error(
-              "Your change is not saved: this document was changed in another tab or browser. " +
-                "Copy your text if needed, then load the latest version."
+              texts.assistant.document.stale
             );
           }
           throw error;
@@ -166,8 +167,5 @@ export function useSpecification(sessionId: string | null) {
 export type SpecificationState = ReturnType<typeof useSpecification>;
 
 function describe(error: unknown): string {
-  if (error instanceof ApiError || !(error instanceof TypeError)) {
-    return error instanceof Error ? error.message : "The request failed.";
-  }
-  return "The server cannot be reached. Try again.";
+  return error instanceof Error && !(error instanceof TypeError) ? error.message : errorText(error);
 }

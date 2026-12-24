@@ -1071,7 +1071,7 @@ def _derive_risks(session: ProcurementSession, changed_question_id: str | None) 
     risks = []
     budget = session.answered_questions.get("commercial_primary")
     scope = session.answered_questions.get("scope_primary")
-    if budget and scope and _mentions_low_budget(budget.value, scope.value):
+    if budget and scope and _mentions_low_budget(budget, scope):
         risks.append(
             {
                 "title": "Budget may be unrealistic for requested quantities",
@@ -1145,7 +1145,7 @@ def _detect_contradictions(session: ProcurementSession) -> list[ProcurementContr
     contradictions: list[ProcurementContradiction] = []
     budget = session.answered_questions.get("commercial_primary")
     scope = session.answered_questions.get("scope_primary")
-    if budget and scope and _mentions_low_budget(budget.value, scope.value):
+    if budget and scope and _mentions_low_budget(budget, scope):
         contradictions.append(
             ProcurementContradiction(
                 contradiction_id="CONTRADICTION-BUDGET-SCOPE",
@@ -1301,13 +1301,13 @@ def _missing_required(session: ProcurementSession) -> list[str]:
 
 def _infer_category(session: ProcurementSession) -> str:
     text = " ".join(answer.value for answer in session.answered_questions.values()).lower()
-    if any(token in text for token in ["laptop", "server", "hardware", "computer"]):
+    if any(token in text for token in ["laptop", "server", "hardware", "computer", "ordinateur", "serveur", "imprimante"]):
         return "IT Equipment"
     if any(token in text for token in ["security", "siem", "endpoint", "firewall", "gdpr"]):
         return "Cybersecurity Software"
     if "cloud" in text:
         return "Cloud Services"
-    if "consult" in text:
+    if "consult" in text or "conseil" in text:
         return "Consulting Services"
     return "General Procurement"
 
@@ -1356,12 +1356,23 @@ def _evaluation_total(value: str) -> int | None:
     return round(sum(values))
 
 
-def _mentions_low_budget(budget: str, quantity: str) -> bool:
-    budget_numbers = [float(item.replace(",", "")) for item in re.findall(r"\d[\d,]*(?:\.\d+)?", budget)]
-    quantity_numbers = [float(item.replace(",", "")) for item in re.findall(r"\d[\d,]*(?:\.\d+)?", quantity)]
-    if not budget_numbers or not quantity_numbers:
-        return False
-    return max(budget_numbers) / max(quantity_numbers) < 300
+def _mentions_low_budget(budget: ProcurementAnswer, scope: ProcurementAnswer) -> bool:
+    amount = _largest_number(budget, "amount")
+    quantity = _largest_number(scope, "quantity")
+    return bool(amount and quantity) and amount / quantity < 300
+
+
+def _largest_number(answer: ProcurementAnswer, field: str) -> float:
+    """Read a figure from the typed answer, or else from its text."""
+
+    typed = (answer.data or {}).get(field)
+    if isinstance(typed, (int, float)):
+        return float(typed)
+    if answer.data is not None:
+        return 0  # The buyer stated no such figure: a year or a floor is not one.
+    # French texts separate thousands with a space, others with a comma.
+    numbers = re.findall(r"\d{1,3}(?:[ \u00a0\u202f,]\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?", answer.value)
+    return max((float(re.sub(r"[ \u00a0\u202f,]", "", item)) for item in numbers), default=0)
 
 
 def _severity(probability: str, impact: str) -> str:

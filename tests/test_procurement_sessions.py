@@ -117,6 +117,29 @@ class ProcurementSessionServiceTests(unittest.TestCase):
         self.assertTrue(result.blocking_reasons)
         self.assertEqual(result.blocking_reasons[0].code, "MANDATORY_FIELD_MISSING")
 
+    def test_amounts_are_read_as_written_in_french(self) -> None:
+        for scope, budget, data, doubtful in (
+            ("25 postes", "Budget maximal : 450 000 MAD.", None, False),
+            ("25 postes", "450\u202f000 DH", None, False),
+            ("2 500 postes", "450 000 MAD", None, True),
+            ("25 postes, livraison en 2027", "450 000 MAD", {"quantity": 25, "amount": 450000}, False),
+            ("Prestation de conseil, étage 3000", "8 000 MAD", {"amount": 8000}, False),
+        ):
+            with self.subTest(scope=scope, budget=budget):
+                service = ProcurementSessionService()
+                session = service.create_session().session
+                saved = service.save_answers(
+                    session.session_id,
+                    ProcurementAnswersUpdate(
+                        expected_revision=1,
+                        answers=[
+                            {"question_id": "scope_primary", "answer": scope, "data": data},
+                            {"question_id": "commercial_primary", "answer": budget, "data": data},
+                        ],
+                    ),
+                ).session
+                self.assertEqual(bool(saved.contradictions), doubtful)
+
     def test_checkpoint_confirmation_is_persisted(self) -> None:
         service = ProcurementSessionService()
         session = service.create_session().session

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { DiscoveryAnswers } from "./interviewDiscovery";
+import type { Answers } from "./procurementState";
 import { ProcurementSync } from "./procurementSync";
 
 /** Connect the interview page to the queue that saves its answers. */
 export function useProcurementSync(
-  knownAnswers: () => DiscoveryAnswers,
-  onAnswersLoaded: (answers: DiscoveryAnswers) => void
+  knownAnswers: () => Answers,
+  onAnswersLoaded: (answers: Answers) => void
 ) {
   const callbacks = useRef({ knownAnswers, onAnswersLoaded });
   useEffect(() => {

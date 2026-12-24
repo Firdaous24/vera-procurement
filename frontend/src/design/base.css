@@ -728,6 +728,9 @@ body {
   & .card:has(:checked) > svg:first-of-type {
     color: inherit;
   }
+  & .card > span {
+    padding-right: 20px;
+  }
   & .card .tick {
     position: absolute;
     right: 14px;
@@ -1208,7 +1211,7 @@ body {
       height: 88px;
     }
   }
-  @media (max-width: 1240px) {
+  @media (max-width: 1380px) {
     & .who-name > span {
       display: none;
     }
@@ -1272,8 +1275,16 @@ body {
       font-weight: 700;
       color: var(--ink);
     }
-    & .save-state {
+    & .slot:has(.failed) {
       order: 8;
+      width: 100%;
+    }
+    & .save-state:not(.failed) > span:not(.dots) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     &.split,
     &.page {
