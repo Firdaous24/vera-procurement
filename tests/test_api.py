@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from src.ai_brain import EnterpriseAIBrainService
 from src.api.main import create_app
 from src.api.routes import (
     get_central_eva_orchestrator,
@@ -40,9 +41,11 @@ from src.llm.models import LLMResponse
 from src.persistence import (
     EVADatabase,
     PersistenceError,
+    SQLiteAISpecificationRepository,
     SQLiteAwardDecisionRepository,
     SQLiteEVAWorkflowRepository,
     SQLiteOrchestrationRepository,
+    SQLiteProcurementSessionRepository,
     SQLiteSupplierPipelineRepository,
     SQLiteTenderActionAuditRepository,
     SQLiteTenderActionRepository,
@@ -56,6 +59,7 @@ from src.orchestrator import (
     OrchestrationRun,
     OrchestrationRunStatus,
 )
+from src.procurement import ProcurementSessionService
 from src.rag.models import (
     ContextPackage,
     ContextSection,
@@ -90,6 +94,7 @@ from src.tender import (
 )
 from src.validation import ValidationService
 from tests.auth_helpers import HEADER, install_test_auth
+from tests.test_enterprise_ai_brain import session_with_answers
 
 
 AUTH_HEADERS = {HEADER: "manager"}
@@ -608,22 +613,19 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.service.calls, [])
 
     def test_generated_specification_can_be_saved_as_tender(self) -> None:
+        database = get_eva_database()
+        sessions = ProcurementSessionService(SQLiteProcurementSessionRepository(database))
+        session = session_with_answers(
+            sessions, user_id="manager-1", tender_reference="RFP-2026-GEN"
+        )
+        specification = EnterpriseAIBrainService(
+            specification_repository=SQLiteAISpecificationRepository(database)
+        ).generate_specification(session)
         response = self.client.post(
             "/tenders/generated-specification",
             json={
-                "tender_reference": "RFP-2026-GEN",
-                "title": "Generated laptop specification",
-                "procurement_request": {
-                    "department": "Finance",
-                    "scope": "35 laptops for analysts",
-                },
-                "specification": {
-                    "generated_text": "Professional specification draft",
-                    "version": "1.0",
-                },
-                "source_ids": ["PN1001", "TPL_IT_HARDWARE"],
-                "confidence_score": 0.82,
-                "requested_by": "finance_manager",
+                "session_id": session.session_id,
+                "generation_id": specification.generation_id,
             },
         )
         payload = response.json()["data"]

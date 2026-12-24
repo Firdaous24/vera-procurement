@@ -197,47 +197,6 @@ export function questionQueueForAnswers(answers: DiscoveryAnswers): QuestionId[]
   return insertFollowUps(queue, queue[queue.length - 1], buildOptionalClarifications(answers, queue));
 }
 
-export function buildCompiledNeed(answers: DiscoveryAnswers, queue: QuestionId[], followUp: string): string {
-  const byStage = new Map<StageId, string[]>();
-  for (const questionId of queue) {
-    const question = getQuestion(questionId);
-    const answer = answers[questionId];
-    const value = answer?.skipped ? "Not applicable / skipped" : answer?.value || "Not specified";
-    const lines = byStage.get(question.stageId) ?? [];
-    lines.push(`${question.label}: ${value}`);
-    byStage.set(question.stageId, lines);
-  }
-  const text = stages
-    .map(([stageId, label]) => {
-      const lines = byStage.get(stageId);
-      return lines?.length ? `## ${label}\n${lines.join("\n")}` : "";
-    })
-    .filter(Boolean)
-    .join("\n\n");
-  return followUp.trim() ? `${text}\n\n## Free-form final note\n${followUp.trim()}` : text;
-}
-
-export function mapAnswersForDocument(answers: DiscoveryAnswers, queue: QuestionId[]): Record<string, string> {
-  const mapped: Record<string, string[]> = {
-    business_context: [],
-    category: [],
-    scope: [],
-    requirements: [],
-    budget: [],
-    timeline: [],
-    governance: [],
-    evaluation: [],
-    notes: []
-  };
-  for (const questionId of queue) {
-    const question = getQuestion(questionId);
-    const answer = answers[questionId];
-    if (!answer || answer.skipped || !answer.value.trim()) continue;
-    mapped[question.field].push(`${question.label}: ${answer.value.trim()}`);
-  }
-  return Object.fromEntries(Object.entries(mapped).map(([key, values]) => [key, values.join("\n")]));
-}
-
 export function nextUnansweredIndex(queue: QuestionId[], answers: DiscoveryAnswers, startIndex: number): number {
   for (let index = startIndex; index < queue.length; index += 1) {
     if (!answers[queue[index]]) return index;
@@ -251,11 +210,6 @@ export function stageProgress(queue: QuestionId[], answers: DiscoveryAnswers): A
     const answered = stageQuestions.filter((id) => Boolean(answers[id])).length;
     return { stageId, label, answered, total: stageQuestions.length };
   });
-}
-
-export function documentTitleFromAnswers(documentAnswers: Record<string, string>): string {
-  const category = documentAnswers.category?.split("\n")[0]?.replace(/^.*?:\s*/, "") || "Procurement";
-  return `Cahier des charges - ${category}`;
 }
 
 function q(

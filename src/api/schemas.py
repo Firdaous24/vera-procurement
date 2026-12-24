@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.ai_brain.models import PassageChange
 
 
 class EVATextRequest(BaseModel):
@@ -150,30 +152,21 @@ class SupplierAwardDecisionPayload(BaseModel):
 
 
 class GeneratedTenderPayload(BaseModel):
-    """Request body for saving an EVA-generated specification as a tender."""
+    """Which stored specification version to register as a tender.
 
-    tender_reference: str = Field(..., min_length=1, description="Tender reference")
-    title: str = Field(..., min_length=1, description="Tender title")
-    session_id: str | None = Field(
-        default=None, description="Interview the specification comes from"
-    )
-    procurement_request: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Structured procurement request captured by the assistant",
-    )
-    specification: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Generated specification snapshot",
-    )
-    source_ids: list[str] = Field(default_factory=list, description="EVA source IDs")
-    confidence_score: float | None = Field(
-        default=None,
-        ge=0,
-        le=1,
-        description="EVA confidence score when available",
-    )
-    requested_by: str | None = Field(default=None, description="Requesting user or role")
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    The text is read from the database: any text sent here is refused.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(..., min_length=1)
+    generation_id: str = Field(..., min_length=1)
+
+
+class SpecificationRevisionPayload(BaseModel):
+    """Passages kept, corrected or removed by the buyer."""
+
+    changes: list[PassageChange] = Field(..., min_length=1, max_length=200)
 
 
 class AISectionReviewPayload(BaseModel):

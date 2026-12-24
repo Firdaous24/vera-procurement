@@ -1,3 +1,5 @@
+import type { AISpecificationRun } from "../../../types/api";
+
 export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -9,11 +11,11 @@ export function saveBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export function exportFilename(tenderReference: string, extension: "docx" | "pdf"): string {
-  const safeReference = tenderReference
+export function exportFilename(run: AISpecificationRun, extension: "docx" | "pdf"): string {
+  const reference = run.tender_reference
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  return `cahier-des-charges-${safeReference || "draft"}.${extension}`;
+  return `cahier-des-charges-${reference || "draft"}-v${run.version_number}.${extension}`;
 }

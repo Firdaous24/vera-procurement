@@ -479,14 +479,6 @@ class ProcurementSessionAPITests(unittest.TestCase):
         self.assertEqual(create("RFP-UNIQUE"), 200)
         self.assertEqual(create("RFP-UNIQUE"), 409)
         self.assertEqual(create("AO-2026-900"), 400)
-        payload = {
-            "tender_reference": "RFP-UNIQUE",
-            "title": "Copy",
-            "procurement_request": {},
-            "specification": {"generated_text": "Text"},
-        }
-        response = self.client.post("/tenders/generated-specification", json=payload)
-        self.assertEqual(response.status_code, 409)
 
     def test_generation_api_returns_blockers(self) -> None:
         session = self.client.post("/procurement/sessions", json={}).json()["data"]["session"]

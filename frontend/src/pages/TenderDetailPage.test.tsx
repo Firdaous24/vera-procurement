@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppRoutes } from "../routes/AppRoutes";
-import { mockFetch } from "../test/mockApi";
+import { mockFetch, tenderTraceFixture } from "../test/mockApi";
 
 const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true };
 
@@ -33,6 +33,38 @@ describe("TenderDetailPage", () => {
 
     expect(await screen.findByText(/cybersecurity monitoring procurement/i)).toBeInTheDocument();
     expect(screen.getByText(/context and objectives/i)).toBeInTheDocument();
+  });
+
+  it("shows the latest text when a tender was saved several times", async () => {
+    const event = (day: string, text: string) => ({
+      ...tenderTraceFixture.pipeline_events[0],
+      pipeline_event_id: `EVT-${day}`,
+      event_type: "generated_specification_snapshot",
+      created_at: `2026-07-${day}T10:00:00+00:00`,
+      payload: { specification: { title: "Portables", sections: [{ title: "Contexte", text, needs_review: true }] } }
+    });
+    const answer = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/trace")
+        ? {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "ok",
+              data: {
+                ...tenderTraceFixture,
+                pipeline_runs: [],
+                pipeline_events: [event("24", "Premier texte"), event("25", "Texte corrigé")]
+              }
+            })
+          }
+        : answer(input, init)) as typeof fetch;
+    renderTenderWorkspace();
+    await userEvent.click(await screen.findByRole("button", { name: /requirements/i }));
+
+    expect(await screen.findByText("Texte corrigé")).toBeInTheDocument();
+    expect(screen.queryByText("Premier texte")).not.toBeInTheDocument();
+    expect(screen.getByText(/to review: this section/i)).toBeInTheDocument();
   });
 
   it("shows supplier responses and supports explicit manual assignment", async () => {

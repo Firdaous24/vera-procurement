@@ -4,6 +4,7 @@ from .brain_service import (
     AIGenerationBlockedError,
     AIGenerationInvalidStateError,
     AIGenerationJobNotFoundError,
+    SpecificationVersionConflictError,
     EnterpriseAIBrainService,
 )
 from .models import (
@@ -26,6 +27,7 @@ from .models import (
     GlobalSpecificationIssue,
     GlobalSpecificationReview,
     MultiPassSpecification,
+    PassageChange,
     ProcurementLearningObject,
     SectionReview,
     SectionReviewDecision,
@@ -39,6 +41,8 @@ from .models import (
 )
 
 __all__ = [
+    "PassageChange",
+    "SpecificationVersionConflictError",
     "AIQualityDashboard",
     "AIQualityScore",
     "AIGenerationBlockedError",

@@ -26,6 +26,8 @@ from src.auth import (
 )
 from src.ai_brain import (
     AIGenerationInvalidStateError,
+    AIGenerationJob,
+    SpecificationVersionConflictError,
     AIGenerationJobNotFoundError,
     AIGenerationBlockedError,
     AISpecificationRunStatus,
@@ -157,6 +159,7 @@ from src.persistence import (
     SQLiteTenderSLARepository,
     SQLiteValidationRepository,
     ai_generation_job_to_dict,
+    ai_specification_run_summary,
     ai_specification_run_to_dict,
     ai_section_review_to_dict,
     eva_workflow_event_to_dict,
@@ -182,6 +185,7 @@ from src.procurement import (
     ProcurementCheckpointConfirmation,
     ProcurementRetryRequest,
     ProcurementRevisionConflictError,
+    ProcurementSession,
     ProcurementSessionCreate,
     ProcurementSessionNotFoundError,
     ProcurementSessionService,
@@ -270,6 +274,7 @@ from .schemas import (
     EVARunRequest,
     EVATextRequest,
     GeneratedTenderPayload,
+    SpecificationRevisionPayload,
     GmailAwardRecommendationRequest,
     GmailInboxProcessingRunRequest,
     GmailSupplierResponseTenderAssignmentRequest,
@@ -458,6 +463,24 @@ def get_procurement_session_service() -> ProcurementSessionService:
     """Return the backend procurement session service."""
 
     return ProcurementSessionService(get_procurement_session_repository())
+
+
+def require_session_owner(
+    session_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
+) -> ProcurementSession:
+    """Return an interview its author may change. Everyone else can only read it."""
+
+    try:
+        session = service.get_session(session_id)
+    except ProcurementSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
+    if session.user_id != principal.user_id:
+        raise HTTPException(
+            status_code=403, detail="Only the person who created this tender can change it."
+        )
+    return session
 
 
 @lru_cache(maxsize=1)
@@ -1378,7 +1401,10 @@ def list_procurement_drafts(
 @router.patch(
     "/procurement/sessions/{session_id}/answers/batch",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def save_procurement_session_answers(
     session_id: str,
@@ -1423,7 +1449,10 @@ def get_procurement_session(
 @router.patch(
     "/procurement/sessions/{session_id}/answers",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def update_procurement_session_answer(
     session_id: str,
@@ -1454,7 +1483,10 @@ def update_procurement_session_answer(
 @router.post(
     "/procurement/sessions/{session_id}/skip",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def skip_procurement_session_question(
     session_id: str,
@@ -1485,7 +1517,10 @@ def skip_procurement_session_question(
 @router.post(
     "/procurement/sessions/{session_id}/review",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def review_procurement_session(
     session_id: str,
@@ -1504,7 +1539,10 @@ def review_procurement_session(
 @router.post(
     "/procurement/sessions/{session_id}/confirm-checkpoint",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def confirm_procurement_checkpoint(
     session_id: str,
@@ -1538,7 +1576,10 @@ def confirm_procurement_checkpoint(
 @router.post(
     "/procurement/sessions/{session_id}/generate",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def generate_procurement_session_specification(
     session_id: str,
@@ -1567,7 +1608,10 @@ def generate_procurement_session_specification(
 @router.post(
     "/procurement/sessions/{session_id}/retry",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def retry_procurement_session(
     session_id: str,
@@ -1610,7 +1654,10 @@ def get_procurement_session_timeline(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generate-specification",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def generate_procurement_session_ai_specification(
     session_id: str,
@@ -1626,16 +1673,7 @@ def generate_procurement_session_ai_specification(
     try:
         specification = ai_brain.generate_specification(session)
     except AIGenerationBlockedError as exc:
-        return EVAAPIResponse(
-            status="ok",
-            data={
-                "generation_allowed": False,
-                "blocking_reasons": [
-                    blocker.model_dump(mode="json")
-                    for blocker in exc.gate.blocking_reasons
-                ],
-            },
-        )
+        return _generation_blocked(exc)
     return EVAAPIResponse(
         status="ok",
         data={
@@ -1648,32 +1686,41 @@ def generate_procurement_session_ai_specification(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def start_procurement_session_ai_generation_job(
-    session_id: str,
-    service: ProcurementSessionService = Depends(get_procurement_session_service),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    session: ProcurementSession = Depends(require_session_owner),
     ai_brain: EnterpriseAIBrainService = Depends(get_enterprise_ai_brain_service),
 ) -> EVAAPIResponse:
-    """Start a persisted AI generation job."""
+    """Start writing a new version in the background."""
 
     try:
-        session = service.get_session(session_id)
-        job = ai_brain.start_generation_job(session)
-    except ProcurementSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
+        job = ai_brain.start_generation_job(session, actor=principal.actor_id)
     except AIGenerationBlockedError as exc:
-        return EVAAPIResponse(
-            status="ok",
-            data={
-                "generation_allowed": False,
-                "blocking_reasons": [
-                    blocker.model_dump(mode="json")
-                    for blocker in exc.gate.blocking_reasons
-                ],
-            },
-        )
+        return _generation_blocked(exc)
     return EVAAPIResponse(status="ok", data=ai_generation_job_to_dict(job))
+
+
+@router.get(
+    "/procurement/sessions/{session_id}/ai/generations",
+    response_model=EVAAPIResponse,
+)
+def get_latest_procurement_session_ai_generation_job(
+    session_id: str,
+    repository: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
+) -> EVAAPIResponse:
+    """Return the latest generation job, so that a reloaded page can follow it."""
+
+    job = repository.latest_job(session_id)
+    return EVAAPIResponse(
+        status="ok", data={"job": ai_generation_job_to_dict(job) if job else None}
+    )
 
 
 @router.get(
@@ -1689,55 +1736,61 @@ def get_procurement_session_ai_generation_job(
 ) -> EVAAPIResponse:
     """Retrieve AI generation job progress."""
 
-    job = repository.get_job(job_id)
-    if job is None or job.session_id != session_id:
-        raise HTTPException(status_code=404, detail=f"Generation job not found: {job_id}")
+    job = _generation_job_of_session(repository, session_id, job_id)
     return EVAAPIResponse(status="ok", data=ai_generation_job_to_dict(job))
 
 
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations/{job_id}/cancel",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def cancel_procurement_session_ai_generation_job(
     session_id: str,
     job_id: str,
     ai_brain: EnterpriseAIBrainService = Depends(get_enterprise_ai_brain_service),
+    repository: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
 ) -> EVAAPIResponse:
-    """Cancel a generation job at a safe boundary."""
+    """Cancel a generation job. The section being written is dropped."""
 
+    _generation_job_of_session(repository, session_id, job_id)
     try:
         job = ai_brain.cancel_generation_job(job_id)
-    except AIGenerationJobNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Generation job not found: {job_id}") from exc
     except AIGenerationInvalidStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    if job.session_id != session_id:
-        raise HTTPException(status_code=404, detail=f"Generation job not found: {job_id}")
     return EVAAPIResponse(status="ok", data=ai_generation_job_to_dict(job))
 
 
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations/{job_id}/retry",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def retry_procurement_session_ai_generation_job(
     session_id: str,
     job_id: str,
-    service: ProcurementSessionService = Depends(get_procurement_session_service),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    session: ProcurementSession = Depends(require_session_owner),
     ai_brain: EnterpriseAIBrainService = Depends(get_enterprise_ai_brain_service),
+    repository: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
 ) -> EVAAPIResponse:
-    """Retry a failed, cancelled, or paused AI generation job."""
+    """Continue a failed, cancelled or interrupted generation job."""
 
+    _generation_job_of_session(repository, session_id, job_id)
     try:
-        session = service.get_session(session_id)
-        job = ai_brain.retry_generation_job(session, job_id)
-    except ProcurementSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
-    except AIGenerationJobNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Generation job not found: {job_id}") from exc
+        job = ai_brain.retry_generation_job(session, job_id, actor=principal.actor_id)
+    except AIGenerationBlockedError as exc:
+        return _generation_blocked(exc)
     except AIGenerationInvalidStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return EVAAPIResponse(status="ok", data=ai_generation_job_to_dict(job))
@@ -1746,23 +1799,28 @@ def retry_procurement_session_ai_generation_job(
 @router.post(
     "/procurement/sessions/{session_id}/ai/generations/{job_id}/resume",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def resume_procurement_session_ai_generation_job(
     session_id: str,
     job_id: str,
-    service: ProcurementSessionService = Depends(get_procurement_session_service),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    session: ProcurementSession = Depends(require_session_owner),
     ai_brain: EnterpriseAIBrainService = Depends(get_enterprise_ai_brain_service),
+    repository: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
 ) -> EVAAPIResponse:
-    """Resume a paused, failed, or cancelled AI generation job."""
+    """Same as retry: finished sections are kept."""
 
+    _generation_job_of_session(repository, session_id, job_id)
     try:
-        session = service.get_session(session_id)
-        job = ai_brain.resume_generation_job(session, job_id)
-    except ProcurementSessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
-    except AIGenerationJobNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"Generation job not found: {job_id}") from exc
+        job = ai_brain.resume_generation_job(session, job_id, actor=principal.actor_id)
+    except AIGenerationBlockedError as exc:
+        return _generation_blocked(exc)
     except AIGenerationInvalidStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return EVAAPIResponse(status="ok", data=ai_generation_job_to_dict(job))
@@ -1774,6 +1832,7 @@ def resume_procurement_session_ai_generation_job(
 )
 def list_procurement_session_ai_specifications(
     session_id: str,
+    include_text: bool = Query(default=True),
     repository: SQLiteAISpecificationRepository = Depends(
         get_ai_specification_repository
     ),
@@ -1788,7 +1847,14 @@ def list_procurement_session_ai_specifications(
     runs = repository.list_runs(session_id)
     return EVAAPIResponse(
         status="ok",
-        data={"specifications": [ai_specification_run_to_dict(run) for run in runs]},
+        data={
+            "specifications": [
+                ai_specification_run_to_dict(run)
+                if include_text
+                else ai_specification_run_summary(run)
+                for run in runs
+            ]
+        },
     )
 
 
@@ -1809,6 +1875,44 @@ def get_procurement_session_ai_specification(
     if run is None or run.session_id != session_id:
         raise HTTPException(status_code=404, detail=f"Specification not found: {generation_id}")
     return EVAAPIResponse(status="ok", data=ai_specification_run_to_dict(run))
+
+
+@router.post(
+    "/procurement/sessions/{session_id}/ai/specifications/{generation_id}/revisions",
+    response_model=EVAAPIResponse,
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
+)
+def revise_procurement_session_ai_specification(
+    session_id: str,
+    generation_id: str,
+    request: SpecificationRevisionPayload,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    repository: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
+    ai_brain: EnterpriseAIBrainService = Depends(get_enterprise_ai_brain_service),
+) -> EVAAPIResponse:
+    """Keep, correct or remove passages. The result is a new version."""
+
+    run = repository.get_run(generation_id)
+    if run is None or run.session_id != session_id:
+        raise HTTPException(status_code=404, detail=f"Specification not found: {generation_id}")
+    try:
+        revised = ai_brain.revise_specification(
+            run, request.changes, actor=principal.actor_id
+        )
+    except SpecificationVersionConflictError as exc:
+        raise HTTPException(
+            status_code=409, detail="A newer version of this specification exists."
+        ) from exc
+    except AIGenerationInvalidStateError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EVAAPIResponse(status="ok", data=ai_specification_run_to_dict(revised))
 
 
 @router.post(
@@ -1863,10 +1967,13 @@ def review_procurement_session_ai_specification_section(
     repository: SQLiteAISpecificationRepository = Depends(
         get_ai_specification_repository
     ),
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
     ai_brain: EnterpriseAIBrainService = Depends(get_enterprise_ai_brain_service),
 ) -> EVAAPIResponse:
     """Record a section-level review decision."""
 
+    if Permission.VALIDATION_DECIDE.value not in principal.permissions:
+        require_session_owner(session_id, principal, service)
     run = repository.get_run(generation_id)
     if run is None or run.session_id != session_id or run.specification is None:
         raise HTTPException(status_code=404, detail=f"Specification not found: {generation_id}")
@@ -1954,7 +2061,10 @@ def explain_procurement_session_ai_object(
 @router.post(
     "/procurement/sessions/{session_id}/ai/learn",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+    dependencies=[
+        Depends(require_permission(Permission.ASSISTANT_USE)),
+        Depends(require_session_owner),
+    ],
 )
 def learn_from_procurement_session(
     session_id: str,
@@ -3465,17 +3575,34 @@ def save_generated_specification_as_tender(
         get_supplier_award_decision_service
     ),
     session_service: ProcurementSessionService = Depends(get_procurement_session_service),
+    specifications: SQLiteAISpecificationRepository = Depends(
+        get_ai_specification_repository
+    ),
 ) -> EVAAPIResponse:
-    """Persist an EVA-generated specification through the tender lifecycle."""
+    """Register the latest stored version of a specification as a tender.
 
-    tender_reference = request.tender_reference.strip()
-    if not tender_reference:
-        raise HTTPException(status_code=400, detail="tender_reference is required.")
+    The text always comes from the database, never from the request.
+    """
+
+    session = require_session_owner(request.session_id, principal, session_service)
+    runs = specifications.list_runs(session.session_id)
+    run = next((item for item in runs if item.generation_id == request.generation_id), None)
+    if run is None:
+        raise HTTPException(
+            status_code=404, detail=f"Specification not found: {request.generation_id}"
+        )
+    if run.specification is None or run != runs[0]:
+        raise HTTPException(
+            status_code=409, detail="Only the latest finished version can be saved as a tender."
+        )
+    specification = run.specification
+    tender_reference = session.tender_reference
     try:
         # The same interview may be saved again; another tender may not reuse the reference.
-        session_service.claim_tender_reference(tender_reference, request.session_id)
+        session_service.claim_tender_reference(tender_reference, session.session_id)
     except TenderReferenceUnavailableError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    source_ids = [item.source_id for item in specification.evidence]
 
     tracker = _SupplierPipelineRunTracker(
         repository,
@@ -3492,31 +3619,44 @@ def save_generated_specification_as_tender(
         "generated_tender_saved",
         {
             "tender_reference": tender_reference,
-            "session_id": request.session_id,
-            "title": request.title.strip(),
+            "session_id": session.session_id,
+            "generation_id": run.generation_id,
+            "version_number": run.version_number,
+            "title": specification.title,
             "requested_by": principal.actor_id,
             "requested_by_user_id": principal.user_id,
-            "request_body_requested_by": request.requested_by,
-            "source_ids": request.source_ids,
-            "confidence_score": request.confidence_score,
-            "department": request.procurement_request.get("department"),
-            "business_owner": request.procurement_request.get("business_owner"),
-            "scope": request.procurement_request.get("scope"),
-            "budget": request.procurement_request.get("budget"),
-            "currency": request.procurement_request.get("currency"),
-            "evaluation_matrix": (
-                request.metadata.get("evaluation_matrix")
-                or request.procurement_request.get("evaluation_matrix")
-                or request.specification.get("evaluation_matrix")
-            ),
-            "metadata": request.metadata,
+            "source_ids": source_ids,
+            "scope": session.scope,
+            "metadata": {"origin": "eva_procurement_assistant"},
         },
     )
     tracker.event(
         "generated_specification_snapshot",
         {
-            "procurement_request": request.procurement_request,
-            "specification": request.specification,
+            "procurement_request": {
+                question_id: answer.value
+                for question_id, answer in session.answered_questions.items()
+                if not answer.skipped
+            },
+            "specification": {
+                "generation_id": run.generation_id,
+                "version_number": run.version_number,
+                "version": str(run.version_number),
+                "status": run.status.value,
+                "title": specification.title,
+                "generated_at": specification.generated_at,
+                "source_ids": source_ids,
+                "sections": [
+                    {
+                        "section_type": section.section_type.value,
+                        "title": section.title,
+                        "text": "\n\n".join(item.text for item in section.paragraphs),
+                        "needs_review": any(item.needs_review for item in section.paragraphs),
+                    }
+                    for section in specification.sections
+                    if section.paragraphs
+                ],
+            },
         },
     )
     synced_actions = action_service.sync_generated_actions()
@@ -3528,6 +3668,8 @@ def save_generated_specification_as_tender(
         status="ok",
         data={
             "tender_reference": tender_reference,
+            "generation_id": run.generation_id,
+            "version_number": run.version_number,
             "pipeline_run": run_data,
             "pipeline_run_id": tracker.pipeline_run_id,
             "synced_action_count": len(synced_actions),
@@ -5151,6 +5293,27 @@ def get_validation_record(
             detail=f"Validation record not found: {validation_id}",
         ) from exc
     return EVAAPIResponse(status="ok", data=record_to_dict(record))
+
+
+def _generation_job_of_session(
+    repository: SQLiteAISpecificationRepository, session_id: str, job_id: str
+) -> AIGenerationJob:
+    job = repository.get_job(job_id)
+    if job is None or job.session_id != session_id:
+        raise HTTPException(status_code=404, detail=f"Generation job not found: {job_id}")
+    return job
+
+
+def _generation_blocked(error: AIGenerationBlockedError) -> EVAAPIResponse:
+    return EVAAPIResponse(
+        status="ok",
+        data={
+            "generation_allowed": False,
+            "blocking_reasons": [
+                blocker.model_dump(mode="json") for blocker in error.gate.blocking_reasons
+            ],
+        },
+    )
 
 
 def _as_actor(request: Any, principal: AuthenticatedPrincipal) -> Any:

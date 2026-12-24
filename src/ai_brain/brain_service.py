@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import time
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -37,6 +40,8 @@ from src.ai_brain.models import (
     SpecificationSectionType,
     StructuredCriticPayload,
     SectionReviewDecision,
+    PassageChange,
+    SECTION_TITLES,
 )
 from src.llm.models import LLMResponse
 from src.llm.llm_client import LLMClient
@@ -44,17 +49,26 @@ from src.procurement.models import GenerationGate, ProcurementSession
 from src.rag.models import PromptMetadata, PromptPackage, RetrievalResult
 from src.procurement.session_service import evaluate_generation_gate
 
+logger = logging.getLogger(__name__)
 
-SECTION_TITLES: dict[SpecificationSectionType, str] = {
-    SpecificationSectionType.PROJECT_CONTEXT: "Project Context",
-    SpecificationSectionType.BUSINESS_NEED: "Business Need",
-    SpecificationSectionType.FUNCTIONAL_REQUIREMENTS: "Functional Requirements",
-    SpecificationSectionType.TECHNICAL_REQUIREMENTS: "Technical Requirements",
-    SpecificationSectionType.SECURITY: "Security And Compliance",
-    SpecificationSectionType.ACCEPTANCE_CRITERIA: "Acceptance Criteria",
-    SpecificationSectionType.EVALUATION: "Supplier Evaluation",
-    SpecificationSectionType.COMMERCIAL_CLAUSES: "Commercial Clauses",
-    SpecificationSectionType.ANNEXES: "Annexes",
+
+# Consecutive AI failures after which the rest of a document is not attempted.
+MAX_CONSECUTIVE_AI_FAILURES = 2
+# A section of French text with its JSON structure does not fit the short default.
+SECTION_MAX_TOKENS = 4000
+MISSING_TEXT = "À préciser : aucune information n'a été fournie pour cette partie."
+
+# Interview answers each section is written from.
+SECTION_QUESTIONS: dict[SpecificationSectionType, tuple[str, ...]] = {
+    SpecificationSectionType.PROJECT_CONTEXT: ("project_overview_primary",),
+    SpecificationSectionType.BUSINESS_NEED: ("current_situation_primary", "scope_primary"),
+    SpecificationSectionType.FUNCTIONAL_REQUIREMENTS: ("functional_requirements_primary",),
+    SpecificationSectionType.TECHNICAL_REQUIREMENTS: ("technical_requirements_primary",),
+    SpecificationSectionType.SECURITY: ("security_primary",),
+    SpecificationSectionType.ACCEPTANCE_CRITERIA: ("project_execution_primary",),
+    SpecificationSectionType.EVALUATION: ("supplier_evaluation_primary",),
+    SpecificationSectionType.COMMERCIAL_CLAUSES: ("commercial_primary",),
+    SpecificationSectionType.ANNEXES: ("operations_primary", "risks_primary", "final_note"),
 }
 
 
@@ -74,6 +88,19 @@ class AIGenerationInvalidStateError(RuntimeError):
     """Raised when a generation job transition is invalid."""
 
 
+class SpecificationVersionConflictError(RuntimeError):
+    """Raised when a change targets a version that is no longer the latest."""
+
+
+class _GenerationStoppedError(RuntimeError):
+    """Raised inside a job that was cancelled, interrupted or restarted."""
+
+
+def _run_in_background(work: Callable[[], None]) -> None:
+    # A daemon thread never delays a server stop; the job is then marked interrupted.
+    threading.Thread(target=work, name="specification-writer", daemon=True).start()
+
+
 class EnterpriseAIBrainService:
     """Generate, review, explain, learn, and report using procurement memory."""
 
@@ -85,6 +112,7 @@ class EnterpriseAIBrainService:
         learning_repository: Any | None = None,
         specification_repository: Any | None = None,
         minimum_section_quality_score: int = 80,
+        run_in_background: Callable[[Callable[[], None]], None] = _run_in_background,
     ) -> None:
         self.retriever = retriever
         self.llm_client = llm_client
@@ -92,138 +120,273 @@ class EnterpriseAIBrainService:
         self.specification_repository = specification_repository
         self.minimum_section_quality_score = minimum_section_quality_score
         self.metrics: list[ExecutionMetric] = []
+        self._run_in_background = run_in_background
+        self._ai_failures: dict[str | None, int] = {}
 
-    def start_generation_job(self, session: ProcurementSession) -> AIGenerationJob:
-        """Create and run a resumable generation job with persisted progress."""
+    def start_generation_job(
+        self, session: ProcurementSession, *, actor: str | None = None
+    ) -> AIGenerationJob:
+        """Queue the writing of a new version and return at once.
 
-        if self.specification_repository is None:
-            specification = self.generate_specification(session)
-            return AIGenerationJob(
+        A session has one active job: starting again returns the current one.
+        """
+
+        repository = self._require_repository()
+        gate = evaluate_generation_gate(session)
+        if not gate.generation_allowed:
+            raise AIGenerationBlockedError(gate)
+        job, created = repository.create_job(
+            AIGenerationJob(
                 job_id=str(uuid.uuid4()),
-                generation_id=specification.generation_id or str(uuid.uuid4()),
+                generation_id=str(uuid.uuid4()),
                 session_id=session.session_id,
-                status=AIGenerationJobStatus.COMPLETED,
-                completed_sections=len(specification.sections),
+                status=AIGenerationJobStatus.QUEUED,
+                completed_sections=0,
                 total_sections=len(SpecificationSectionType),
-                progress_percent=100,
-                started_at=specification.generated_at,
-                updated_at=specification.generated_at,
-                completed_at=specification.generated_at,
-                last_successful_step="final_version_persisted",
-                specification=specification,
+                progress_percent=0,
+                updated_at=_utc_now(),
             )
-        active = self.specification_repository.get_active_job(session.session_id)
-        if active is not None:
-            return active
-        now = _utc_now()
-        job = AIGenerationJob(
-            job_id=str(uuid.uuid4()),
-            generation_id=str(uuid.uuid4()),
-            session_id=session.session_id,
-            status=AIGenerationJobStatus.QUEUED,
-            completed_sections=0,
-            total_sections=len(SpecificationSectionType),
-            progress_percent=0,
-            updated_at=now,
         )
-        self.specification_repository.save_job(job)
-        return self.run_generation_job(session, job.job_id)
+        if created:
+            self._launch(session, job, actor)
+        return job
 
-    def run_generation_job(
+    def _launch(
+        self, session: ProcurementSession, job: AIGenerationJob, actor: str | None
+    ) -> None:
+        self._run_in_background(lambda: self._run_generation_job(session, job, actor))
+
+    def _run_generation_job(
         self,
         session: ProcurementSession,
-        job_id: str,
-    ) -> AIGenerationJob:
-        """Run a queued/paused job to the next terminal state."""
+        job: AIGenerationJob,
+        actor: str | None,
+    ) -> None:
+        """Write the specification, recording progress after every step."""
 
-        job = self._get_job(job_id)
-        if job.status in {AIGenerationJobStatus.CANCELLED, AIGenerationJobStatus.COMPLETED}:
-            return job
-        if job.cancellation_requested:
-            return self._update_job(
-                job,
-                status=AIGenerationJobStatus.CANCELLED,
-                completed_at=_utc_now(),
-                last_successful_step=job.last_successful_step or "cancelled_before_start",
+        current = job
+
+        def record(**updates: Any) -> None:
+            nonlocal current
+            current = current.model_copy(update={"updated_at": _utc_now(), **updates})
+            if not self._require_repository().update_active_job(current):
+                raise _GenerationStoppedError
+
+        def progress(step: str, section: str | None, completed: int) -> None:
+            status = {
+                "critic_completed": AIGenerationJobStatus.REVIEWING,
+                "rewrite_completed": AIGenerationJobStatus.REWRITING,
+            }.get(step, AIGenerationJobStatus.RUNNING)
+            record(
+                status=status,
+                current_section=section,
+                completed_sections=completed,
+                progress_percent=min(99, round(completed / job.total_sections * 100)),
+                last_successful_step=step,
             )
+
         try:
-            job = self._update_job(
-                job,
+            record(
                 status=AIGenerationJobStatus.RUNNING,
-                started_at=job.started_at or _utc_now(),
-                last_successful_step="generation_started",
+                started_at=current.started_at or _utc_now(),
             )
             specification = self.generate_specification(
                 session,
                 generation_id=job.generation_id,
-                progress_callback=lambda step, section, completed: self._persist_job_progress(
-                    job_id,
-                    step,
-                    section,
-                    completed,
-                ),
+                progress_callback=progress,
+                actor=actor,
             )
-            job = self._update_job(
-                self._get_job(job_id),
+            record(
                 status=AIGenerationJobStatus.COMPLETED,
+                current_section=None,
                 completed_sections=len(specification.sections),
                 progress_percent=100,
                 completed_at=_utc_now(),
-                last_successful_step="final_version_persisted",
                 specification=specification,
             )
-            return job
-        except AIGenerationBlockedError:
-            raise
+        except _GenerationStoppedError:
+            logger.info("Specification job stopped job_id=%s", job.job_id)
         except Exception as exc:
-            return self._update_job(
-                self._get_job(job_id),
-                status=AIGenerationJobStatus.FAILED,
-                error_code=exc.__class__.__name__,
-                error_message=str(exc),
-                completed_at=_utc_now(),
+            logger.exception("Specification job failed job_id=%s", job.job_id)
+            self._require_repository().finish_job(
+                current.model_copy(
+                    update={
+                        "status": AIGenerationJobStatus.FAILED,
+                        "error_code": exc.__class__.__name__,
+                        "error_message": "The specification could not be written.",
+                        "updated_at": _utc_now(),
+                        "completed_at": _utc_now(),
+                    }
+                )
             )
+        finally:
+            self._ai_failures.pop(job.generation_id, None)
 
     def cancel_generation_job(self, job_id: str) -> AIGenerationJob:
         job = self._get_job(job_id)
-        if job.status in {AIGenerationJobStatus.COMPLETED, AIGenerationJobStatus.FAILED}:
-            raise AIGenerationInvalidStateError("Job cannot be cancelled from its current state.")
-        return self._update_job(
-            job,
-            cancellation_requested=True,
-            status=AIGenerationJobStatus.CANCELLED,
-            completed_at=_utc_now(),
-            last_successful_step=job.last_successful_step or "cancelled",
+        cancelled = job.model_copy(
+            update={
+                "status": AIGenerationJobStatus.CANCELLED,
+                "cancellation_requested": True,
+                "updated_at": _utc_now(),
+                "completed_at": _utc_now(),
+            }
         )
+        if not self._require_repository().finish_job(cancelled):
+            raise AIGenerationInvalidStateError("Job cannot be cancelled from its current state.")
+        return cancelled
 
     def retry_generation_job(
         self,
         session: ProcurementSession,
         job_id: str,
+        *,
+        actor: str | None = None,
     ) -> AIGenerationJob:
+        """Continue a stopped job, keeping the sections already written.
+
+        When the answers or the text changed since, a new version is written.
+        """
+
+        repository = self._require_repository()
         job = self._get_job(job_id)
-        if job.status not in {AIGenerationJobStatus.FAILED, AIGenerationJobStatus.CANCELLED, AIGenerationJobStatus.PAUSED}:
-            raise AIGenerationInvalidStateError("Only failed, cancelled, or paused jobs can be retried.")
-        job = self._update_job(
-            job,
-            status=AIGenerationJobStatus.QUEUED,
-            cancellation_requested=False,
-            retry_count=job.retry_count + 1,
-            error_code=None,
-            error_message=None,
-            completed_at=None,
+        runs = repository.list_runs(session.session_id)
+        run = next((item for item in runs if item.generation_id == job.generation_id), None)
+        if run is not None and (
+            run.session_revision != session.revision_number or runs[0] != run
+        ):
+            return self.start_generation_job(session, actor=actor)
+        gate = evaluate_generation_gate(session)
+        if not gate.generation_allowed:
+            raise AIGenerationBlockedError(gate)
+        restarted = job.model_copy(
+            update={
+                "status": AIGenerationJobStatus.QUEUED,
+                "cancellation_requested": False,
+                "retry_count": job.retry_count + 1,
+                "error_code": None,
+                "error_message": None,
+                "completed_at": None,
+                "updated_at": _utc_now(),
+            }
         )
-        return self.run_generation_job(session, job.job_id)
+        if not repository.restart_job(restarted):
+            raise AIGenerationInvalidStateError(
+                "Only the latest stopped job of an interview can be retried."
+            )
+        self._launch(session, restarted, actor)
+        return restarted
 
     def resume_generation_job(
         self,
         session: ProcurementSession,
         job_id: str,
+        *,
+        actor: str | None = None,
     ) -> AIGenerationJob:
-        job = self._get_job(job_id)
-        if job.status not in {AIGenerationJobStatus.PAUSED, AIGenerationJobStatus.CANCELLED, AIGenerationJobStatus.FAILED}:
-            raise AIGenerationInvalidStateError("Job cannot be resumed from its current state.")
-        return self.retry_generation_job(session, job_id)
+        return self.retry_generation_job(session, job_id, actor=actor)
+
+    def revise_specification(
+        self,
+        run: AISpecificationRun,
+        changes: list[PassageChange],
+        *,
+        actor: str | None,
+    ) -> AISpecificationRun:
+        """Apply the buyer's decisions in a new version; the previous one is kept."""
+
+        repository = self._require_repository()
+        if run.specification is None:
+            raise AIGenerationInvalidStateError("This version has no text to change.")
+        by_id = {change.paragraph_id: change for change in changes}
+        if len(by_id) != len(changes):
+            raise ValueError("A passage can only be changed once per request.")
+        known = {
+            paragraph.paragraph_id
+            for section in run.specification.sections
+            for paragraph in section.paragraphs
+        }
+        if set(by_id) - known:
+            raise ValueError("A passage does not belong to this version.")
+        if any(item.action == "correct" and not item.text.strip() for item in changes):
+            raise ValueError("A corrected passage cannot be empty.")
+
+        sections: list[SpecificationSectionDraft] = []
+        for section in run.specification.sections:
+            paragraphs = []
+            for paragraph in section.paragraphs:
+                change = by_id.get(paragraph.paragraph_id)
+                if change is None:
+                    paragraphs.append(paragraph)
+                elif change.action == "keep":
+                    paragraphs.append(paragraph.model_copy(update={"needs_review": False}))
+                elif change.action == "correct":
+                    paragraphs.append(
+                        paragraph.model_copy(
+                            update={
+                                "text": change.text.strip(),
+                                "origin": "user",
+                                "needs_review": False,
+                                "evidence_ids": [],
+                                "evidence_source_ids": [],
+                                "confidence": 1.0,
+                            }
+                        )
+                    )
+            changed = paragraphs != section.paragraphs
+            sections.append(
+                section.model_copy(
+                    update={
+                        # Section rows are stored by id: each version needs its own.
+                        "section_id": str(uuid.uuid4()),
+                        "paragraphs": paragraphs,
+                        "review": None if changed else section.review,
+                    }
+                )
+            )
+        if not any(section.paragraphs for section in sections):
+            raise ValueError("The document must keep at least one passage.")
+
+        now = _utc_now()
+        generation_id = str(uuid.uuid4())
+        global_review = self.review_specification_globally(sections)
+        status = _specification_status(global_review)
+        counts = Counter(change.action for change in changes)
+        specification = run.specification.model_copy(
+            update={
+                "generation_id": generation_id,
+                "status": status,
+                "generated_at": now,
+                "sections": sections,
+                "global_review": global_review,
+            }
+        )
+        created = repository.create_run(
+            run.model_copy(
+                update={
+                    "generation_id": generation_id,
+                    "status": AISpecificationRunStatus(status),
+                    "parent_generation_id": run.generation_id,
+                    "change_summary": ", ".join(
+                        f"{action}: {count}" for action, count in sorted(counts.items())
+                    ),
+                    "generated_by": actor,
+                    "created_at": now,
+                    "completed_at": now,
+                    "fallback_used": _has_copied_text(sections),
+                    "specification": specification,
+                }
+            ),
+            expected_latest=run.generation_id,
+        )
+        if created is None:
+            raise SpecificationVersionConflictError(run.generation_id)
+        return created
+
+    def _require_repository(self) -> Any:
+        if self.specification_repository is None:
+            raise AIGenerationInvalidStateError("Specification repository is required.")
+        return self.specification_repository
 
     def record_section_review(
         self,
@@ -278,40 +441,6 @@ class EnterpriseAIBrainService:
             raise AIGenerationJobNotFoundError(job_id)
         return job
 
-    def _update_job(self, job: AIGenerationJob, **updates: Any) -> AIGenerationJob:
-        if self.specification_repository is None:
-            return job.model_copy(update=updates)
-        updates.setdefault("updated_at", _utc_now())
-        updated = job.model_copy(update=updates)
-        self.specification_repository.save_job(updated)
-        return updated
-
-    def _persist_job_progress(
-        self,
-        job_id: str,
-        step: str,
-        section: str | None,
-        completed: int,
-    ) -> None:
-        job = self._get_job(job_id)
-        if job.cancellation_requested:
-            self._update_job(job, status=AIGenerationJobStatus.CANCELLED, completed_at=_utc_now())
-            raise AIGenerationInvalidStateError("Generation job was cancelled.")
-        status = AIGenerationJobStatus.RUNNING
-        if step == "critic_completed":
-            status = AIGenerationJobStatus.REVIEWING
-        elif step == "rewrite_completed":
-            status = AIGenerationJobStatus.REWRITING
-        progress = min(99, round(completed / max(1, job.total_sections) * 100))
-        self._update_job(
-            job,
-            status=status,
-            current_section=section,
-            completed_sections=completed,
-            progress_percent=progress,
-            last_successful_step=step,
-        )
-
     def retrieve_contextual_evidence(
         self,
         session: ProcurementSession,
@@ -355,13 +484,17 @@ class EnterpriseAIBrainService:
     ) -> DynamicPrompt:
         evidence = evidence or []
         relevant_memory = _section_memory(session, section_type)
+        if section_type == SpecificationSectionType.COMMERCIAL_CLAUSES and session.clauses:
+            suggested = ", ".join(clause.clause for clause in session.clauses)
+            relevant_memory += f"\nClauses to consider: {suggested}"
         user_prompt = "\n".join(
             [
                 f"Tender reference: {session.tender_reference}",
                 f"Category: {session.procurement_category}",
                 f"Readiness: {session.readiness}%",
                 f"Target section: {section_type.value if section_type else 'whole_specification'}",
-                f"Relevant memory:\n{relevant_memory}",
+                f"Buyer's answers for this section:\n{relevant_memory or 'No information provided.'}",
+                f"Buyer's final instructions: {_final_note(session) or 'none'}",
                 "Current risks:",
                 *[f"- {risk.title}: {risk.mitigation}" for risk in session.risks[:6]],
                 "Current assumptions:",
@@ -377,7 +510,11 @@ class EnterpriseAIBrainService:
             "You are EVA, an enterprise procurement consultant. Use only relevant "
             "procurement memory and evidence. Produce concise, auditable, "
             "professional procurement output. Do not expose internal evidence IDs "
-            "in client-facing prose."
+            "in client-facing prose. "
+            "Write every title, paragraph, requirement, assumption and question in "
+            "French, whatever the language of the answers. Never invent a fact, a "
+            "figure, a date or a commitment: when information is missing, write "
+            "'À préciser' in the paragraph and add a question to unresolved_questions."
         )
         return DynamicPrompt(
             prompt_id=str(uuid.uuid4()),
@@ -397,6 +534,7 @@ class EnterpriseAIBrainService:
         max_review_passes: int = 2,
         generation_id: str | None = None,
         progress_callback: Any | None = None,
+        actor: str | None = None,
     ) -> MultiPassSpecification:
         """Generate a reviewed section-by-section specification."""
 
@@ -405,27 +543,29 @@ class EnterpriseAIBrainService:
             raise AIGenerationBlockedError(gate)
 
         generation_id = generation_id or str(uuid.uuid4())
-        version_number = (
-            self.specification_repository.next_version(session.session_id)
-            if self.specification_repository is not None
-            else 1
-        )
+        author = actor or session.last_modified_by or session.user_id
         created_at = _utc_now()
+        run = AISpecificationRun(
+            generation_id=generation_id,
+            session_id=session.session_id,
+            tender_reference=session.tender_reference,
+            session_revision=session.revision_number,
+            status=AISpecificationRunStatus.IN_PROGRESS,
+            generation_passes=0,
+            fallback_used=False,
+            version_number=1,
+            generated_by=author,
+            created_at=created_at,
+        )
+        written: dict[SpecificationSectionType, SpecificationSectionDraft] = {}
         if self.specification_repository is not None:
-            self.specification_repository.save_run(
-                AISpecificationRun(
-                    generation_id=generation_id,
-                    session_id=session.session_id,
-                    tender_reference=session.tender_reference,
-                    session_revision=session.revision_number,
-                    status=AISpecificationRunStatus.IN_PROGRESS,
-                    generation_passes=0,
-                    fallback_used=False,
-                    version_number=version_number,
-                    generated_by=session.last_modified_by or session.user_id,
-                    created_at=created_at,
-                )
-            )
+            run = self.specification_repository.create_run(run)
+            written = {
+                section.section_type: section
+                for section in self.specification_repository.list_sections(generation_id)
+                if _written_by_ai(section)
+            }
+        version_number = run.version_number
 
         root_evidence = self.retrieve_contextual_evidence(session)
         if progress_callback:
@@ -433,6 +573,9 @@ class EnterpriseAIBrainService:
         all_evidence: list[EvidenceReference] = list(root_evidence)
         sections: list[SpecificationSectionDraft] = []
         for index, section_type in enumerate(SpecificationSectionType, start=1):
+            if section_type in written:
+                sections.append(written[section_type])
+                continue
             section_evidence = self.retrieve_contextual_evidence(
                 session,
                 focus=section_type.value,
@@ -471,30 +614,34 @@ class EnterpriseAIBrainService:
                     and review.quality_score >= self.minimum_section_quality_score
                 ):
                     break
-                section = self._rewrite_section(
+                rewritten = self._rewrite_section(
                     session,
                     section,
                     review,
                     section_evidence,
                     generation_id=generation_id,
                 )
+                if rewritten is None:
+                    break
+                section = rewritten
                 if progress_callback:
                     progress_callback("rewrite_completed", section_type.value, index - 1)
             sections.append(section)
+            if self.specification_repository is not None:
+                self.specification_repository.save_section(
+                    generation_id, session.session_id, section
+                )
             if progress_callback:
                 progress_callback("section_persisted", section_type.value, index)
         dashboard = self.build_quality_dashboard(session, sections)
         global_review = self.review_specification_globally(sections)
         if progress_callback:
             progress_callback("global_review_completed", None, len(sections))
-        status = (
-            "review_required"
-            if any(item.severity == "high" for item in global_review.issues)
-            else "generated"
-        )
+        status = _specification_status(global_review)
         specification = MultiPassSpecification(
             session_id=session.session_id,
             tender_reference=session.tender_reference,
+            title=_specification_title(session),
             generation_id=generation_id,
             version_number=version_number,
             status=status,
@@ -506,27 +653,20 @@ class EnterpriseAIBrainService:
             metrics={"generation_allowed": gate.generation_allowed, "blocker_count": len(gate.blocking_reasons)},
         )
         if self.specification_repository is not None:
-            self.specification_repository.save_run(
-                AISpecificationRun(
-                    generation_id=generation_id,
-                    session_id=session.session_id,
-                    tender_reference=session.tender_reference,
-                    session_revision=session.revision_number,
-                    status=(
-                        AISpecificationRunStatus.REVIEW_REQUIRED
-                        if status == "review_required"
-                        else AISpecificationRunStatus.GENERATED
-                    ),
-                    generation_passes=sum(section.generation_passes for section in sections),
-                    model=_configured_model(self.llm_client),
-                    provider=_configured_provider(self.llm_client),
-                    fallback_used=any(metric.fallback_used for metric in self.metrics if metric.generation_id == generation_id),
-                    overall_quality_score=dashboard.overall_score,
-                    version_number=version_number,
-                    generated_by=session.last_modified_by or session.user_id,
-                    created_at=created_at,
-                    completed_at=specification.generated_at,
-                    specification=specification,
+            self.specification_repository.complete_run(
+                run.model_copy(
+                    update={
+                        "status": AISpecificationRunStatus(status),
+                        "generation_passes": sum(
+                            section.generation_passes for section in sections
+                        ),
+                        "model": _configured_model(self.llm_client),
+                        "provider": _configured_provider(self.llm_client),
+                        "fallback_used": _has_copied_text(sections),
+                        "overall_quality_score": dashboard.overall_score,
+                        "completed_at": specification.generated_at,
+                        "specification": specification,
+                    }
                 )
             )
         if progress_callback:
@@ -542,7 +682,7 @@ class EnterpriseAIBrainService:
         generation_id: str | None = None,
     ) -> SectionReview:
         evidence = evidence or []
-        if self.llm_client is not None:
+        if self.llm_client is not None and _written_by_ai(section):
             prompt = self.build_dynamic_prompt(
                 session,
                 agent_name="ai_procurement_critic",
@@ -557,7 +697,7 @@ class EnterpriseAIBrainService:
             start = time.perf_counter()
             validation_errors = 0
             try:
-                response = self.llm_client.generate(_prompt_package(prompt))
+                response = self._ask_ai(generation_id, _prompt_package(prompt))
                 payload = StructuredCriticPayload.model_validate_json(
                     _extract_json(response.generated_text)
                 )
@@ -753,6 +893,20 @@ class EnterpriseAIBrainService:
             success_rate=round(generated / total, 3) if total else 0.0,
         )
 
+    def _ask_ai(self, generation_id: str | None, package: PromptPackage) -> LLMResponse:
+        """Call the AI, but stop insisting once it is clearly unavailable."""
+
+        failures = self._ai_failures.get(generation_id, 0)
+        if self.llm_client is None or failures >= MAX_CONSECUTIVE_AI_FAILURES:
+            raise RuntimeError("The AI is unavailable.")
+        try:
+            response = self.llm_client.generate(package)
+        except Exception:
+            self._ai_failures[generation_id] = failures + 1
+            raise
+        self._ai_failures[generation_id] = 0
+        return response
+
     def _draft_section(
         self,
         session: ProcurementSession,
@@ -774,9 +928,12 @@ class EnterpriseAIBrainService:
                     f"{prompt.user_prompt}\n\n"
                     "Return JSON matching this schema: section_type, title, paragraphs, "
                     "requirements, evidence_source_ids, assumptions_used, confidence, unresolved_questions. "
-                    "Each paragraph must include text, evidence_source_ids, confidence."
+                    "Each paragraph must include text, evidence_source_ids, confidence. "
+                    "Paragraphs hold the complete supplier-facing text. Inside a text, "
+                    "start list items on their own line with '- ' and write tables as "
+                    "Markdown rows with '|'. Do not repeat the section title."
                 )
-                response = self.llm_client.generate(_prompt_package(prompt))
+                response = self._ask_ai(generation_id, _prompt_package(prompt))
                 llm_response = response
                 payload = GeneratedSectionPayload.model_validate_json(
                     _extract_json(response.generated_text)
@@ -787,7 +944,9 @@ class EnterpriseAIBrainService:
                 fallback_used = False
             except (ValidationError, ValueError, json.JSONDecodeError):
                 validation_errors += 1
-                repaired = self._repair_section_payload(prompt, section_type, evidence)
+                repaired = self._repair_section_payload(
+                    prompt, section_type, evidence, generation_id
+                )
                 if repaired is not None:
                     section = repaired
                     fallback_used = False
@@ -815,6 +974,7 @@ class EnterpriseAIBrainService:
         prompt: DynamicPrompt,
         section_type: SpecificationSectionType,
         evidence: list[EvidenceReference],
+        generation_id: str | None,
     ) -> SpecificationSectionDraft | None:
         if self.llm_client is None:
             return None
@@ -828,7 +988,7 @@ class EnterpriseAIBrainService:
             }
         )
         try:
-            response = self.llm_client.generate(_prompt_package(repair_prompt))
+            response = self._ask_ai(generation_id, _prompt_package(repair_prompt))
             payload = GeneratedSectionPayload.model_validate_json(
                 _extract_json(response.generated_text)
             )
@@ -846,8 +1006,10 @@ class EnterpriseAIBrainService:
         evidence: list[EvidenceReference],
         *,
         generation_id: str | None = None,
-    ) -> SpecificationSectionDraft:
-        if self.llm_client is not None:
+    ) -> SpecificationSectionDraft | None:
+        """Improve a section with the AI. None when it stays as it is."""
+
+        if self.llm_client is not None and _written_by_ai(section):
             prompt = self.build_dynamic_prompt(
                 session,
                 agent_name="specification_rewriter",
@@ -863,10 +1025,12 @@ class EnterpriseAIBrainService:
             )
             start = time.perf_counter()
             try:
-                response = self.llm_client.generate(_prompt_package(prompt))
+                response = self._ask_ai(generation_id, _prompt_package(prompt))
                 payload = GeneratedSectionPayload.model_validate_json(
                     _extract_json(response.generated_text)
                 )
+                if payload.section_type != section.section_type:
+                    raise ValueError("LLM section_type does not match requested section")
                 rewritten = _section_from_payload(payload, evidence)
                 self._record_metric(
                     session=session,
@@ -896,22 +1060,7 @@ class EnterpriseAIBrainService:
                     generation_id=generation_id,
                     validation_error_count=1,
                 )
-        improved_text = _professional_rewrite_text(section, review)
-        return section.model_copy(
-            update={
-                "paragraphs": [
-                    EvidenceAwareParagraph(
-                        paragraph_id=str(uuid.uuid4()),
-                        text=improved_text,
-                        evidence_ids=[item.evidence_id for item in evidence[:5]],
-                        evidence_source_ids=[item.source_id for item in evidence[:5]],
-                        confidence=max(section.confidence, 0.82),
-                    )
-                ],
-                "generation_passes": section.generation_passes + 1,
-                "confidence": max(section.confidence, 0.82),
-            }
-        )
+        return None
 
     def _record_metric(
         self,
@@ -967,7 +1116,8 @@ def _prompt_package(prompt: DynamicPrompt) -> PromptPackage:
         retrieved_context=prompt.user_prompt,
         evidence="\n".join(prompt.evidence_ids),
         constraints="- Use procurement-quality language.\n- Avoid unsupported claims.",
-        expected_output_format="Plain professional procurement section text.",
+        expected_output_format="JSON object whose text values are in French.",
+        max_tokens=SECTION_MAX_TOKENS,
         full_prompt=f"{prompt.system_prompt}\n\n{prompt.user_prompt}",
         source_ids=prompt.evidence_ids,
         confidence_score=0.8,
@@ -1005,23 +1155,17 @@ def _section_from_payload(
             evidence_source_ids=paragraph.evidence_source_ids
             or [item.source_id for item in evidence[:5]],
             confidence=paragraph.confidence,
+            needs_review="à préciser" in paragraph.text.lower(),
         )
         for paragraph in payload.paragraphs
+        if paragraph.text.strip()
     ]
     if not paragraphs:
-        paragraphs = [
-            EvidenceAwareParagraph(
-                paragraph_id=str(uuid.uuid4()),
-                text=f"{payload.title} must be completed by the procurement reviewer.",
-                evidence_ids=[item.evidence_id for item in evidence[:5]],
-                evidence_source_ids=[item.source_id for item in evidence[:5]],
-                confidence=payload.confidence,
-            )
-        ]
+        raise ValueError("LLM section has no text")
     return SpecificationSectionDraft(
         section_id=str(uuid.uuid4()),
         section_type=payload.section_type,
-        title=payload.title,
+        title=SECTION_TITLES[payload.section_type],
         paragraphs=paragraphs,
         requirements=payload.requirements,
         evidence_source_ids=payload.evidence_source_ids
@@ -1037,20 +1181,22 @@ def _fallback_section(
     section_type: SpecificationSectionType,
     evidence: list[EvidenceReference],
 ) -> SpecificationSectionDraft:
-    text = _fallback_section_text(session, section_type)
+    answers = _section_memory(session, section_type).strip()
+    text = answers or MISSING_TEXT
     paragraph = EvidenceAwareParagraph(
         paragraph_id=str(uuid.uuid4()),
         text=text,
         evidence_ids=[item.evidence_id for item in evidence[:5]],
         evidence_source_ids=[item.source_id for item in evidence[:5]],
         confidence=_confidence(evidence),
+        origin="answers" if answers else "missing",
+        needs_review=True,
     )
     return SpecificationSectionDraft(
         section_id=str(uuid.uuid4()),
         section_type=section_type,
         title=SECTION_TITLES[section_type],
         paragraphs=[paragraph],
-        requirements=[text.split("\n", 1)[0]],
         evidence_source_ids=[item.source_id for item in evidence[:5]],
         assumptions_used=[item.statement for item in session.assumptions[:3]],
         unresolved_questions=list(session.missing_information[:5]),
@@ -1059,20 +1205,32 @@ def _fallback_section(
     )
 
 
-def _professional_rewrite_text(
-    section: SpecificationSectionDraft,
-    review: SectionReview,
-) -> str:
-    original = " ".join(paragraph.text for paragraph in section.paragraphs).strip()
-    fixes = "; ".join(
-        issue.recommended_fix or issue.message for issue in review.critic_issues
-    ) or "; ".join(review.issues)
-    return (
-        f"{section.title}. {original}\n\n"
-        f"The supplier shall address this section with measurable commitments, "
-        f"clear deliverables, and evidence suitable for tender evaluation. "
-        f"The revised drafting addresses these review findings: {fixes}."
+def _written_by_ai(section: SpecificationSectionDraft) -> bool:
+    return all(paragraph.origin == "ai" for paragraph in section.paragraphs)
+
+
+def _has_copied_text(sections: list[SpecificationSectionDraft]) -> bool:
+    return any(
+        paragraph.origin in {"answers", "missing"}
+        for section in sections
+        for paragraph in section.paragraphs
     )
+
+
+def _specification_status(review: GlobalSpecificationReview) -> str:
+    high = any(item.severity == "high" for item in review.issues)
+    return "review_required" if high else "generated"
+
+
+def _specification_title(session: ProcurementSession) -> str:
+    answer = session.answered_questions.get("project_overview_primary")
+    lines = answer.value.strip().splitlines() if answer else []
+    return lines[0][:120] if lines else session.tender_reference
+
+
+def _final_note(session: ProcurementSession) -> str:
+    answer = session.answered_questions.get("final_note")
+    return answer.value.strip() if answer else ""
 
 
 def _has_high_severity_issue(review: SectionReview) -> bool:
@@ -1168,32 +1326,17 @@ def _evidence_from_retrieval(session_id: str, result: RetrievalResult) -> list[E
 
 
 def _section_memory(session: ProcurementSession, section_type: SpecificationSectionType | None) -> str:
-    if section_type == SpecificationSectionType.PROJECT_CONTEXT:
-        return session.business_context
-    if section_type == SpecificationSectionType.BUSINESS_NEED:
-        return "\n".join([session.current_situation, session.scope])
-    if section_type == SpecificationSectionType.FUNCTIONAL_REQUIREMENTS:
-        return session.functional_requirements
-    if section_type == SpecificationSectionType.TECHNICAL_REQUIREMENTS:
-        return session.technical_requirements
-    if section_type == SpecificationSectionType.SECURITY:
-        return session.security_requirements
-    if section_type == SpecificationSectionType.ACCEPTANCE_CRITERIA:
-        return session.execution_plan
-    if section_type == SpecificationSectionType.EVALUATION:
-        return session.supplier_evaluation
-    if section_type == SpecificationSectionType.COMMERCIAL_CLAUSES:
-        return "\n".join([session.commercial_requirements, *[clause.clause for clause in session.clauses]])
-    return "\n".join([session.business_context, session.scope, session.technical_requirements])
+    """Return the buyer's own words for a section, follow-up answers included."""
 
-
-def _fallback_section_text(session: ProcurementSession, section_type: SpecificationSectionType) -> str:
-    memory = _section_memory(session, section_type).strip()
-    if not memory:
-        memory = "The section is based on the current procurement session memory and must be reviewed by the procurement team."
-    return (
-        f"{SECTION_TITLES[section_type]}: {memory}\n\n"
-        "This section is drafted as an auditable procurement requirement and must be validated by the human reviewer before tender publication."
+    question_ids = SECTION_QUESTIONS.get(section_type) or tuple(
+        item for items in SECTION_QUESTIONS.values() for item in items
+    )
+    return "\n".join(
+        answer.value.strip()
+        for question_id in question_ids
+        for answer_id, answer in session.answered_questions.items()
+        if (answer_id == question_id or answer_id.startswith(f"{question_id}_"))
+        and answer.value.strip()
     )
 
 

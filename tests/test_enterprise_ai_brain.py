@@ -125,7 +125,7 @@ class EnterpriseAIBrainTests(unittest.TestCase):
         self.assertEqual(provider.calls, [])
 
     def test_contextual_retrieval_returns_evidence(self) -> None:
-        session = _session_with_answers()
+        session = session_with_answers()
         retriever = FakeRetriever()
         service = EnterpriseAIBrainService(retriever=retriever)
 
@@ -139,7 +139,7 @@ class EnterpriseAIBrainTests(unittest.TestCase):
         self.assertGreaterEqual(evidence[0].confidence, 0.8)
 
     def test_dynamic_prompt_includes_session_memory_and_evidence(self) -> None:
-        session = _session_with_answers()
+        session = session_with_answers()
         service = EnterpriseAIBrainService(retriever=FakeRetriever())
         evidence = service.retrieve_contextual_evidence(session)
 
@@ -155,7 +155,7 @@ class EnterpriseAIBrainTests(unittest.TestCase):
         self.assertGreater(prompt.prompt_size, 100)
 
     def test_generate_specification_creates_reviewed_sections(self) -> None:
-        session = _session_with_answers()
+        session = session_with_answers()
         service = EnterpriseAIBrainService(
             retriever=FakeRetriever(),
             llm_client=LLMClient(MockLLMProvider("Detailed AI generated section with measurable obligations, evidence-aware constraints, acceptance expectations, delivery obligations, and human validation requirements.")),
@@ -172,7 +172,7 @@ class EnterpriseAIBrainTests(unittest.TestCase):
 
     def test_structured_llm_output_is_parsed_and_metrics_persisted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            session = _session_with_answers()
+            session = session_with_answers()
             repository = SQLiteAISpecificationRepository(EVADatabase(f"{tmp}/eva.db"))
             provider = StructuredBrainProvider()
             service = EnterpriseAIBrainService(
@@ -192,7 +192,7 @@ class EnterpriseAIBrainTests(unittest.TestCase):
             self.assertEqual(metrics[0]["session_id"], session.session_id)
 
     def test_malformed_llm_output_retries_repair(self) -> None:
-        session = _session_with_answers()
+        session = session_with_answers()
         provider = StructuredBrainProvider(first_response="not-json")
         service = EnterpriseAIBrainService(
             retriever=FakeRetriever(),
@@ -204,20 +204,21 @@ class EnterpriseAIBrainTests(unittest.TestCase):
         self.assertTrue(result.sections)
         self.assertGreater(len(provider.calls), len(SpecificationSectionType))
 
-    def test_self_review_rewrites_short_vague_section(self) -> None:
-        session = _session_with_answers()
-        service = EnterpriseAIBrainService(retriever=FakeRetriever())
-        result = service.generate_specification(session, max_review_passes=1)
+    def test_without_ai_the_answers_are_copied_unchanged_and_marked(self) -> None:
+        session = session_with_answers()
+        result = EnterpriseAIBrainService(retriever=FakeRetriever()).generate_specification(session)
 
-        self.assertTrue(
-            any(section.generation_passes > 1 for section in result.sections)
-            or all(section.review and not section.review.rewrite_required for section in result.sections)
+        passage = result.sections[0].paragraphs[0]
+        self.assertEqual(
+            passage.text, session.answered_questions["project_overview_primary"].value
         )
+        self.assertEqual((passage.origin, passage.needs_review), ("answers", True))
+        self.assertTrue(all(len(section.paragraphs) == 1 for section in result.sections))
 
     def test_learning_objects_are_persisted_outside_kb(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repository = SQLiteProcurementLearningRepository(EVADatabase(f"{tmp}/eva.db"))
-            session = _session_with_answers()
+            session = session_with_answers()
             service = EnterpriseAIBrainService(learning_repository=repository)
 
             learnings = service.learn_from_session(session)
@@ -228,7 +229,7 @@ class EnterpriseAIBrainTests(unittest.TestCase):
             self.assertEqual(len(recreated.list(session_id=session.session_id)), 2)
 
     def test_explainability_and_enterprise_report(self) -> None:
-        session = _session_with_answers()
+        session = session_with_answers()
         service = EnterpriseAIBrainService(retriever=FakeRetriever())
 
         explanation = service.explain_object(
@@ -253,11 +254,12 @@ class EnterpriseAIBrainAPITests(unittest.TestCase):
             session_service = ProcurementSessionService(
                 SQLiteProcurementSessionRepository(database)
             )
-            session = _session_with_answers(session_service)
+            session = session_with_answers(session_service, user_id="manager-1")
             brain = EnterpriseAIBrainService(
                 retriever=FakeRetriever(),
                 learning_repository=learning_repository,
                 specification_repository=ai_repository,
+                run_in_background=lambda work: work(),
             )
             app = create_app()
             app.dependency_overrides[get_procurement_session_service] = lambda: session_service
@@ -283,7 +285,7 @@ class EnterpriseAIBrainAPITests(unittest.TestCase):
             self.assertTrue(spec.json()["data"]["generation_allowed"])
             self.assertIn("sections", spec.json()["data"])
             self.assertEqual(job.status_code, 200)
-            self.assertEqual(job.json()["data"]["status"], "completed")
+            self.assertEqual(job.json()["data"]["status"], "queued")
             job_id = job.json()["data"]["job_id"]
             generation_id = job.json()["data"]["generation_id"]
             progress = client.get(
@@ -292,7 +294,7 @@ class EnterpriseAIBrainAPITests(unittest.TestCase):
             versions = client.get(
                 f"/procurement/sessions/{session.session_id}/ai/specifications"
             )
-            self.assertEqual(progress.status_code, 200)
+            self.assertEqual(progress.json()["data"]["status"], "completed")
             self.assertTrue(versions.json()["data"]["specifications"])
             section_id = versions.json()["data"]["specifications"][0]["specification"]["sections"][0]["section_id"]
             review = client.post(
@@ -320,14 +322,17 @@ class EnterpriseAIBrainAPITests(unittest.TestCase):
             app.dependency_overrides.clear()
 
 
-def _session_with_answers(
+def session_with_answers(
     service: ProcurementSessionService | None = None,
+    *,
+    user_id: str = "buyer",
+    tender_reference: str | None = "RFP-2026-LAPTOPS",
 ):
     service = service or ProcurementSessionService()
     session = service.create_session(
         ProcurementSessionCreate(
-            user_id="buyer",
-            tender_reference="RFP-2026-LAPTOPS",
+            user_id=user_id,
+            tender_reference=tender_reference,
         )
     ).session
     answers = [

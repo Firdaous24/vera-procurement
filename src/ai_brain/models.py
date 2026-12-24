@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,19 @@ class SpecificationSectionType(str, Enum):
     EVALUATION = "evaluation"
     COMMERCIAL_CLAUSES = "commercial_clauses"
     ANNEXES = "annexes"
+
+
+SECTION_TITLES: dict[SpecificationSectionType, str] = {
+    SpecificationSectionType.PROJECT_CONTEXT: "Contexte du projet",
+    SpecificationSectionType.BUSINESS_NEED: "Besoin et périmètre",
+    SpecificationSectionType.FUNCTIONAL_REQUIREMENTS: "Exigences fonctionnelles",
+    SpecificationSectionType.TECHNICAL_REQUIREMENTS: "Exigences techniques",
+    SpecificationSectionType.SECURITY: "Sécurité et conformité",
+    SpecificationSectionType.ACCEPTANCE_CRITERIA: "Exécution et réception",
+    SpecificationSectionType.EVALUATION: "Évaluation des offres",
+    SpecificationSectionType.COMMERCIAL_CLAUSES: "Conditions commerciales",
+    SpecificationSectionType.ANNEXES: "Annexes : exploitation, support et risques",
+}
 
 
 class EvidenceReference(BaseModel):
@@ -36,6 +49,10 @@ class EvidenceAwareParagraph(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     evidence_source_ids: list[str] = Field(default_factory=list)
     confidence: float = Field(default=0.75, ge=0, le=1)
+    # ai: written by the AI. answers: the buyer's answers, copied because the AI
+    # could not write the passage. missing: no information. user: corrected by hand.
+    origin: Literal["ai", "answers", "missing", "user"] = "ai"
+    needs_review: bool = False
 
 
 class DynamicPrompt(BaseModel):
@@ -91,6 +108,7 @@ class AIQualityDashboard(BaseModel):
 class MultiPassSpecification(BaseModel):
     session_id: str
     tender_reference: str
+    title: str = ""
     generation_id: str | None = None
     version_number: int | None = None
     status: str = "generated"
@@ -169,6 +187,7 @@ class AIGenerationJobStatus(str, Enum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     PAUSED = "paused"
+    INTERRUPTED = "interrupted"
 
 
 class AIGenerationJob(BaseModel):
@@ -209,6 +228,14 @@ class AISpecificationRun(BaseModel):
     created_at: str
     completed_at: str | None = None
     specification: MultiPassSpecification | None = None
+
+
+class PassageChange(BaseModel):
+    """What the buyer decided about one passage."""
+
+    paragraph_id: str
+    action: Literal["keep", "correct", "remove"]
+    text: str = Field(default="", max_length=20_000)
 
 
 class SectionReviewDecision(str, Enum):

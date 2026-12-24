@@ -1,22 +1,17 @@
-import { AlertTriangle, Bot, CheckCircle2, Download, FileText, Lightbulb, RefreshCw, Save, Send, Sparkles, UserRound } from "lucide-react";
+import { Bot, CheckCircle2, FileText, Lightbulb, RefreshCw, Send, Sparkles, UserRound } from "lucide-react";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { evaApi } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { ErrorState } from "../../components/ErrorState";
-import type { AIGenerationJob, AISpecification, AISpecificationSection, EVAAIResponse, GeneratedTenderSaveResponse } from "../../types/api";
 import type { ProcurementDraft } from "../../types/api";
-import { downloadProfessionalDocx, downloadProfessionalPdf } from "./document";
 import {
   adaptiveFollowUps,
   buildOptionalClarifications,
-  buildCompiledNeed,
-  documentTitleFromAnswers,
   getQuestion,
   initialQuestionQueue,
   insertFollowUps,
   mandatoryQuestionIds,
-  mapAnswersForDocument,
   nextUnansweredIndex,
   questionQueueForAnswers,
   stageProgress,
@@ -47,10 +42,15 @@ import {
 } from "./procurementState";
 import { hasUnsavedAnswers } from "./procurementSync";
 import { ResumeDrafts, SaveStatus } from "./SaveStatus";
+import { SpecificationPanel } from "./SpecificationPanel";
 import { useProcurementSync } from "./useProcurementSync";
+import { useSpecification } from "./useSpecification";
 
 // Limit enforced by the server for one answer.
 const MAX_ANSWER_LENGTH = 20_000;
+
+/** The final note is saved with the answers, so that the server writes from it too. */
+const FINAL_NOTE_ID = "final_note";
 
 type ChatMessage = {
   id: string;
@@ -96,15 +96,8 @@ export function ProcurementAssistantPage() {
     nextUnansweredIndex(initialQueue, restoredState?.answeredQuestions ?? {}, 0)
   );
   const [draftAnswer, setDraftAnswer] = useState("");
-  const [followUp, setFollowUp] = useState("");
-  const [analysis, setAnalysis] = useState<EVAAIResponse | null>(null);
-  const [specification, setSpecification] = useState<EVAAIResponse | null>(null);
-  const [aiGenerationJob, setAiGenerationJob] = useState<AIGenerationJob | null>(null);
-  const [selectedAISectionId, setSelectedAISectionId] = useState<string | null>(null);
-  const [savedTender, setSavedTender] = useState<GeneratedTenderSaveResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState<"docx" | "pdf" | null>(null);
+  const [followUp, setFollowUp] = useState(() => answers[FINAL_NOTE_ID]?.value ?? "");
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [aiInsights, setAiInsights] = useState<ReturnType<typeof buildConsultantInsights> | null>(null);
@@ -117,13 +110,13 @@ export function ProcurementAssistantPage() {
   const answersRef = useRef(answers);
   const { sync, status: syncStatus } = useProcurementSync(() => answersRef.current, showSavedAnswers);
   const tenderReference = sync.reference;
+  const specification = useSpecification(syncStatus.session?.session_id ?? null);
 
   const currentQuestion = questionQueue[currentStepIndex] ? getQuestion(questionQueue[currentStepIndex]) : null;
   const interviewComplete = currentStepIndex >= questionQueue.length;
   const mandatoryComplete = mandatoryQuestionIds.every((questionId) => Boolean(answers[questionId]));
   const optionalQuestions = questionQueue.map(getQuestion).filter((question) => !question.required);
   const optionalRemaining = optionalQuestions.filter((question) => !answers[question.id]);
-  const documentAnswers = useMemo(() => mapAnswersForDocument(answers, questionQueue), [answers, questionQueue]);
   const fallbackInsights = useMemo(
     () => buildConsultantInsights(answers, questionQueue, currentQuestion?.id ?? null),
     [answers, questionQueue, currentQuestion?.id]
@@ -133,18 +126,7 @@ export function ProcurementAssistantPage() {
     () => evaluateGenerationGate(procurementState, answers, questionQueue),
     [procurementState, answers, questionQueue]
   );
-  const consultantDocumentAnswers = useMemo<Record<string, string>>(
-    () => ({
-      ...documentAnswers,
-      notes: [documentAnswers.notes, consultantEvidenceText(consultantInsights)].filter(Boolean).join("\n\n")
-    }),
-    [documentAnswers, consultantInsights]
-  );
   const validationIssues = useMemo(() => validateDiscoveryReadiness(answers, questionQueue), [answers, questionQueue]);
-  const compiledNeed = useMemo(
-    () => `${buildCompiledNeed(answers, questionQueue, followUp)}\n\n${consultantEvidenceText(consultantInsights)}`,
-    [answers, questionQueue, followUp, consultantInsights]
-  );
   const completionPercent = consultantInsights.readiness;
   const stageCompletion = useMemo(() => stageProgress(questionQueue, answers), [questionQueue, answers]);
   const [summaryPanelOpen, setSummaryPanelOpen] = useState(false);
@@ -195,11 +177,7 @@ export function ProcurementAssistantPage() {
     setQuestionQueue(queue);
     setCurrentStepIndex(nextIndex);
     setProcurementState({ ...state, generationAllowed: gate.allowed, reviewStatus: gate.allowed ? "passed" : "blocked" });
-    setAnalysis(null);
-    setSpecification(null);
-    setAiGenerationJob(null);
-    setSelectedAISectionId(null);
-    setSavedTender(null);
+    setFollowUp(savedAnswers[FINAL_NOTE_ID]?.value ?? "");
     setAiInsights(null);
     setFormError("");
     setError(null);
@@ -284,161 +262,31 @@ export function ProcurementAssistantPage() {
     setDraftAnswer(answers[step.id]?.value ?? "");
     setFormError("");
     setError(null);
-    setAnalysis(null);
-    setSpecification(null);
-    setSavedTender(null);
     appendAssistant(`Let's revise ${step.label}. ${step.question}`);
   }
 
-  async function generateSpecification(force = false) {
-    if (!readyForGeneration && !force) {
-      const missing = validationIssues[0];
-      if (missing) {
-        const index = questionQueue.indexOf(missing.questionId);
-        if (index >= 0) setCurrentStepIndex(index);
-        appendAssistant(`I need this before drafting the final document: ${missing.message}`);
+  /** Save the final note, wait for every answer to be stored, then start the writing. */
+  async function generateSpecification() {
+    setError(null);
+    const note = followUp.trim();
+    if (note.length > MAX_ANSWER_LENGTH) {
+      setError(`Please shorten the final note to ${MAX_ANSWER_LENGTH} characters at most.`);
+      return;
+    }
+    setStarting(true);
+    try {
+      if (note !== (answers[FINAL_NOTE_ID]?.value ?? "")) {
+        const answer = { value: note, skipped: !note };
+        updateAnswers({ ...answers, [FINAL_NOTE_ID]: answer });
+        sync.save({ [FINAL_NOTE_ID]: answer });
+      }
+      if (!(await sync.settled())) {
+        setError("Some answers are not saved on the server yet. Save them before generating the specification.");
         return;
       }
-      if (!mandatoryComplete) {
-        appendAssistant("I can create a rough draft with the information available, but a complete cahier des charges needs the 11 primary topics answered or explicitly skipped.");
-        return;
-      }
-    }
-    if (!generationGate.allowed && !force) {
-      appendAssistant(`Generation is blocked because: ${generationGate.blockingReasons.slice(0, 3).join(" ")}`);
-      return;
-    }
-
-    setLoading(true);
-    if (!(await sync.settled())) {
-      setLoading(false);
-      setError("Some answers are not saved on the server yet. Save them before generating the specification.");
-      return;
-    }
-    setError(null);
-    setAnalysis(null);
-    setSpecification(null);
-    setAiGenerationJob(null);
-    setSelectedAISectionId(null);
-    setSavedTender(null);
-    appendSystem("EVA is analyzing the purchasing need and preparing specification generation.");
-
-    try {
-      const needAnalysis = await evaApi.analyzeNeed(compiledNeed);
-      setAnalysis(needAnalysis);
-      appendAssistant(needAnalysis.generated_text);
-
-      const session = sync.getSnapshot().session;
-      if (session) {
-        appendSystem("Starting backend AI Brain generation job.");
-        const job = await evaApi.startAIGeneration(session.session_id);
-        if ("generation_allowed" in job && job.generation_allowed === false) {
-          const blockers = job.blocking_reasons.map((item) => item.message);
-          appendAssistant(`The backend generation gate is not ready yet, so I will use the standard EVA specification endpoint: ${blockers.slice(0, 3).join(" ")}`);
-        }
-        if (isAIGenerationJob(job)) {
-          setAiGenerationJob(job);
-        }
-        if (isAIGenerationJob(job) && job.specification) {
-          setSelectedAISectionId(job.specification.sections[0]?.section_id ?? null);
-          const aiResponse = aiSpecificationToResponse(job.specification);
-          setSpecification(aiResponse);
-          appendAssistant(`AI Brain generation completed with ${job.specification.quality_dashboard.overall_score}% quality score.`);
-          return;
-        }
-      }
-
-      const specificationDraft = await evaApi.generateSpecification(compiledNeed);
-      setSpecification(specificationDraft);
-      appendAssistant(specificationDraft.generated_text);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "EVA could not generate the specification. You can adjust the brief and retry."
-      );
-      appendAssistant(
-        "The request failed before the specification could be completed. The interview answers are still available, so you can retry after correcting the issue."
-      );
+      await specification.start();
     } finally {
-      setLoading(false);
-    }
-  }
-
-  async function saveAsTender() {
-    if (!specification) return;
-    const reference = tenderReference;
-    if (!reference) {
-      setError("Answer at least one question first: the tender reference is assigned when it is saved.");
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      const saved = await evaApi.saveGeneratedTender({
-        tender_reference: reference,
-        session_id: syncStatus.session?.session_id ?? null,
-        title: documentTitleFromAnswers(consultantDocumentAnswers),
-        procurement_request: {
-          answers,
-          document_answers: consultantDocumentAnswers,
-          consultant_insights: consultantInsights,
-          follow_up: followUp,
-          compiled_need: compiledNeed
-        },
-        specification: {
-          generated_text: specification.generated_text,
-          metadata: specification.metadata,
-          source_ids: specification.source_ids,
-          confidence_score: specification.confidence_score
-        },
-        source_ids: specification.source_ids,
-        confidence_score: specification.confidence_score,
-        requested_by: consultantDocumentAnswers.business_context || null,
-        metadata: { origin: "eva_procurement_assistant" }
-      });
-      setSavedTender(saved);
-      appendSystem(`Saved as tender ${saved.tender_reference}. It is now available in administration views.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save the tender.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function exportDocument(format: "docx" | "pdf") {
-    if (!specification) return;
-    setExporting(format);
-    try {
-      if (format === "docx") {
-        await downloadProfessionalDocx({ response: specification, answers: consultantDocumentAnswers, followUp, tenderReference });
-      } else {
-        await downloadProfessionalPdf({ response: specification, answers: consultantDocumentAnswers, followUp, tenderReference });
-      }
-    } finally {
-      setExporting(null);
-    }
-  }
-
-  async function reviewAISection(section: AISpecificationSection, decision: "approve" | "request_changes" | "reject") {
-    if (!syncStatus.session || !aiGenerationJob?.specification) return;
-    try {
-      const record = await evaApi.reviewAISection(
-        syncStatus.session.session_id,
-        aiGenerationJob.generation_id,
-        section.section_id,
-        {
-          decision,
-          comments:
-            decision === "approve"
-              ? "Section reviewed and approved from the Procurement Assistant."
-              : "Section requires procurement reviewer attention.",
-          reviewer_id: "local_reviewer"
-        }
-      );
-      appendSystem(`Section ${section.title} review recorded: ${record.decision}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to record the section review decision.");
+      setStarting(false);
     }
   }
 
@@ -457,11 +305,6 @@ export function ProcurementAssistantPage() {
     setCurrentStepIndex(0);
     setDraftAnswer("");
     setFollowUp("");
-    setAnalysis(null);
-    setSpecification(null);
-    setAiGenerationJob(null);
-    setSelectedAISectionId(null);
-    setSavedTender(null);
     setError(null);
     setFormError("");
     setAiInsights(null);
@@ -515,11 +358,6 @@ export function ProcurementAssistantPage() {
     setFormError("");
     setError(null);
     setCurrentStepIndex(nextStepIndex);
-    setAnalysis(null);
-    setSpecification(null);
-    setAiGenerationJob(null);
-    setSelectedAISectionId(null);
-    setSavedTender(null);
     setAiInsights(null);
     setProcurementState(fallbackStateWithGate);
     sync.save({ [step.id]: nextAnswers[step.id] });
@@ -544,13 +382,6 @@ export function ProcurementAssistantPage() {
 
   function appendAssistant(text: string) {
     setMessages((items) => [...items, assistantMessage(text)]);
-  }
-
-  function appendSystem(text: string) {
-    setMessages((items) => [
-      ...items,
-      { id: `system-${Date.now()}`, role: "system", text }
-    ]);
   }
 
   async function refreshAIConsultant(
@@ -661,19 +492,10 @@ export function ProcurementAssistantPage() {
                     {currentQuestion.required ? "Skip and mark unknown" : "Skip this"}
                   </button>
                   {mandatoryComplete ? (
-                    <>
-                      <button type="button" className="secondary-button" onClick={skipRemainingOptional}>
-                        Skip remaining optional
-                      </button>
-                      <button type="button" className="secondary-button" onClick={() => void generateSpecification(true)} disabled={loading}>
-                        Generate now
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" className="secondary-button" onClick={() => void generateSpecification(true)} disabled={loading}>
-                      Generate with available information
+                    <button type="button" className="secondary-button" onClick={skipRemainingOptional}>
+                      Skip remaining optional
                     </button>
-                  )}
+                  ) : null}
                   <button type="button" className="secondary-button" onClick={resetInterview}>
                     <RefreshCw size={16} aria-hidden="true" />
                     Reset
@@ -690,17 +512,29 @@ export function ProcurementAssistantPage() {
                       : "Answer the remaining clarification and I will continue."}
                   </strong>
                 </div>
+                {readyForGeneration ? null : (
+                  <ul className="generation-blockers" aria-label="Missing before generation">
+                    {validationIssues.map((issue) => (
+                      <li key={`${issue.questionId}-${issue.message}`}>
+                        <span>{issue.message}</span>
+                        <button type="button" className="link-button" onClick={() => editStep(getQuestion(issue.questionId))}>
+                          Answer
+                        </button>
+                      </li>
+                    ))}
+                    {generationGate.blockingReasons
+                      .filter((reason) => !validationIssues.some((issue) => issue.message === reason))
+                      .map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                  </ul>
+                )}
                 <label className="follow-up-field" htmlFor="assistant-follow-up">
                   <span>Final note before generation</span>
                   <textarea
                     id="assistant-follow-up"
                     value={followUp}
-                    onChange={(event) => {
-                      setFollowUp(event.target.value);
-                      setAnalysis(null);
-                      setSpecification(null);
-                      setSavedTender(null);
-                    }}
+                    onChange={(event) => setFollowUp(event.target.value)}
                     placeholder="Add final exclusions, assumptions, constraints, or reviewer instructions."
                     rows={4}
                   />
@@ -711,12 +545,13 @@ export function ProcurementAssistantPage() {
                       Skip remaining optional
                     </button>
                   ) : null}
-                  <button type="button" onClick={() => void generateSpecification()} disabled={loading || !readyForGeneration}>
+                  <button
+                    type="button"
+                    onClick={() => void generateSpecification()}
+                    disabled={starting || specification.busy || specification.active || !readyForGeneration}
+                  >
                     <FileText size={16} aria-hidden="true" />
-                    {loading ? "Generating..." : "Generate specification"}
-                  </button>
-                  <button type="button" className="secondary-button" onClick={() => void generateSpecification(true)} disabled={loading}>
-                    Generate with available information
+                    {starting || specification.active ? "Generating..." : "Generate specification"}
                   </button>
                   <button type="button" className="secondary-button" onClick={resetInterview}>
                     <RefreshCw size={16} aria-hidden="true" />
@@ -735,66 +570,10 @@ export function ProcurementAssistantPage() {
             ) : null}
           </div>
 
-          {loading ? <GenerationScreen /> : null}
-
-          {aiGenerationJob ? (
-            <AIGenerationPanel
-              job={aiGenerationJob}
-              selectedSectionId={selectedAISectionId}
-              onSelectSection={setSelectedAISectionId}
-              onReviewSection={(section, decision) => void reviewAISection(section, decision)}
-            />
-          ) : null}
-
-          {analysis ? (
-            <div className="assistant-evidence">
-              <span>Need analysis</span>
-              <strong>{Math.round(analysis.confidence_score * 100)}% confidence</strong>
-              <small>{analysis.source_ids.length} source IDs retrieved</small>
-            </div>
-          ) : null}
-
-          {specification ? (
-            <div className="download-panel">
-              <h3>Generated Cahier Des Charges</h3>
-              <p>Download the current EVA draft or save it as a tender for administration workflows.</p>
-              <button type="button" onClick={() => void exportDocument("docx")} disabled={exporting !== null}>
-                <Download size={16} aria-hidden="true" />
-                {exporting === "docx" ? "Preparing..." : "DOCX"}
-              </button>
-              <button type="button" onClick={() => void exportDocument("pdf")} disabled={exporting !== null}>
-                <Download size={16} aria-hidden="true" />
-                {exporting === "pdf" ? "Preparing..." : "PDF"}
-              </button>
-              <label className="field" htmlFor="tender-reference">
-                <span>Tender reference</span>
-                <input
-                  id="tender-reference"
-                  value={tenderReference}
-                  placeholder="Assigned when the first answer is saved"
-                  readOnly
-                />
-              </label>
-              <button type="button" onClick={() => void saveAsTender()} disabled={saving}>
-                <Save size={16} aria-hidden="true" />
-                {saving ? "Saving..." : "Save as Tender"}
-              </button>
-            </div>
-          ) : null}
-
-          {savedTender ? (
-            <div className="assistant-evidence success">
-              <span>Saved tender</span>
-              <strong>{savedTender.tender_reference}</strong>
-              <small>Pipeline run {savedTender.pipeline_run_id}</small>
-              <a
-                className="workspace-open-link"
-                href={`/admin/tenders/${encodeURIComponent(savedTender.tender_reference)}`}
-              >
-                Open Tender Workspace
-              </a>
-            </div>
-          ) : null}
+          <SpecificationPanel
+            specification={specification}
+            sessionRevision={syncStatus.session?.revision_number ?? null}
+          />
         </div>
 
         <button
@@ -934,33 +713,6 @@ function ProcurementSummaryPanel({
   );
 }
 
-function GenerationScreen() {
-  const steps = [
-    "Retrieving GraphRAG knowledge",
-    "Generating functional requirements",
-    "Running AI review",
-    "Building DOCX and PDF-ready structure"
-  ];
-  return (
-    <section className="generation-screen" aria-label="AI generation progress">
-      <div>
-        <Sparkles size={18} aria-hidden="true" />
-        <strong>Generating specification</strong>
-        <span>Estimated completion: 35 seconds</span>
-      </div>
-      {steps.map((step, index) => (
-        <div key={step} className="generation-step">
-          {index < 2 ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-          <span>{step}</span>
-          <div className="mini-progress" aria-hidden="true">
-            <i style={{ width: `${index < 2 ? 100 : 65}%` }} />
-          </div>
-        </div>
-      ))}
-    </section>
-  );
-}
-
 function latestAnsweredStep(queue: QuestionId[], answers: DiscoveryAnswers): DiscoveryQuestion | null {
   const questionId = [...queue].reverse().find((id) => answers[id]);
   return questionId ? getQuestion(questionId) : null;
@@ -1020,142 +772,6 @@ function suggestionForQuestion(question: DiscoveryQuestion): Array<{ label: stri
   ];
 }
 
-function AIGenerationPanel({
-  job,
-  selectedSectionId,
-  onSelectSection,
-  onReviewSection
-}: {
-  job: AIGenerationJob;
-  selectedSectionId: string | null;
-  onSelectSection: (sectionId: string) => void;
-  onReviewSection: (section: AISpecificationSection, decision: "approve" | "request_changes" | "reject") => void;
-}) {
-  const specification = job.specification;
-  const selectedSection =
-    specification?.sections.find((section) => section.section_id === selectedSectionId) ?? specification?.sections[0] ?? null;
-
-  return (
-    <div className="assistant-evidence insight">
-      <span>AI Brain generation</span>
-      <strong>{generationStatusLabel(job)}</strong>
-      <small>
-        {job.progress_percent}% complete
-        {job.current_section ? ` - ${job.current_section}` : ""}
-      </small>
-      <div className="progress-track" aria-label="AI generation progress">
-        <div style={{ width: `${job.progress_percent}%` }} />
-      </div>
-      <ul>
-        <li>
-          Sections: {job.completed_sections}/{job.total_sections}
-        </li>
-        <li>Last step: {job.last_successful_step ?? "Queued"}</li>
-        {job.error_message ? <li>{job.error_message}</li> : null}
-      </ul>
-
-      {specification ? (
-        <div className="ai-review-panel">
-          <strong>Quality score: {specification.quality_dashboard.overall_score}%</strong>
-          <small>
-            Version {specification.version_number} - {specification.status}
-          </small>
-          <div className="section-tabs" aria-label="Generated specification sections">
-            {specification.sections.map((section) => (
-              <button
-                key={section.section_id}
-                type="button"
-                className={selectedSection?.section_id === section.section_id ? "active" : ""}
-                onClick={() => onSelectSection(section.section_id)}
-              >
-                {section.title}
-              </button>
-            ))}
-          </div>
-
-          {selectedSection ? (
-            <div className="section-review-card">
-              <h4>{selectedSection.title}</h4>
-              <small>
-                Confidence {Math.round(selectedSection.confidence * 100)}%
-                {selectedSection.review ? ` - Review ${selectedSection.review.quality_score}%` : ""}
-              </small>
-              {selectedSection.paragraphs.map((paragraph) => (
-                <p key={paragraph.paragraph_id}>{paragraph.text}</p>
-              ))}
-              {selectedSection.review?.critic_issues?.length ? (
-                <ul>
-                  {selectedSection.review.critic_issues.slice(0, 3).map((issue) => (
-                    <li key={`${issue.code}-${issue.message}`}>
-                      {issue.severity}: {issue.message}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {selectedSection.assumptions_used?.length ? (
-                <small>Assumptions: {selectedSection.assumptions_used.join("; ")}</small>
-              ) : null}
-              <div className="button-row">
-                <button type="button" onClick={() => onReviewSection(selectedSection, "approve")}>Approve</button>
-                <button type="button" onClick={() => onReviewSection(selectedSection, "request_changes")}>Request changes</button>
-                <button type="button" onClick={() => onReviewSection(selectedSection, "reject")}>Reject</button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function generationStatusLabel(job: AIGenerationJob): string {
-  const labels: Record<AIGenerationJob["status"], string> = {
-    queued: "Queued",
-    running: "Generating",
-    reviewing: "Reviewing section",
-    rewriting: "Rewriting section",
-    completed: "Ready for human review",
-    failed: "Failed",
-    cancelled: "Cancelled",
-    paused: "Paused"
-  };
-  return labels[job.status];
-}
-
-function isAIGenerationJob(value: unknown): value is AIGenerationJob {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "job_id" in value &&
-    "generation_id" in value &&
-    "status" in value
-  );
-}
-
-function aiSpecificationToResponse(specification: AISpecification): EVAAIResponse {
-  return {
-    metadata: {
-      request_id: specification.generation_id,
-      operation: "ai_brain_generation",
-      created_at: specification.generated_at,
-      input_text: specification.tender_reference,
-      retrieval_method: "graphrag",
-      prompt_type: "enterprise_ai_brain_specification"
-    },
-    generated_text: specification.sections
-      .map((section) => `${section.title}\n${section.paragraphs.map((paragraph) => paragraph.text).join("\n\n")}`)
-      .join("\n\n"),
-    source_ids: specification.evidence.map((item) => item.source_id),
-    confidence_score: Math.max(0, Math.min(1, specification.quality_dashboard.overall_score / 100)),
-    metadata_extra: {
-      generation_id: specification.generation_id,
-      version_number: specification.version_number,
-      status: specification.status,
-      quality_dashboard: specification.quality_dashboard
-    }
-  };
-}
-
 function assistantMessage(text: string): ChatMessage {
   return { id: `assistant-${Date.now()}-${Math.random()}`, role: "assistant", text };
 }
@@ -1182,30 +798,4 @@ function sameAnswers(left: DiscoveryAnswers, right: DiscoveryAnswers): boolean {
     ids.length === Object.keys(right).length &&
     ids.every((id) => right[id]?.value === left[id].value && right[id].skipped === left[id].skipped)
   );
-}
-
-function consultantEvidenceText(insights: ReturnType<typeof buildConsultantInsights>): string {
-  return [
-    "## EVA Procurement Consultant Intelligence",
-    `Inferred category: ${insights.category}`,
-    `Overall procurement readiness: ${insights.readiness}%`,
-    "### Progressive requirements",
-    ...insights.requirements.map((item) => `${item.id}: ${item.statement}`),
-    "### Recommended clauses",
-    ...insights.clauses.map((item) => `${item.clause}: ${item.rationale}`),
-    "### Live risk register",
-    ...insights.risks.map(
-      (item) =>
-        `${item.id}: ${item.title}. Probability: ${item.probability}. Impact: ${item.impact}. Mitigation: ${item.mitigation}. Owner: ${item.owner}.`
-    ),
-    "### Assumptions",
-    ...insights.assumptions.map((item) => `${item.id}: ${item.statement} Reason: ${item.reason}`),
-    "### Evaluation matrix",
-    ...insights.evaluationMatrix.map((item) => `${item.criterion}: ${item.weight}% (${item.rationale})`),
-    "### Procurement review",
-    ...insights.review.strengths.map((item) => `Strength: ${item}`),
-    ...insights.review.weaknesses.map((item) => `Weakness: ${item}`),
-    ...insights.review.missingInformation.map((item) => `Missing information: ${item}`),
-    ...insights.review.recommendations.map((item) => `Recommendation: ${item}`)
-  ].join("\n");
 }

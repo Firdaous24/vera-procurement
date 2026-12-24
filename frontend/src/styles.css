@@ -3409,10 +3409,8 @@ th {
 .wizard-card,
 .assistant-command-panel,
 .conversation-recap,
-.generation-screen,
 .insight-card,
 .readiness-dashboard,
-.download-panel,
 .assistant-evidence {
   background: #ffffff;
   border: 1px solid #dfe7f1;
@@ -3660,7 +3658,6 @@ th {
 }
 
 .insight-card,
-.download-panel,
 .assistant-evidence {
   padding: 14px;
 }
@@ -3748,21 +3745,6 @@ th {
   font-weight: 700;
 }
 
-.mini-progress {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #edf2f7;
-  margin-top: 6px;
-}
-
-.mini-progress i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #35c2a1;
-}
-
 .insight-card {
   display: grid;
   gap: 10px;
@@ -3810,25 +3792,6 @@ th {
   color: #1b3553;
 }
 
-.generation-screen {
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-}
-
-.generation-screen > div:first-child,
-.generation-step {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-
-.generation-screen > div:first-child span {
-  grid-column: 2;
-  color: #66758a;
-}
-
 .conversation-recap {
   display: grid;
   gap: 20px;
@@ -3850,23 +3813,8 @@ th {
   border: 0;
 }
 
-.assistant-evidence span,
-.download-panel p {
+.assistant-evidence span {
   color: #66758a;
-}
-
-.progress-track {
-  height: 8px;
-  border-radius: 999px;
-  background: #edf2f7;
-  overflow: hidden;
-}
-
-.progress-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #35c2a1;
 }
 
 .chat-bubble {
@@ -3956,15 +3904,13 @@ th {
   font-size: 1.05rem;
 }
 
-.assistant-actions,
-.download-panel {
+.assistant-actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-.assistant-actions button,
-.download-panel button {
+.assistant-actions button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3985,12 +3931,7 @@ th {
   justify-content: flex-end;
 }
 
-.download-panel h3 {
-  margin: 0;
-}
-
-.assistant-evidence,
-.download-panel {
+.assistant-evidence {
   border-top: 1px solid #edf2f7;
   padding-top: 14px;
 }
@@ -3998,23 +3939,6 @@ th {
 .assistant-evidence {
   display: grid;
   gap: 4px;
-}
-
-.assistant-evidence.insight ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 4px;
-}
-
-.assistant-evidence.insight li {
-  color: #526276;
-  font-size: 0.78rem;
-  line-height: 1.35;
-}
-
-.download-panel {
-  display: grid;
 }
 
 html[data-theme="dark"] {
@@ -4558,9 +4482,7 @@ html[data-theme="dark"] {
 
 html[data-theme="dark"] .summary-card,
 html[data-theme="dark"] .filter-bar,
-html[data-theme="dark"] .generation-screen,
 html[data-theme="dark"] .insight-card,
-html[data-theme="dark"] .download-panel,
 html[data-theme="dark"] .assistant-evidence,
 html[data-theme="dark"] .workspace-summary-tile,
 html[data-theme="dark"] .tender-workspace-card,
@@ -4619,8 +4541,6 @@ html[data-theme="dark"] .operation-card button,
 html[data-theme="dark"] .composer-secondary-actions button,
 html[data-theme="dark"] .suggestion-actions button,
 html[data-theme="dark"] .review-card button,
-html[data-theme="dark"] .section-tabs button,
-html[data-theme="dark"] .button-row button,
 html[data-theme="dark"] .assistant-actions .secondary-button,
 html[data-theme="dark"] .audit-segmented-control button,
 html[data-theme="dark"] .sidebar-help-card button {
@@ -4638,7 +4558,6 @@ html[data-theme="dark"] .tender-row-menu:hover {
 
 html[data-theme="dark"] .tender-workspace-tabs button:hover,
 html[data-theme="dark"] .tender-workspace-tabs button.active,
-html[data-theme="dark"] .section-tabs button.active,
 html[data-theme="dark"] .managed-pagination button.active,
 html[data-theme="dark"] .tender-pagination button[aria-current="page"] {
   border-color: #35c2a1;
@@ -4754,8 +4673,6 @@ html[data-theme="dark"] .ai-status-chip {
   color: #c8d5e6;
 }
 
-html[data-theme="dark"] .mini-progress,
-html[data-theme="dark"] .progress-track,
 html[data-theme="dark"] .top-project-row > i,
 html[data-theme="dark"] .managed-metric-card:not(.accent)::after,
 html[data-theme="dark"] .tender-metric-card:not(.blue)::after {
@@ -4801,7 +4718,6 @@ html[data-theme="dark"] .tender-table-footer > span,
 html[data-theme="dark"] .workspace-table td,
 html[data-theme="dark"] .field,
 html[data-theme="dark"] .check-field,
-html[data-theme="dark"] .section-review-card h4,
 html[data-theme="dark"] .details-panel pre,
 html[data-theme="dark"] .timeline-content pre {
   color: #e5edf7;
@@ -4823,7 +4739,6 @@ html[data-theme="dark"] .workspace-warning-panel ul,
 html[data-theme="dark"] .chat-bubble time,
 html[data-theme="dark"] .assistant-message time,
 html[data-theme="dark"] .stage-progress-row,
-html[data-theme="dark"] .assistant-evidence.insight li,
 html[data-theme="dark"] .auth-hint {
   color: #aab8cc;
 }
@@ -4965,4 +4880,275 @@ html[data-theme="dark"] .resume-drafts .secondary-button {
   border-color: #304158;
   background: #18263a;
   color: #d8f7ef;
+}
+
+.generation-blockers {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.generation-blockers li span {
+  margin-right: 8px;
+}
+
+.workspace-document-preview p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.workspace-section-review {
+  display: block;
+  margin: 4px 0;
+  color: #8a5a00;
+  font-weight: 700;
+}
+
+.specification-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.specification-progress,
+.specification-document,
+.specification-notes {
+  border: 1px solid #dfe7f1;
+  border-radius: 8px;
+  padding: 18px;
+  background: #ffffff;
+  color: #172033;
+  overflow-wrap: anywhere;
+}
+
+.specification-progress {
+  display: grid;
+  gap: 12px;
+}
+
+.specification-progress h2,
+.specification-progress p,
+.specification-hint {
+  margin: 0;
+}
+
+.specification-progress h2 {
+  font-size: 1.1rem;
+}
+
+.specification-progress progress {
+  width: 100%;
+  height: 10px;
+  accent-color: #176b5c;
+}
+
+.specification-progress ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.specification-progress li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #5b6a7e;
+}
+
+.specification-progress li.done {
+  color: #176b5c;
+}
+
+.specification-progress li.current {
+  color: #172033;
+  font-weight: 700;
+}
+
+.specification-hint {
+  color: #526276;
+}
+
+.specification-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.specification-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.specification-toolbar select,
+.specification-passage textarea {
+  border: 1px solid #9fb0c3;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #ffffff;
+  color: #172033;
+  font: inherit;
+}
+
+.specification-passage textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.specification-panel button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  border: 1px solid #9fb0c3;
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #ffffff;
+  color: #1b3553;
+  cursor: pointer;
+}
+
+.specification-panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.specification-progress button {
+  justify-self: start;
+}
+
+.specification-document h2 {
+  margin: 0 0 12px;
+}
+
+.specification-document h3 {
+  margin: 26px 0 10px;
+  border-bottom: 1px solid #dfe7f1;
+  padding-bottom: 6px;
+}
+
+.specification-document dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.specification-document dl > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+}
+
+.specification-document dt {
+  color: #526276;
+}
+
+.specification-document dd {
+  margin: 0;
+}
+
+.specification-passage {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+
+.specification-passage p {
+  margin: 0 0 8px;
+}
+
+.specification-passage.to-review {
+  border-left: 3px solid #d9a441;
+  padding-left: 12px;
+}
+
+.specification-passage .passage-note {
+  color: #8a5a00;
+  font-weight: 700;
+}
+
+.passage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.passage-actions button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 0.82rem;
+}
+
+.specification-table {
+  overflow-x: auto;
+}
+
+.specification-table table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+
+.specification-table th,
+.specification-table td {
+  border: 1px solid #dfe7f1;
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.specification-notes summary {
+  cursor: pointer;
+}
+
+html[data-theme="dark"] .specification-progress,
+html[data-theme="dark"] .specification-document,
+html[data-theme="dark"] .specification-notes {
+  border-color: #26364d;
+  background: #131f2f;
+  color: #e5edf7;
+}
+
+html[data-theme="dark"] .specification-progress li,
+html[data-theme="dark"] .specification-document dt,
+html[data-theme="dark"] .specification-hint {
+  color: #aab8cc;
+}
+
+html[data-theme="dark"] .specification-progress li.done {
+  color: #8de8d3;
+}
+
+html[data-theme="dark"] .specification-progress li.current {
+  color: #f7fbff;
+}
+
+html[data-theme="dark"] .specification-progress progress {
+  accent-color: #35c2a1;
+}
+
+html[data-theme="dark"] .specification-document h2,
+html[data-theme="dark"] .specification-document h3 {
+  border-color: #26364d;
+  color: #f7fbff;
+}
+
+html[data-theme="dark"] .specification-passage .passage-note,
+html[data-theme="dark"] .workspace-section-review {
+  color: #f7d488;
+}
+
+html[data-theme="dark"] .specification-toolbar select,
+html[data-theme="dark"] .specification-passage textarea,
+html[data-theme="dark"] .specification-panel button {
+  border-color: #304158;
+  background: #18263a;
+  color: #d8f7ef;
+}
+
+html[data-theme="dark"] .specification-table th,
+html[data-theme="dark"] .specification-table td {
+  border-color: #304158;
 }

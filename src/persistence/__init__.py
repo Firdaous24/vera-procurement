@@ -4,6 +4,7 @@ from .award_decision_repository import SQLiteAwardDecisionRepository
 from .ai_specification_repository import (
     SQLiteAISpecificationRepository,
     ai_generation_job_to_dict,
+    ai_specification_run_summary,
     ai_specification_run_to_dict,
     ai_section_review_to_dict,
 )
@@ -90,6 +91,7 @@ __all__ = [
     "SQLiteTenderSLARepository",
     "SQLiteValidationRepository",
     "ai_generation_job_to_dict",
+    "ai_specification_run_summary",
     "ai_specification_run_to_dict",
     "ai_section_review_to_dict",
     "gmail_oauth_state_to_dict",

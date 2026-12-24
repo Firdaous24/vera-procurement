@@ -95,3 +95,5 @@ class PromptPackage:
     full_prompt: str
     source_ids: list[str]
     confidence_score: float
+    # Longest answer for this prompt; None keeps the configured default.
+    max_tokens: int | None = None

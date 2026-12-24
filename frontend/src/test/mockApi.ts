@@ -2,6 +2,8 @@ import type {
   ManagedActionDashboard,
   ManagedActionsResponse,
   AIGenerationJob,
+  AISpecification,
+  AISpecificationRun,
   EVAAIResponse,
   EVACentralWorkflowState,
   EVAWorkflowEventsResponse,
@@ -37,6 +39,78 @@ export const aiResponseFixture: EVAAIResponse = {
   confidence_score: 0.82
 };
 
+export const specificationFixture: AISpecification = {
+  session_id: "SESSION-BACKEND",
+  tender_reference: "AO-2026-001",
+  title: "Renouvellement des ordinateurs portables",
+  generation_id: "GEN-AI-001",
+  version_number: 1,
+  status: "generated",
+  generated_at: "2026-07-30T00:01:00+00:00",
+  sections: [
+    {
+      section_id: "SEC-AI-001",
+      section_type: "technical_requirements",
+      title: "Exigences techniques",
+      paragraphs: [
+        {
+          paragraph_id: "PAR-AI-001",
+          text: "The supplier shall deliver enterprise laptops with measurable warranty, delivery, security, and acceptance commitments.",
+          evidence_ids: ["EVID-AI-001"],
+          evidence_source_ids: ["TPL_IT_HARDWARE"],
+          confidence: 0.9,
+          origin: "ai",
+          needs_review: false
+        }
+      ],
+      requirements: ["Enterprise laptop delivery commitment"],
+      evidence_source_ids: ["TPL_IT_HARDWARE"],
+      assumptions_used: ["Human review remains required"],
+      unresolved_questions: [],
+      confidence: 0.9,
+      review: {
+        quality_score: 92,
+        issues: [],
+        critic_issues: [],
+        strengths: ["Measurable and evidence-aware"],
+        rewrite_required: false,
+        confidence: 0.91
+      }
+    }
+  ],
+  quality_dashboard: {
+    session_id: "SESSION-BACKEND",
+    overall_score: 91,
+    generated_at: "2026-07-30T00:01:00+00:00",
+    scores: [{ dimension: "Technical Quality", score: 92, explanation: "Clear measurable requirements." }]
+  },
+  evidence: [
+    {
+      evidence_id: "EVID-AI-001",
+      source_id: "TPL_IT_HARDWARE",
+      source_type: "SpecificationTemplate",
+      source_title: "IT hardware template",
+      evidence_summary: "Template supports laptop procurement requirements.",
+      confidence: 0.9
+    }
+  ],
+  global_review: { quality_score: 94, ready_for_approval: true, issues: [] },
+  metrics: {}
+};
+
+/** A finished version, as the server stores it. */
+export const specificationRunFixture: AISpecificationRun = {
+  generation_id: "GEN-AI-001",
+  session_id: "SESSION-BACKEND",
+  tender_reference: "AO-2026-001",
+  session_revision: 2,
+  status: "generated",
+  version_number: 1,
+  generated_by: "local_user",
+  created_at: "2026-07-30T00:01:00+00:00",
+  specification: specificationFixture
+};
+
 export const aiGenerationJobFixture: AIGenerationJob = {
   job_id: "JOB-AI-001",
   generation_id: "GEN-AI-001",
@@ -54,61 +128,8 @@ export const aiGenerationJobFixture: AIGenerationJob = {
   retry_count: 0,
   cancellation_requested: false,
   last_successful_step: "final_version_persisted",
-  specification: {
-    session_id: "SESSION-BACKEND",
-    tender_reference: "RFP-2026-DRAFT",
-    generation_id: "GEN-AI-001",
-    version_number: 1,
-    status: "generated",
-    generated_at: "2026-07-30T00:01:00+00:00",
-    sections: [
-      {
-        section_id: "SEC-AI-001",
-        section_type: "technical_requirements",
-        title: "Technical Requirements",
-        paragraphs: [
-          {
-            paragraph_id: "PAR-AI-001",
-            text: "The supplier shall deliver enterprise laptops with measurable warranty, delivery, security, and acceptance commitments.",
-            evidence_ids: ["EVID-AI-001"],
-            evidence_source_ids: ["TPL_IT_HARDWARE"],
-            confidence: 0.9
-          }
-        ],
-        requirements: ["Enterprise laptop delivery commitment"],
-        evidence_source_ids: ["TPL_IT_HARDWARE"],
-        assumptions_used: ["Human review remains required"],
-        unresolved_questions: [],
-        confidence: 0.9,
-        review: {
-          quality_score: 92,
-          issues: [],
-          critic_issues: [],
-          strengths: ["Measurable and evidence-aware"],
-          rewrite_required: false,
-          confidence: 0.91
-        }
-      }
-    ],
-    quality_dashboard: {
-      session_id: "SESSION-BACKEND",
-      overall_score: 91,
-      generated_at: "2026-07-30T00:01:00+00:00",
-      scores: [{ dimension: "Technical Quality", score: 92, explanation: "Clear measurable requirements." }]
-    },
-    evidence: [
-      {
-        evidence_id: "EVID-AI-001",
-        source_id: "TPL_IT_HARDWARE",
-        source_type: "SpecificationTemplate",
-        source_title: "IT hardware template",
-        evidence_summary: "Template supports laptop procurement requirements.",
-        confidence: 0.9
-      }
-    ],
-    global_review: { quality_score: 94, ready_for_approval: true, issues: [] },
-    metrics: {}
-  }
+  specification: null,
+  sections: [{ section_type: "technical_requirements", title: "Exigences techniques" }]
 };
 
 export const dashboardFixture: ManagedActionDashboard = {
@@ -596,6 +617,7 @@ export const tenderAuditFixture: TenderAuditResponse = {
 };
 
 export function mockFetch() {
+  let written = false;
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -610,9 +632,6 @@ export function mockFetch() {
         },
         generated_text: "EVA analysis: the request is complete enough to draft a specification."
       });
-    }
-    if (url.includes("/eva/generate-specification") && method === "POST") {
-      return response(aiResponseFixture);
     }
     if (url.endsWith("/procurement/drafts")) {
       return response({ drafts: [] });
@@ -644,20 +663,15 @@ export function mockFetch() {
         audit_events: []
       });
     }
-    if (url.includes("/procurement/sessions/SESSION-BACKEND/ai/generations") && method === "POST") {
-      return response(aiGenerationJobFixture);
+    if (url.endsWith("/SESSION-BACKEND/ai/generations")) {
+      if (method === "POST") written = true;
+      return response(method === "POST" ? aiGenerationJobFixture : { job: written ? aiGenerationJobFixture : null });
     }
-    if (url.includes("/procurement/sessions/SESSION-BACKEND/ai/specifications/GEN-AI-001/sections/SEC-AI-001/review") && method === "POST") {
-      return response({
-        decision_id: "DEC-AI-001",
-        generation_id: "GEN-AI-001",
-        section_id: "SEC-AI-001",
-        reviewer_id: "local_reviewer",
-        decision: "approve",
-        comments: "Section reviewed and approved from the Procurement Assistant.",
-        reviewed_at: "2026-07-30T00:02:00+00:00",
-        specification_version: 1
-      });
+    if (url.includes("/SESSION-BACKEND/ai/specifications?")) {
+      return response({ specifications: written ? [specificationRunFixture] : [] });
+    }
+    if (url.endsWith("/ai/specifications/GEN-AI-001")) {
+      return response(specificationRunFixture);
     }
     if (url.includes("/tenders/generated-specification") && method === "POST") {
       return response({

@@ -11,6 +11,8 @@ import {
   UserCheck,
   Users
 } from "lucide-react";
+import { textBlocks } from "../features/assistant/document";
+import { DocumentBlocks } from "../features/assistant/document/DocumentBlocks";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -324,7 +326,10 @@ function RequirementsTab({ trace }: { trace: TenderLifecycleTrace }) {
           {specification.sections.slice(0, 8).map((section, index) => (
             <article key={`${index}-${stringValue((section as Record<string, unknown>).title)}`}>
               <strong>{stringValue((section as Record<string, unknown>).title) || `Section ${index + 1}`}</strong>
-              <p>{sectionSummary(section)}</p>
+              {objectValue(section)?.needs_review ? (
+                <small className="workspace-section-review">To review: this section holds text not written by the AI, or missing information.</small>
+              ) : null}
+              <DocumentBlocks blocks={textBlocks(sectionSummary(section))} />
             </article>
           ))}
         </div>
@@ -852,7 +857,8 @@ function extractSpecification(trace: TenderLifecycleTrace): Record<string, unkno
     const generated = metadata ? objectValue(metadata.generated_specification) : null;
     if (generated) return generated;
   }
-  for (const event of trace.pipeline_events) {
+  // A tender may be saved several times: show the latest version.
+  for (const event of [...trace.pipeline_events].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
     const payload = objectValue(event.payload);
     const snapshot = payload ? objectValue(payload.specification) ?? objectValue(payload.generated_specification) : null;
     if (snapshot) return snapshot;

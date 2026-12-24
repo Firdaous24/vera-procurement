@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Depends, FastAPI
@@ -16,13 +17,15 @@ from src.auth.dependencies import CSRF_HEADER, allowed_origins, get_current_prin
 from src.integrations.gmail import GmailMaintenanceRuntime, GmailWatchConfigurationError
 
 from .auth_routes import auth_router, public_auth_router
-from .routes import get_gmail_watch_service, public_router, router
+from .routes import get_ai_specification_repository, get_gmail_watch_service, public_router, router
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
+    # No job survives a restart: say so, and let the buyer continue it.
+    get_ai_specification_repository().interrupt_active_jobs(datetime.now(UTC).isoformat())
     runtime: GmailMaintenanceRuntime | None = None
     if os.getenv("EVA_DISABLE_BACKGROUND_TASKS", "").strip().lower() not in {"1", "true", "yes", "on"}:
         try:

@@ -72,7 +72,7 @@ class NvidiaLLMProvider(BaseLLM):
                 response = client.chat.completions.create(
                     model=self.config.model,
                     messages=messages,
-                    max_tokens=self.config.max_tokens,
+                    max_tokens=prompt_package.max_tokens or self.config.max_tokens,
                     temperature=0.2,
                 )
                 latency = round(time.perf_counter() - start, 3)

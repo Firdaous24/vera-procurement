@@ -107,6 +107,9 @@ export type AISpecificationParagraph = {
   evidence_ids?: string[];
   evidence_source_ids?: string[];
   confidence: number;
+  /** Who wrote it: the AI, the buyer's answers copied as they are, nobody yet, or a correction. */
+  origin: "ai" | "answers" | "missing" | "user";
+  needs_review: boolean;
 };
 
 export type AISpecificationSection = {
@@ -144,6 +147,7 @@ export type AIQualityDashboard = {
 export type AISpecification = {
   session_id: string;
   tender_reference: string;
+  title: string;
   generation_id: string;
   version_number: number;
   status: string;
@@ -170,7 +174,7 @@ export type AIGenerationJob = {
   job_id: string;
   generation_id: string;
   session_id: string;
-  status: "queued" | "running" | "reviewing" | "rewriting" | "completed" | "failed" | "cancelled" | "paused";
+  status: "queued" | "running" | "reviewing" | "rewriting" | "completed" | "failed" | "cancelled" | "paused" | "interrupted";
   current_section: string | null;
   completed_sections: number;
   total_sections: number;
@@ -184,6 +188,27 @@ export type AIGenerationJob = {
   cancellation_requested: boolean;
   last_successful_step: string | null;
   specification: AISpecification | null;
+  /** Every section of the document, in writing order. */
+  sections: Array<{ section_type: string; title: string }>;
+};
+
+export type AISpecificationSummary = {
+  generation_id: string;
+  session_id: string;
+  tender_reference: string;
+  session_revision: number;
+  status: "in_progress" | "generated" | "review_required" | "approved" | "superseded" | "failed";
+  version_number: number;
+  generated_by: string | null;
+  created_at: string;
+};
+
+export type AISpecificationRun = AISpecificationSummary & { specification: AISpecification | null };
+
+export type PassageChange = {
+  paragraph_id: string;
+  action: "keep" | "correct" | "remove";
+  text?: string;
 };
 
 export type AIGenerationStartResponse =
@@ -192,17 +217,6 @@ export type AIGenerationStartResponse =
       generation_allowed: false;
       blocking_reasons: AIGenerationBlocker[];
     };
-
-export type AISectionReviewRecord = {
-  decision_id: string;
-  generation_id: string;
-  section_id: string;
-  reviewer_id: string;
-  decision: "approve" | "request_changes" | "reject";
-  comments: string;
-  reviewed_at: string;
-  specification_version: number;
-};
 
 export type Pagination = {
   limit: number;

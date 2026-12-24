@@ -1,66 +1,24 @@
-import {
-  buildInternalTraceabilityRecord,
-  buildProfessionalProcurementDocument
-} from "./contentMapper";
+import type { AISpecificationRun } from "../../../types/api";
+import type { DocumentBlock, DocumentPassage, SpecificationDocument } from "./documentTypes";
 import { exportFilename, saveBlob } from "./exportUtils";
-import type {
-  BuildDocumentInput,
-  DocumentBlock,
-  EvaluationMatrixRow,
-  MilestoneRow,
-  ProfessionalProcurementDocument,
-  ProfessionalSection,
-  RaciRow,
-  RiskMatrixRow,
-  SignatureRow
-} from "./documentTypes";
+import { buildSpecificationDocument } from "./specificationDocument";
 
 type DocxModule = typeof import("docx");
 
-export async function downloadProfessionalDocx(input: BuildDocumentInput) {
-  const blob = await renderProfessionalDocxBlob(input);
-  saveBlob(blob, exportFilename(input.tenderReference, "docx"));
+export async function downloadSpecificationDocx(run: AISpecificationRun) {
+  saveBlob(await renderSpecificationDocx(run), exportFilename(run, "docx"));
 }
 
-export async function renderProfessionalDocxBlob(input: BuildDocumentInput): Promise<Blob> {
+export async function renderSpecificationDocx(run: AISpecificationRun): Promise<Blob> {
   const docx = await import("docx");
-  const documentModel = buildProfessionalProcurementDocument(input);
-  buildInternalTraceabilityRecord(input);
-  const document = buildDocxDocument(documentModel, docx);
-  return docx.Packer.toBlob(document);
+  return docx.Packer.toBlob(buildDocxDocument(buildSpecificationDocument(run), docx));
 }
 
-function buildDocxDocument(model: ProfessionalProcurementDocument, docx: DocxModule) {
-  const {
-    AlignmentType,
-    Document,
-    Footer,
-    Header,
-    HeadingLevel,
-    PageNumber,
-    PageBreak,
-    Paragraph,
-    TextRun,
-  } = docx;
-
-  const children = [
-    ...coverPage(model, docx),
-    pageBreak(Paragraph, PageBreak),
-    heading("Table des matières", HeadingLevel.HEADING_1, docx),
-    ...model.sections.map((section) =>
-      new Paragraph({
-        children: [
-          new TextRun({ text: `${section.number}. ${section.title}`, bold: true }),
-          new TextRun({ text: " ........................................................................" })
-        ],
-        spacing: { after: 100 }
-      })
-    ),
-    pageBreak(Paragraph, PageBreak),
-    ...model.sections.flatMap((section) => renderSection(section, docx))
-  ];
+function buildDocxDocument(model: SpecificationDocument, docx: DocxModule) {
+  const { AlignmentType, Document, Footer, Header, PageNumber, Paragraph, TextRun } = docx;
 
   return new Document({
+    title: model.title,
     styles: {
       default: {
         document: {
@@ -84,14 +42,6 @@ function buildDocxDocument(model: ProfessionalProcurementDocument, docx: DocxMod
           next: "Normal",
           run: { size: 28, bold: true, color: "10253F", font: "Aptos Display" },
           paragraph: { spacing: { before: 280, after: 140 } }
-        },
-        {
-          id: "Heading2",
-          name: "Heading 2",
-          basedOn: "Normal",
-          next: "Normal",
-          run: { size: 24, bold: true, color: "176B5C", font: "Aptos Display" },
-          paragraph: { spacing: { before: 160, after: 100 } }
         }
       ]
     },
@@ -107,9 +57,7 @@ function buildDocxDocument(model: ProfessionalProcurementDocument, docx: DocxMod
             children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({ text: model.tenderReference, color: "66758A" })
-                ]
+                children: [new TextRun({ text: model.reference, color: "66758A" })]
               })
             ]
           })
@@ -129,63 +77,38 @@ function buildDocxDocument(model: ProfessionalProcurementDocument, docx: DocxMod
             ]
           })
         },
-        children
+        children: [
+          ...coverPage(model, docx),
+          ...model.sections.flatMap((section) => [
+            heading(section.title, docx),
+            ...section.passages.flatMap((passage) => renderPassage(passage, docx))
+          ])
+        ]
       }
     ]
   });
 }
 
-function coverPage(model: ProfessionalProcurementDocument, docx: DocxModule) {
+function coverPage(model: SpecificationDocument, docx: DocxModule) {
   const { HeadingLevel, Paragraph, PageBreak, TextRun } = docx;
   return [
     new Paragraph({
-      children: [new TextRun({ text: "EVA PROCUREMENT", bold: true, color: "176B5C", size: 24 })],
+      children: [new TextRun({ text: "CAHIER DES CHARGES", bold: true, color: "176B5C", size: 24 })],
       spacing: { before: 500, after: 420 }
     }),
     new Paragraph({
       heading: HeadingLevel.TITLE,
-      children: [new TextRun({ text: model.title, bold: true, color: "10253F", size: 46 })]
+      children: [new TextRun({ text: model.title, bold: true, color: "10253F", size: 40 })]
     }),
-    new Paragraph({
-      children: [new TextRun({ text: model.subtitle, color: "526276", size: 24 })],
-      spacing: { after: 480 }
-    }),
-    documentTable(
-      ["Élément", "Valeur"],
-      model.controlRows.map((row) => [row.label, row.value]),
-      docx
-    ),
-    new Paragraph({ text: "" }),
-    documentTable(
-      ["Version", "Date", "Objet", "Validation"],
-      [["1.0", model.controlRows[3].value, "Projet initial du cahier des charges", "À valider"]],
-      docx
-    ),
-    pageBreak(Paragraph, PageBreak),
-    heading("Contrôle du document", HeadingLevel.HEADING_1, docx),
-    paragraph(
-      "Cette section permet de suivre la version du document, son statut de validation et les responsabilités de revue avant diffusion externe.",
-      docx
-    ),
-    documentTable(
-      ["Rôle", "Nom", "Décision", "Date"],
-      [
-        ["Demandeur métier", "", "", ""],
-        ["Responsable achats", "", "", ""],
-        ["Référent technique", "", "", ""],
-        ["Juridique / conformité", "", "", ""]
-      ],
-      docx
-    )
+    documentTable(null, model.details.map((row) => [row.label, row.value]), docx),
+    new Paragraph({ children: [new PageBreak()] })
   ];
 }
 
-function renderSection(section: ProfessionalSection, docx: DocxModule) {
-  const { HeadingLevel, Paragraph, PageBreak } = docx;
+function renderPassage(passage: DocumentPassage, docx: DocxModule) {
   return [
-    ...(section.pageBreakBefore ? [pageBreak(Paragraph, PageBreak)] : []),
-    heading(`${section.number}. ${section.title}`, HeadingLevel.HEADING_1, docx),
-    ...section.blocks.flatMap((block) => renderBlock(block, docx))
+    ...(passage.note ? [note(passage.note, docx)] : []),
+    ...passage.blocks.flatMap((block) => renderBlock(block, docx))
   ];
 }
 
@@ -195,38 +118,17 @@ function renderBlock(block: DocumentBlock, docx: DocxModule) {
       return [paragraph(block.text, docx)];
     case "bullets":
       return block.items.map((item) => bullet(item, docx));
-    case "numbered":
-      return block.items.map((item, index) => paragraph(`${index + 1}. ${item}`, docx));
-    case "checklist":
-      return block.items.map((item) => paragraph(`☐ ${item}`, docx));
     case "table":
-      return [
-        ...(block.caption ? [caption(block.caption, docx)] : []),
-        documentTable(block.columns, block.rows, docx)
-      ];
-    case "riskMatrix":
-      return [caption("Matrice des risques", docx), riskTable(block.rows, docx)];
-    case "evaluationMatrix":
-      return [caption("Grille d'évaluation pondérée", docx), evaluationTable(block.rows, docx)];
-    case "milestones":
-      return [caption("Planning prévisionnel", docx), milestoneTable(block.rows, docx)];
-    case "raci":
-      return [caption("Matrice de responsabilités", docx), raciTable(block.rows, docx)];
-    case "signature":
-      return [signatureTable(block.rows, docx)];
-    case "diagram":
-      return [caption(block.title, docx), diagramTable(block.steps, docx)];
+      // Word joins two tables that no paragraph separates.
+      return [documentTable(block.columns, block.rows, docx), new docx.Paragraph({ text: "" })];
   }
 }
 
-function heading(
-  text: string,
-  headingLevel: "Title" | "Heading1" | "Heading2" | "Heading3" | "Heading4" | "Heading5" | "Heading6",
-  docx: DocxModule
-) {
-  const { BorderStyle, Paragraph, TextRun } = docx;
+function heading(text: string, docx: DocxModule) {
+  const { BorderStyle, HeadingLevel, Paragraph, TextRun } = docx;
   return new Paragraph({
-    heading: headingLevel,
+    heading: HeadingLevel.HEADING_1,
+    keepNext: true,
     children: [new TextRun({ text, bold: true, color: "10253F" })],
     border: { bottom: { color: "DCE5EF", size: 8, space: 2, style: BorderStyle.SINGLE } }
   });
@@ -243,86 +145,43 @@ function paragraph(text: string, docx: DocxModule) {
 function bullet(text: string, docx: DocxModule) {
   const { Paragraph, TextRun } = docx;
   return new Paragraph({
-    children: [new TextRun({ text: `• ${text}` })],
-    indent: { left: 360, hanging: 180 },
+    bullet: { level: 0 },
+    children: [new TextRun({ text })],
     spacing: { after: 80 }
   });
 }
 
-function caption(text: string, docx: DocxModule) {
+function note(text: string, docx: DocxModule) {
   const { Paragraph, TextRun } = docx;
   return new Paragraph({
-    children: [new TextRun({ text, bold: true, color: "176B5C" })],
-    spacing: { before: 120, after: 80 }
+    keepNext: true,
+    children: [new TextRun({ text, bold: true, italics: true, color: "8A5A00" })],
+    spacing: { before: 120, after: 60 }
   });
 }
 
-function documentTable(columns: string[], rows: string[][], docx: DocxModule) {
+function documentTable(columns: string[] | null, rows: string[][], docx: DocxModule) {
   const { BorderStyle, Table, TableRow, WidthType } = docx;
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: tableBorders(BorderStyle, "DCE5EF"),
     rows: [
-      new TableRow({
-        tableHeader: true,
-        children: columns.map((column) => cell(column, docx, { header: true }))
-      }),
+      ...(columns
+        ? [
+            new TableRow({
+              tableHeader: true,
+              children: columns.map((column) => cell(column, docx, { header: true }))
+            })
+          ]
+        : []),
       ...rows.map(
         (row) =>
           new TableRow({
-            children: columns.map((_, index) => cell(row[index] ?? "", docx, { label: index === 0 }))
+            children: row.map((value, index) => cell(value, docx, { label: index === 0 }))
           })
       )
     ]
   });
-}
-
-function riskTable(rows: RiskMatrixRow[], docx: DocxModule) {
-  return documentTable(
-    ["Risque", "Probabilité", "Impact", "Mesure de mitigation", "Responsable"],
-    rows.map((row) => [row.risk, row.probability, row.impact, row.mitigation, row.owner]),
-    docx
-  );
-}
-
-function evaluationTable(rows: EvaluationMatrixRow[], docx: DocxModule) {
-  return documentTable(
-    ["Critère", "Pondération", "Preuve attendue"],
-    rows.map((row) => [row.criterion, row.weight, row.expectedEvidence]),
-    docx
-  );
-}
-
-function milestoneTable(rows: MilestoneRow[], docx: DocxModule) {
-  return documentTable(
-    ["Phase", "Échéance cible", "Obligations du titulaire", "Preuve d'acceptation"],
-    rows.map((row) => [row.phase, row.expectedTiming, row.supplierObligations, row.acceptanceEvidence]),
-    docx
-  );
-}
-
-function raciTable(rows: RaciRow[], docx: DocxModule) {
-  return documentTable(
-    ["Activité", "Responsable", "Consulté", "Informé"],
-    rows.map((row) => [row.activity, row.accountable, row.consulted, row.informed]),
-    docx
-  );
-}
-
-function signatureTable(rows: SignatureRow[], docx: DocxModule) {
-  return documentTable(
-    ["Rôle", "Nom", "Décision", "Date"],
-    rows.map((row) => [row.role, row.name, row.decision, row.date]),
-    docx
-  );
-}
-
-function diagramTable(steps: string[], docx: DocxModule) {
-  return documentTable(
-    ["Étape", "Description"],
-    steps.map((step, index) => [`${index + 1}`, step]),
-    docx
-  );
 }
 
 function cell(
@@ -361,8 +220,4 @@ function tableBorders(BorderStyle: DocxModule["BorderStyle"], color: string) {
     insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color },
     insideVertical: { style: BorderStyle.SINGLE, size: 1, color }
   };
-}
-
-function pageBreak(Paragraph: DocxModule["Paragraph"], PageBreak: DocxModule["PageBreak"]) {
-  return new Paragraph({ children: [new PageBreak()] });
 }

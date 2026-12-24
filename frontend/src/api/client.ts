@@ -2,7 +2,8 @@ import type {
   ApiEnvelope,
   AIGenerationJob,
   AIGenerationStartResponse,
-  AISectionReviewRecord,
+  AISpecificationRun,
+  AISpecificationSummary,
   EVAAIResponse,
   EVACentralWorkflowState,
   EVAWorkflowEventsResponse,
@@ -15,6 +16,7 @@ import type {
   ManagedActionDashboard,
   ManagedAction,
   ManagedActionsResponse,
+  PassageChange,
   QueryValue,
   ProcurementDraft,
   ProcurementGenerationResult,
@@ -160,6 +162,10 @@ async function patch<T>(path: string, body?: unknown, options: { signal?: AbortS
   return (responseBody as ApiEnvelope<T>).data;
 }
 
+function aiPath(sessionId: string): string {
+  return `/procurement/sessions/${encodeURIComponent(sessionId)}/ai`;
+}
+
 export const evaApi = {
   login: (email: string, password: string) =>
     post<SessionResponse>("/auth/login", { email, password }),
@@ -178,8 +184,6 @@ export const evaApi = {
     ),
   analyzeNeed: (text: string, options: { signal?: AbortSignal } = {}) =>
     post<EVAAIResponse>("/eva/analyze-need", { text }, options),
-  generateSpecification: (text: string) =>
-    post<EVAAIResponse>("/eva/generate-specification", { text }),
   compareSuppliers: (text: string) => post<EVAAIResponse>("/eva/compare-suppliers", { text }),
   generateRecommendation: (text: string) =>
     post<EVAAIResponse>("/eva/generate-recommendation", { text }),
@@ -240,42 +244,33 @@ export const evaApi = {
       body
     ),
   startAIGeneration: (sessionId: string) =>
-    post<AIGenerationStartResponse>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations`
-    ),
+    post<AIGenerationStartResponse>(`${aiPath(sessionId)}/generations`),
+  getLatestAIGenerationJob: (sessionId: string) =>
+    get<{ job: AIGenerationJob | null }>(`${aiPath(sessionId)}/generations`),
   getAIGenerationJob: (sessionId: string, jobId: string) =>
-    get<AIGenerationJob>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations/${encodeURIComponent(jobId)}`
-    ),
+    get<AIGenerationJob>(`${aiPath(sessionId)}/generations/${encodeURIComponent(jobId)}`),
   cancelAIGenerationJob: (sessionId: string, jobId: string) =>
-    post<AIGenerationJob>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations/${encodeURIComponent(jobId)}/cancel`
-    ),
+    post<AIGenerationJob>(`${aiPath(sessionId)}/generations/${encodeURIComponent(jobId)}/cancel`),
   retryAIGenerationJob: (sessionId: string, jobId: string) =>
-    post<AIGenerationJob>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/generations/${encodeURIComponent(jobId)}/retry`
+    post<AIGenerationStartResponse>(
+      `${aiPath(sessionId)}/generations/${encodeURIComponent(jobId)}/retry`
     ),
-  reviewAISection: (
-    sessionId: string,
-    generationId: string,
-    sectionId: string,
-    body: { decision: "approve" | "request_changes" | "reject"; comments?: string; reviewer_id?: string }
-  ) =>
-    post<AISectionReviewRecord>(
-      `/procurement/sessions/${encodeURIComponent(sessionId)}/ai/specifications/${encodeURIComponent(generationId)}/sections/${encodeURIComponent(sectionId)}/review`,
-      body
+  getSpecificationVersions: (sessionId: string) =>
+    get<{ specifications: AISpecificationSummary[] }>(`${aiPath(sessionId)}/specifications`, {
+      include_text: false
+    }),
+  getSpecification: (sessionId: string, generationId: string) =>
+    get<AISpecificationRun>(
+      `${aiPath(sessionId)}/specifications/${encodeURIComponent(generationId)}`
     ),
-  saveGeneratedTender: (body: {
-    tender_reference: string;
-    session_id?: string | null;
-    title: string;
-    procurement_request: Record<string, unknown>;
-    specification: Record<string, unknown>;
-    source_ids: string[];
-    confidence_score: number | null;
-    requested_by?: string | null;
-    metadata?: Record<string, unknown>;
-  }) => post<GeneratedTenderSaveResponse>("/tenders/generated-specification", body),
+  reviseSpecification: (sessionId: string, generationId: string, changes: PassageChange[]) =>
+    post<AISpecificationRun>(
+      `${aiPath(sessionId)}/specifications/${encodeURIComponent(generationId)}/revisions`,
+      { changes }
+    ),
+  /** The server reads the text of this version from its database. */
+  saveGeneratedTender: (body: { session_id: string; generation_id: string }) =>
+    post<GeneratedTenderSaveResponse>("/tenders/generated-specification", body),
   getDashboard: () => get<ManagedActionDashboard>("/tenders/actions/managed/dashboard"),
   getTenders: (params: Record<string, QueryValue>) =>
     get<TenderRegistryResponse>("/tenders", params),

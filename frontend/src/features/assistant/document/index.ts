@@ -1,12 +1,4 @@
-export { buildInternalTraceabilityRecord, buildProfessionalProcurementDocument } from "./documentModel";
-export { downloadProfessionalDocx, renderProfessionalDocxBlob } from "./docxRenderer";
-export { downloadProfessionalPdf, renderProfessionalPdfBlob } from "./pdfRenderer";
-export { SECTION_RENDERER_LABELS } from "./sectionRenderers";
-export type {
-  BuildDocumentInput,
-  DocumentBlock,
-  InternalTraceabilityRecord,
-  ProcurementAnswers,
-  ProfessionalProcurementDocument,
-  ProfessionalSection
-} from "./documentTypes";
+export { buildSpecificationDocument, textBlocks } from "./specificationDocument";
+export { downloadSpecificationDocx, renderSpecificationDocx } from "./docxRenderer";
+export { downloadSpecificationPdf, renderSpecificationPdf } from "./pdfRenderer";
+export type { DocumentBlock, DocumentPassage, DocumentSection, SpecificationDocument } from "./documentTypes";

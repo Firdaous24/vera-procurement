@@ -240,59 +240,45 @@ describe("ProcurementAssistantPage", () => {
     expect(validateDiscoveryAnswer(getQuestion("supplier_evaluation_primary"), "50% technical, 40% price")).toMatch(/total 90%/i);
   });
 
-  it("displays analysis endpoint failures and allows retry", async () => {
+  it("shows why the writing could not start and never uses the old generation route", async () => {
     const user = userEvent.setup();
-    let failed = false;
+    mockFetch();
+    const answerRequest = globalThis.fetch;
+    let blocked = true;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes("/eva/analyze-need") && isIntelligenceRequest(init)) {
-        return okResponse(aiData("REQ-AI-CONSULTANT"));
-      }
-      if (url.includes("/eva/analyze-need") && !failed) {
-        failed = true;
-        return errorResponse("NVIDIA request timed out", 504);
-      }
-      if (url.includes("/eva/analyze-need")) {
+      if (blocked && String(input).endsWith("/ai/generations") && init?.method === "POST") {
         return okResponse({
-          ...aiData("REQ-ANALYSIS"),
-          generated_text: "Retry analysis succeeded"
+          generation_allowed: false,
+          blocking_reasons: [{ code: "BUDGET", message: "The budget is missing.", related_question_id: null }]
         });
       }
-      if (url.includes("/eva/generate-specification")) {
-        return okResponse(aiData("REQ-SPEC"));
-      }
-      return procurementResponse(url);
+      return answerRequest(input, init);
     }) as typeof fetch;
 
     render(<ProcurementAssistantPage />);
     await completeInterview(user);
-    await user.click(screen.getByRole("button", { name: /generate specification/i }));
-    expect(await screen.findByText(/nvidia request timed out/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /generate specification/i }));
+    expect(await screen.findByText("The budget is missing.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /generate specification/i }));
-    expect(await screen.findByText(/retry analysis succeeded/i)).toBeInTheDocument();
-    expect(await screen.findByText(/supply enterprise laptops/i)).toBeInTheDocument();
+    blocked = false;
+    fireEvent.click(screen.getByRole("button", { name: /generate specification/i }));
+    expect(await screen.findByText(/measurable warranty, delivery, security/i)).toBeInTheDocument();
+    expect(fetchCalls().some((url) => url.includes("/eva/generate-specification"))).toBe(false);
   }, 30000);
 
-  it("displays generation endpoint failures", async () => {
+  it("sends the final note with the answers before the writing starts", async () => {
     const user = userEvent.setup();
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes("/eva/analyze-need") && isIntelligenceRequest(init)) {
-        return okResponse(aiData("REQ-AI-CONSULTANT"));
-      }
-      if (url.includes("/eva/analyze-need")) return okResponse(aiData("REQ-ANALYSIS"));
-      if (url.includes("/eva/generate-specification")) {
-        return errorResponse("Generation provider unavailable", 504);
-      }
-      return procurementResponse(url);
-    }) as typeof fetch;
-
     render(<ProcurementAssistantPage />);
     await completeInterview(user);
-    await user.click(screen.getByRole("button", { name: /generate specification/i }));
+    fireEvent.change(screen.getByLabelText(/final note/i), { target: { value: "Aucune livraison le vendredi." } });
+    fireEvent.click(screen.getByRole("button", { name: /generate specification/i }));
+    await screen.findByText(/measurable warranty, delivery, security/i);
 
-    expect(await screen.findByText(/generation provider unavailable/i)).toBeInTheDocument();
+    const calls = (globalThis.fetch as unknown as { mock: { calls: Array<[RequestInfo | URL, RequestInit?]> } }).mock.calls;
+    const note = calls.findIndex(([, init]) => String(init?.body).includes("Aucune livraison le vendredi."));
+    const start = calls.findIndex(([url, init]) => String(url).endsWith("/ai/generations") && init?.method === "POST");
+    expect(note).toBeGreaterThan(-1);
+    expect(start).toBeGreaterThan(note);
   }, 30000);
 
   it("triggers DOCX and PDF exports after generation", async () => {
@@ -319,32 +305,12 @@ describe("ProcurementAssistantPage", () => {
     await user.click(screen.getByRole("button", { name: /save as tender/i }));
 
     expect(await screen.findByText(/saved tender/i)).toBeInTheDocument();
-    expect(screen.getByText(/pipe-generated-001/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /open tender workspace/i })).toHaveAttribute(
       "href",
       "/admin/tenders/RFP-2026-DRAFT"
     );
     const calls = fetchCalls();
     expect(calls.some((call) => call.includes("/tenders/generated-specification"))).toBe(true);
-  }, 30000);
-
-  it("starts AI Brain generation and records a section review", async () => {
-    const user = userEvent.setup();
-    render(<ProcurementAssistantPage />);
-    await completeInterview(user);
-    await user.click(screen.getByRole("button", { name: /generate specification/i }));
-
-    expect((await screen.findAllByText(/ai brain generation/i)).length).toBeGreaterThan(0);
-    expect(screen.getByText(/ready for human review/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/technical requirements/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/quality score: 91%/i)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /^approve$/i }));
-
-    expect(await screen.findByText(/review recorded: approve/i)).toBeInTheDocument();
-    const calls = fetchCalls();
-    expect(calls.some((call) => call.includes("/ai/generations"))).toBe(true);
-    expect(calls.some((call) => call.includes("/sections/SEC-AI-001/review"))).toBe(true);
   }, 30000);
 });
 
@@ -361,6 +327,7 @@ describe("Saving the interview", () => {
       if (options.offline?.()) throw new TypeError("Failed to fetch");
       if (url.endsWith("/procurement/drafts")) return okResponse({ drafts: options.drafts ?? [] });
       if (url.includes("/eva/analyze-need")) return okResponse(aiData("REQ-AI-CONSULTANT"));
+      if (url.includes("/ai/")) return okResponse(noSpecification(url));
       const session = {
         ...procurementSessionFixture(init?.method === "PATCH" ? 2 : 1),
         tender_reference: "AO-2026-001",
@@ -392,15 +359,13 @@ describe("Saving the interview", () => {
     expect(await screen.findByText("Saved - AO-2026-001")).toBeInTheDocument();
   });
 
-  it("does not generate a specification from answers that are not saved", async () => {
-    serve({ offline: () => true });
+  it("offers no way to generate from an incomplete interview", async () => {
+    serve({});
     render(<ProcurementAssistantPage />);
     await answerCurrent(userEvent.setup(), saved.value);
-    await screen.findByText("Not saved.");
-    fireEvent.click(screen.getByRole("button", { name: /generate with available/i }));
 
-    expect(await screen.findByText(/save them before generating/i)).toBeInTheDocument();
-    expect(fetchCalls().some((url) => url.includes("generate-specification"))).toBe(false);
+    expect(await screen.findByText("Saved - AO-2026-001")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /generate/i })).not.toBeInTheDocument();
   });
 
   it("resumes on a new browser an interview saved elsewhere", async () => {
@@ -545,22 +510,12 @@ function okResponse(data: unknown): Response {
 /** Answer the interview requests that a test does not care about. */
 function procurementResponse(url: string): Response {
   if (url.endsWith("/procurement/drafts")) return okResponse({ drafts: [] });
-  if (url.includes("/ai/generations")) {
-    return okResponse({ generation_allowed: false, blocking_reasons: [] });
-  }
+  if (url.includes("/ai/")) return okResponse(noSpecification(url));
   return okResponse({ session: procurementSessionFixture(1) });
 }
 
-function errorResponse(detail: string, status: number): Response {
-  return {
-    ok: false,
-    status,
-    json: async () => ({ detail })
-  } as Response;
-}
-
-function isIntelligenceRequest(init?: RequestInit): boolean {
-  return typeof init?.body === "string" && init.body.includes("EVA LLM Procurement Intelligence Request");
+function noSpecification(url: string) {
+  return url.includes("/generations") ? { job: null } : { specifications: [] };
 }
 
 function procurementSessionFixture(revision: number) {

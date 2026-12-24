@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from src.ai_brain.models import (
+    SECTION_TITLES,
     AIGenerationJob,
     AIGenerationJobStatus,
     AISectionReviewRecord,
@@ -14,8 +15,13 @@ from src.ai_brain.models import (
     ExecutionMetric,
     MultiPassSpecification,
     SectionReviewDecision,
+    SpecificationSectionDraft,
 )
 from src.persistence.database import EVADatabase
+
+
+# Written out for SQL: these jobs have a thread working on them.
+ACTIVE_JOB_STATUSES = "('queued', 'running', 'reviewing', 'rewriting')"
 
 
 class SQLiteAISpecificationRepository:
@@ -24,78 +30,279 @@ class SQLiteAISpecificationRepository:
     def __init__(self, database: EVADatabase) -> None:
         self.database = database
 
-    def next_version(self, session_id: str) -> int:
+    def create_run(
+        self, run: AISpecificationRun, *, expected_latest: str | None = None
+    ) -> AISpecificationRun | None:
+        """Store a new version under the next number, or reopen a stopped one.
+
+        With `expected_latest`, None means another version was created since.
+        """
+
+        connection = self.database.connect()
+        try:
+            # Take the write lock first, so two versions never get the same number.
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM ai_specification_runs WHERE generation_id = ?",
+                (run.generation_id,),
+            ).fetchone()
+            if existing is not None:
+                run = self._run_from_row(existing).model_copy(update={"status": run.status})
+            else:
+                latest = connection.execute(
+                    """
+                    SELECT generation_id FROM ai_specification_runs
+                    WHERE session_id = ? AND status != 'failed'
+                    ORDER BY version_number DESC LIMIT 1
+                    """,
+                    (run.session_id,),
+                ).fetchone()
+                if expected_latest is not None and (
+                    latest is None or latest["generation_id"] != expected_latest
+                ):
+                    return None
+                number = connection.execute(
+                    """
+                    SELECT COALESCE(MAX(version_number), 0) + 1 AS next_version
+                    FROM ai_specification_runs WHERE session_id = ?
+                    """,
+                    (run.session_id,),
+                ).fetchone()["next_version"]
+                run = run.model_copy(update={"version_number": int(number)})
+                if run.specification is not None:
+                    run.specification.version_number = run.version_number
+                    self._supersede_older(connection, run)
+            self._write_run(connection, run)
+            connection.commit()
+            return run
+        finally:
+            connection.close()
+
+    def complete_run(self, run: AISpecificationRun) -> None:
+        """Store a finished version. Older ones stay readable as superseded."""
+
+        connection = self.database.connect()
+        try:
+            self._write_run(connection, run)
+            self._supersede_older(connection, run)
+            connection.commit()
+        finally:
+            connection.close()
+
+    def _supersede_older(self, connection: Any, run: AISpecificationRun) -> None:
+        connection.execute(
+            """
+            UPDATE ai_specification_runs SET status = 'superseded'
+            WHERE session_id = ? AND version_number < ?
+              AND status IN ('generated', 'review_required')
+            """,
+            (run.session_id, run.version_number),
+        )
+
+    def save_section(
+        self, generation_id: str, session_id: str, section: SpecificationSectionDraft
+    ) -> None:
+        """Keep a finished section, so a stopped job can continue after it."""
+
+        connection = self.database.connect()
+        try:
+            connection.execute(
+                "DELETE FROM ai_specification_sections WHERE generation_id = ? AND section_type = ?",
+                (generation_id, section.section_type.value),
+            )
+            self._write_section(connection, generation_id, session_id, section)
+            connection.commit()
+        finally:
+            connection.close()
+
+    def list_sections(self, generation_id: str) -> list[SpecificationSectionDraft]:
+        connection = self.database.connect()
+        try:
+            rows = connection.execute(
+                "SELECT section_json FROM ai_specification_sections WHERE generation_id = ?",
+                (generation_id,),
+            ).fetchall()
+        finally:
+            connection.close()
+        return [SpecificationSectionDraft.model_validate_json(row["section_json"]) for row in rows]
+
+    def save_run(self, run: AISpecificationRun) -> None:
+        connection = self.database.connect()
+        try:
+            self._write_run(connection, run)
+            connection.commit()
+        finally:
+            connection.close()
+
+    def _write_run(self, connection: Any, run: AISpecificationRun) -> None:
+        connection.execute(
+            """
+            INSERT INTO ai_specification_runs (
+                generation_id,
+                session_id,
+                tender_reference,
+                session_revision,
+                status,
+                generation_passes,
+                model,
+                provider,
+                fallback_used,
+                overall_quality_score,
+                version_number,
+                parent_generation_id,
+                change_summary,
+                generated_by,
+                created_at,
+                completed_at,
+                specification_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(generation_id) DO UPDATE SET
+                status = excluded.status,
+                generation_passes = excluded.generation_passes,
+                model = excluded.model,
+                provider = excluded.provider,
+                fallback_used = excluded.fallback_used,
+                overall_quality_score = excluded.overall_quality_score,
+                completed_at = excluded.completed_at,
+                specification_json = excluded.specification_json
+            """,
+            (
+                run.generation_id,
+                run.session_id,
+                run.tender_reference,
+                run.session_revision,
+                run.status.value,
+                run.generation_passes,
+                run.model,
+                run.provider,
+                1 if run.fallback_used else 0,
+                run.overall_quality_score,
+                run.version_number,
+                run.parent_generation_id,
+                run.change_summary,
+                run.generated_by,
+                run.created_at,
+                run.completed_at,
+                run.specification.model_dump_json() if run.specification else None,
+            ),
+        )
+        if run.specification is not None:
+            self._save_specification_parts(connection, run.generation_id, run.specification)
+
+    def create_job(self, job: AIGenerationJob) -> tuple[AIGenerationJob, bool]:
+        """Store a job unless its session already has an active one, then returned."""
+
+        connection = self.database.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            active = self._active_job_row(connection, job.session_id)
+            if active is not None:
+                return self._job_from_row(active), False
+            self._write_job(connection, job)
+            connection.commit()
+            return job, True
+        finally:
+            connection.close()
+
+    def update_active_job(self, job: AIGenerationJob) -> bool:
+        """Record progress. False when the job was stopped or restarted meanwhile."""
+
+        connection = self.database.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                f"""
+                SELECT 1 FROM ai_generation_jobs
+                WHERE job_id = ? AND retry_count = ? AND status IN {ACTIVE_JOB_STATUSES}
+                """,
+                (job.job_id, job.retry_count),
+            ).fetchone()
+            if row is None:
+                return False
+            self._write_job(connection, job)
+            connection.commit()
+            return True
+        finally:
+            connection.close()
+
+    def finish_job(self, job: AIGenerationJob) -> bool:
+        """Stop an active job without a result, along with its unfinished version."""
+
+        if not self.update_active_job(job):
+            return False
+        self._fail_unfinished_runs(job.generation_id)
+        return True
+
+    def restart_job(self, job: AIGenerationJob) -> bool:
+        """Reopen a stopped job, if it is the latest and nothing else is running."""
+
+        connection = self.database.connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            latest = connection.execute(
+                """
+                SELECT job_id, status, retry_count FROM ai_generation_jobs
+                WHERE session_id = ? ORDER BY rowid DESC LIMIT 1
+                """,
+                (job.session_id,),
+            ).fetchone()
+            if (
+                latest is None
+                or latest["job_id"] != job.job_id
+                or latest["retry_count"] != job.retry_count - 1
+                or latest["status"] not in {"failed", "cancelled", "interrupted", "paused"}
+            ):
+                return False
+            self._write_job(connection, job)
+            connection.commit()
+            return True
+        finally:
+            connection.close()
+
+    def interrupt_active_jobs(self, now: str) -> int:
+        """Mark the jobs a stopped server left behind. Call it only at startup."""
+
+        connection = self.database.connect()
+        try:
+            cursor = connection.execute(
+                f"""
+                UPDATE ai_generation_jobs
+                SET status = 'interrupted', updated_at = ?, completed_at = ?
+                WHERE status IN {ACTIVE_JOB_STATUSES}
+                """,
+                (now, now),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        self._fail_unfinished_runs(None)
+        return cursor.rowcount
+
+    def latest_job(self, session_id: str) -> AIGenerationJob | None:
         connection = self.database.connect()
         try:
             row = connection.execute(
                 """
-                SELECT COALESCE(MAX(version_number), 0) + 1 AS next_version
-                FROM ai_specification_runs
-                WHERE session_id = ?
+                SELECT * FROM ai_generation_jobs
+                WHERE session_id = ? ORDER BY rowid DESC LIMIT 1
                 """,
                 (session_id,),
             ).fetchone()
         finally:
             connection.close()
-        return int(row["next_version"])
+        return self._job_from_row(row) if row else None
 
-    def save_run(self, run: AISpecificationRun) -> None:
+    def _fail_unfinished_runs(self, generation_id: str | None) -> None:
         connection = self.database.connect()
         try:
             connection.execute(
                 """
-                INSERT INTO ai_specification_runs (
-                    generation_id,
-                    session_id,
-                    tender_reference,
-                    session_revision,
-                    status,
-                    generation_passes,
-                    model,
-                    provider,
-                    fallback_used,
-                    overall_quality_score,
-                    version_number,
-                    parent_generation_id,
-                    change_summary,
-                    generated_by,
-                    created_at,
-                    completed_at,
-                    specification_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(generation_id) DO UPDATE SET
-                    status = excluded.status,
-                    generation_passes = excluded.generation_passes,
-                    model = excluded.model,
-                    provider = excluded.provider,
-                    fallback_used = excluded.fallback_used,
-                    overall_quality_score = excluded.overall_quality_score,
-                    completed_at = excluded.completed_at,
-                    specification_json = excluded.specification_json
+                UPDATE ai_specification_runs SET status = 'failed'
+                WHERE status = 'in_progress' AND (? IS NULL OR generation_id = ?)
                 """,
-                (
-                    run.generation_id,
-                    run.session_id,
-                    run.tender_reference,
-                    run.session_revision,
-                    run.status.value,
-                    run.generation_passes,
-                    run.model,
-                    run.provider,
-                    1 if run.fallback_used else 0,
-                    run.overall_quality_score,
-                    run.version_number,
-                    run.parent_generation_id,
-                    run.change_summary,
-                    run.generated_by,
-                    run.created_at,
-                    run.completed_at,
-                    run.specification.model_dump_json() if run.specification else None,
-                ),
+                (generation_id, generation_id),
             )
-            if run.specification is not None:
-                self._save_specification_parts(connection, run.generation_id, run.specification)
             connection.commit()
         finally:
             connection.close()
@@ -103,68 +310,71 @@ class SQLiteAISpecificationRepository:
     def save_job(self, job: AIGenerationJob) -> None:
         connection = self.database.connect()
         try:
-            connection.execute(
-                """
-                INSERT INTO ai_generation_jobs (
-                    job_id,
-                    generation_id,
-                    session_id,
-                    status,
-                    current_section,
-                    completed_sections,
-                    total_sections,
-                    progress_percent,
-                    started_at,
-                    updated_at,
-                    completed_at,
-                    error_code,
-                    error_message,
-                    retry_count,
-                    cancellation_requested,
-                    last_successful_step,
-                    specification_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(job_id) DO UPDATE SET
-                    generation_id = excluded.generation_id,
-                    status = excluded.status,
-                    current_section = excluded.current_section,
-                    completed_sections = excluded.completed_sections,
-                    total_sections = excluded.total_sections,
-                    progress_percent = excluded.progress_percent,
-                    started_at = excluded.started_at,
-                    updated_at = excluded.updated_at,
-                    completed_at = excluded.completed_at,
-                    error_code = excluded.error_code,
-                    error_message = excluded.error_message,
-                    retry_count = excluded.retry_count,
-                    cancellation_requested = excluded.cancellation_requested,
-                    last_successful_step = excluded.last_successful_step,
-                    specification_json = excluded.specification_json
-                """,
-                (
-                    job.job_id,
-                    job.generation_id,
-                    job.session_id,
-                    job.status.value,
-                    job.current_section,
-                    job.completed_sections,
-                    job.total_sections,
-                    job.progress_percent,
-                    job.started_at,
-                    job.updated_at,
-                    job.completed_at,
-                    job.error_code,
-                    job.error_message,
-                    job.retry_count,
-                    1 if job.cancellation_requested else 0,
-                    job.last_successful_step,
-                    job.specification.model_dump_json() if job.specification else None,
-                ),
-            )
+            self._write_job(connection, job)
             connection.commit()
         finally:
             connection.close()
+
+    def _write_job(self, connection: Any, job: AIGenerationJob) -> None:
+        connection.execute(
+            """
+            INSERT INTO ai_generation_jobs (
+                job_id,
+                generation_id,
+                session_id,
+                status,
+                current_section,
+                completed_sections,
+                total_sections,
+                progress_percent,
+                started_at,
+                updated_at,
+                completed_at,
+                error_code,
+                error_message,
+                retry_count,
+                cancellation_requested,
+                last_successful_step,
+                specification_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(job_id) DO UPDATE SET
+                generation_id = excluded.generation_id,
+                status = excluded.status,
+                current_section = excluded.current_section,
+                completed_sections = excluded.completed_sections,
+                total_sections = excluded.total_sections,
+                progress_percent = excluded.progress_percent,
+                started_at = excluded.started_at,
+                updated_at = excluded.updated_at,
+                completed_at = excluded.completed_at,
+                error_code = excluded.error_code,
+                error_message = excluded.error_message,
+                retry_count = excluded.retry_count,
+                cancellation_requested = excluded.cancellation_requested,
+                last_successful_step = excluded.last_successful_step,
+                specification_json = excluded.specification_json
+            """,
+            (
+                job.job_id,
+                job.generation_id,
+                job.session_id,
+                job.status.value,
+                job.current_section,
+                job.completed_sections,
+                job.total_sections,
+                job.progress_percent,
+                job.started_at,
+                job.updated_at,
+                job.completed_at,
+                job.error_code,
+                job.error_message,
+                job.retry_count,
+                1 if job.cancellation_requested else 0,
+                job.last_successful_step,
+                job.specification.model_dump_json() if job.specification else None,
+            ),
+        )
 
     def get_job(self, job_id: str) -> AIGenerationJob | None:
         connection = self.database.connect()
@@ -180,20 +390,20 @@ class SQLiteAISpecificationRepository:
     def get_active_job(self, session_id: str) -> AIGenerationJob | None:
         connection = self.database.connect()
         try:
-            row = connection.execute(
-                """
-                SELECT *
-                FROM ai_generation_jobs
-                WHERE session_id = ?
-                  AND status IN ('queued', 'running', 'reviewing', 'rewriting', 'paused')
-                ORDER BY updated_at DESC, job_id ASC
-                LIMIT 1
-                """,
-                (session_id,),
-            ).fetchone()
+            row = self._active_job_row(connection, session_id)
         finally:
             connection.close()
         return self._job_from_row(row) if row else None
+
+    def _active_job_row(self, connection: Any, session_id: str) -> Any:
+        return connection.execute(
+            f"""
+            SELECT * FROM ai_generation_jobs
+            WHERE session_id = ? AND status IN {ACTIVE_JOB_STATUSES}
+            ORDER BY updated_at DESC, job_id ASC LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
 
     def save_section_review(self, review: AISectionReviewRecord) -> None:
         connection = self.database.connect()
@@ -390,6 +600,39 @@ class SQLiteAISpecificationRepository:
             connection.close()
         return [dict(row) for row in rows]
 
+    def _write_section(
+        self,
+        connection: Any,
+        generation_id: str,
+        session_id: str,
+        section: SpecificationSectionDraft,
+    ) -> None:
+        connection.execute(
+            """
+            INSERT OR REPLACE INTO ai_specification_sections (
+                section_id,
+                generation_id,
+                session_id,
+                section_type,
+                title,
+                generation_passes,
+                confidence,
+                section_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                section.section_id,
+                generation_id,
+                session_id,
+                section.section_type.value,
+                section.title,
+                section.generation_passes,
+                section.confidence,
+                section.model_dump_json(),
+            ),
+        )
+
     def _save_specification_parts(
         self,
         connection: Any,
@@ -397,35 +640,11 @@ class SQLiteAISpecificationRepository:
         specification: MultiPassSpecification,
     ) -> None:
         for section in specification.sections:
-            connection.execute(
-                """
-                INSERT OR REPLACE INTO ai_specification_sections (
-                    section_id,
-                    generation_id,
-                    session_id,
-                    section_type,
-                    title,
-                    generation_passes,
-                    confidence,
-                    section_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    section.section_id,
-                    generation_id,
-                    specification.session_id,
-                    section.section_type.value,
-                    section.title,
-                    section.generation_passes,
-                    section.confidence,
-                    section.model_dump_json(),
-                ),
-            )
+            self._write_section(connection, generation_id, specification.session_id, section)
             if section.review is not None:
                 connection.execute(
                     """
-                    INSERT OR REPLACE INTO ai_section_reviews (
+                    INSERT OR IGNORE INTO ai_section_reviews (
                         review_id,
                         generation_id,
                         section_id,
@@ -451,7 +670,7 @@ class SQLiteAISpecificationRepository:
         for evidence in specification.evidence:
             connection.execute(
                 """
-                INSERT OR REPLACE INTO ai_generation_evidence (
+                INSERT OR IGNORE INTO ai_generation_evidence (
                     evidence_id,
                     generation_id,
                     session_id,
@@ -538,12 +757,24 @@ class SQLiteAISpecificationRepository:
         )
 
 
+def ai_specification_run_summary(run: AISpecificationRun) -> dict[str, Any]:
+    """Describe a version without its text."""
+
+    return json.loads(run.model_dump_json(exclude={"specification"}))
+
+
 def ai_specification_run_to_dict(run: AISpecificationRun) -> dict[str, Any]:
     return json.loads(run.model_dump_json())
 
 
 def ai_generation_job_to_dict(job: AIGenerationJob) -> dict[str, Any]:
-    return json.loads(job.model_dump_json())
+    return {
+        **json.loads(job.model_dump_json()),
+        "sections": [
+            {"section_type": section_type.value, "title": title}
+            for section_type, title in SECTION_TITLES.items()
+        ],
+    }
 
 
 def ai_section_review_to_dict(review: AISectionReviewRecord) -> dict[str, Any]:
