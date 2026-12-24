@@ -260,6 +260,7 @@ body {
     transition: transform var(--fast), background var(--fast);
   }
   & .round {
+    flex: none;
     width: 44px;
     display: grid;
     place-items: center;

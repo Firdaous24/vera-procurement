@@ -80,9 +80,13 @@ export function Dialog({
   const id = useId();
   useEffect(() => {
     const dialog = ref.current;
-    // The browser gives the focus back to the button that opened the window.
+    const before = document.activeElement as HTMLElement | null;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      // Give the focus back to the button that opened the window, if it is still there.
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog

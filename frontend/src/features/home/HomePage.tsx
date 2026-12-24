@@ -7,14 +7,14 @@ import { Icon } from "../../design/Icon";
 import { Blank, Button, ButtonLink, DueTag, Skeleton } from "../../design/ui";
 import { VeraSays } from "../../design/Vera";
 import { texts } from "../../texts";
-import type { Home, HomeTask, Stage } from "../../types/api";
+import type { Home, HomeTask } from "../../types/api";
 import { errorText, formatMoney } from "../../utils/format";
 import { ConnectionLines } from "../connections/ConnectionLines";
+import { chartStages } from "../registry/stages";
 import { dossierPath, taskView } from "./taskView";
 import "./home.css";
 
 const t = texts.home;
-const chartStages: Stage[] = ["drafting", "offers_expected", "evaluation", "validation", "awarded"];
 /** An awarded file is no longer in progress. */
 const openStages = chartStages.slice(0, 4);
 

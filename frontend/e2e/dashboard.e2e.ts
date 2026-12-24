@@ -9,7 +9,8 @@ test("home and registry follow a document from its writing to its approval", asy
   const row = buyer.page.getByRole("row", { name: new RegExp(reference) });
   await expect(row).toContainText("Relire le cahier des charges");
   await expect(row).toContainText("Amal Acheteur");
-  await row.getByRole("link").click();
+  await row.getByRole("button").click();
+  await buyer.page.getByRole("link", { name: "Reprendre avec VERA" }).click();
   await expect(buyer.page).toHaveURL(new RegExp(`dossier=${sessionId}`));
 
   const { validationId, reference: submitted } = await buyer.submitDocument();

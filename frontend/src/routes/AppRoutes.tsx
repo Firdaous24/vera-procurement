@@ -24,11 +24,11 @@ export function AppRoutes() {
       <Route element={<AppLayout />}>
         <Route path="/assistant" element={canUseAssistant ? <OpenedInterview /> : <Navigate to="/" replace />} />
         <Route index element={<HomePage />} />
+        <Route path="/admin/tenders" element={<RegistryPage />} />
         <Route path="/account" element={<AccountPage />} />
         {isAdmin ? <Route path="/admin/connections" element={<ConnectionsPage />} /> : null}
         <Route path="*" element={<NotFoundPage />} />
         <Route element={<FormerScreen />}>
-        <Route path="/admin/tenders" element={<RegistryPage />} />
         <Route path="/admin/tenders/:tenderReference" element={<TenderDetailPage />} />
         <Route path="/admin/actions" element={<ManagedActionsPage />} />
         <Route path="/admin/actions/:actionId" element={<ManagedActionDetailPage />} />

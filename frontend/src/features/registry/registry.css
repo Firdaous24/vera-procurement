@@ -1,0 +1,191 @@
+/* Registry: the stages as a filter, one list, a sheet on the side */
+.v.registry {
+  & .stages {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+  & .stages button {
+    display: grid;
+    gap: 8px;
+    padding: 10px 14px 12px;
+    text-align: left;
+    font-weight: 600;
+    background: none;
+    border: 1.5px solid transparent;
+    border-radius: 16px;
+    transition: background var(--fast), transform var(--fast), border-color var(--fast);
+  }
+  & .stages button:hover {
+    background: var(--surface);
+    transform: translateY(-2px);
+  }
+  & .stages button:active {
+    transform: scale(0.98);
+  }
+  & .stages [aria-pressed="true"] {
+    background: var(--surface);
+    border-color: var(--main);
+  }
+  & .stages button > span:first-child {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  & .stages strong {
+    font-variant-numeric: tabular-nums;
+  }
+  &.page > .sheet {
+    flex: 0 1 auto;
+    min-height: 260px;
+    padding: 0 0 14px;
+  }
+  & .filters {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) repeat(3, 180px) auto;
+    gap: 12px;
+    align-items: end;
+    padding: 16px 28px 8px;
+  }
+  & .filters .field {
+    min-width: 0;
+    font-size: 0.9375rem;
+  }
+  & .filters .chip {
+    min-height: 48px;
+  }
+  & .summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 18px;
+    min-height: 44px;
+    padding: 0 28px;
+    color: var(--soft-ink);
+    font-weight: 500;
+  }
+  & .sheet > .skeleton {
+    padding-inline: 28px;
+  }
+  & th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  & :is(th, td):first-child {
+    padding-left: 28px;
+  }
+  & :is(th, td):last-child {
+    padding-right: 28px;
+  }
+  & tbody tr {
+    cursor: pointer;
+    transition: background var(--fast);
+    animation: rise var(--slow) var(--settle) backwards;
+  }
+  & tbody tr:hover {
+    background: var(--hollow);
+  }
+  & tbody tr:hover .opens {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & .opens {
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-weight: 650;
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
+  }
+  & .stage-steps {
+    display: flex;
+    gap: 3px;
+    width: 120px;
+    margin-top: 6px;
+  }
+  & .stage-steps i {
+    flex: 1;
+    height: 6px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+  & .stage-steps .on {
+    background: var(--main);
+  }
+  & .sheet > nav {
+    padding: 14px 28px 0;
+  }
+  & .path li {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-height: 48px;
+    color: var(--soft-ink);
+  }
+  & .path .done {
+    color: var(--ink);
+  }
+  & .path .here {
+    color: var(--on-tint);
+    font-weight: 650;
+  }
+  & dialog .next {
+    color: var(--soft-ink);
+    font-size: 0.9375rem;
+  }
+  & dialog .next strong {
+    display: block;
+    color: var(--ink);
+    font-size: 1.0625rem;
+  }
+  & dialog.side[open] {
+    grid-template-rows: auto;
+  }
+  @media (max-width: 1180px) {
+    & .filters {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+    & .filters > .field:first-child {
+      grid-column: 1/-1;
+    }
+  }
+  @media (max-width: 900px) {
+    & .stages {
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+    }
+    & .filters {
+      grid-template-columns: 1fr 1fr;
+      padding: 16px 18px 8px;
+    }
+    & .filters > :is(.field:first-child, .field:nth-child(4), .chip) {
+      grid-column: 1/-1;
+    }
+    & .summary {
+      padding: 0 18px;
+    }
+    & .sheet > .skeleton {
+      padding-inline: 18px;
+    }
+    & table.stack tr {
+      padding: 14px 18px;
+    }
+    & table.stack td:is(:first-child, :last-child) {
+      padding-inline: 0;
+    }
+    & table.stack td:last-child {
+      text-align: right;
+    }
+    & .stage-steps {
+      display: none;
+    }
+    & .sheet > nav {
+      padding-inline: 18px;
+    }
+  }
+}

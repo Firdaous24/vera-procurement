@@ -99,7 +99,8 @@ describe("AppRoutes", () => {
 
   it("opens a tender from the registry", async () => {
     show("/admin/tenders");
-    await userEvent.click(await screen.findByRole("link", { name: "Ordinateurs portables" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Ordinateurs portables" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Ouvrir le dossier complet" }));
     expect(await screen.findByRole("heading", { name: "RFP-2026-DRAFT" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /supplier responses/i })).toBeInTheDocument();
   });
