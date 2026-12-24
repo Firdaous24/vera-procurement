@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useParams, useSearchParams } from "react-route
 import { AuditTimelinePage } from "../features/audit/AuditTimelinePage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { ProcurementAssistantPage } from "../features/assistant/ProcurementAssistantPage";
+import { ConnectionsPage } from "../features/connections/ConnectionsPage";
 import { HomePage } from "../features/home/HomePage";
 import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActionDetailPage";
 import { ManagedActionsPage } from "../features/managed-actions/ManagedActionsPage";
@@ -9,7 +10,8 @@ import { RegistryPage } from "../features/registry/RegistryPage";
 import { SLAManagementPage } from "../features/sla/SLAManagementPage";
 import { UsersPage } from "../features/users/UsersPage";
 import { usePermission } from "../auth/AuthContext";
-import { AppLayout } from "../layouts/AppLayout";
+import { AppLayout, FormerScreen } from "../layouts/AppLayout";
+import { AccountPage } from "../pages/AccountPage";
 import { TenderDetailPage } from "../pages/TenderDetailPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
@@ -20,14 +22,12 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route
-          index
-          element={
-            canUseAssistant ? <ProcurementAssistantPage /> : <Navigate to="/admin/tenders" replace />
-          }
-        />
+        <Route path="/account" element={<AccountPage />} />
+        {isAdmin ? <Route path="/admin/connections" element={<ConnectionsPage />} /> : null}
+        <Route path="*" element={<NotFoundPage />} />
+        <Route element={<FormerScreen />}>
+        <Route index element={<HomePage />} />
         <Route path="/assistant" element={canUseAssistant ? <OpenedInterview /> : <Navigate to="/" replace />} />
-        <Route path="/admin/dashboard" element={<HomePage />} />
         <Route path="/admin/tenders" element={<RegistryPage />} />
         <Route path="/admin/tenders/:tenderReference" element={<TenderDetailPage />} />
         <Route path="/admin/actions" element={<ManagedActionsPage />} />
@@ -36,14 +36,15 @@ export function AppRoutes() {
         <Route path="/admin/audit" element={<AuditTimelinePage />} />
         {canDecide ? <Route path="/approvals" element={<ApprovalsPage />} /> : null}
         {isAdmin ? <Route path="/admin/users" element={<UsersPage />} /> : null}
-        <Route path="/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+        </Route>
+        <Route path="/dashboard" element={<Navigate to="/" replace />} />
+        <Route path="/admin/dashboard" element={<Navigate to="/" replace />} />
         <Route path="/tenders" element={<Navigate to="/admin/tenders" replace />} />
         <Route path="/tenders/:tenderReference" element={<LegacyTenderRedirect />} />
         <Route path="/actions" element={<Navigate to="/admin/actions" replace />} />
         <Route path="/actions/:actionId" element={<LegacyActionRedirect />} />
         <Route path="/sla" element={<Navigate to="/admin/sla" replace />} />
         <Route path="/audit" element={<Navigate to="/admin/audit" replace />} />
-        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

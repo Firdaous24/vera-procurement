@@ -1,8 +1,14 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError, evaApi } from "../api/client";
-import { Field } from "../components/Field";
+import { evaApi } from "../api/client";
+import { Icon } from "../design/Icon";
+import { Button } from "../design/ui";
+import { texts } from "../texts";
+import { errorText } from "../utils/format";
+import { AuthScreen } from "./AuthScreen";
 import type { SessionResponse } from "./session";
+
+const t = texts.login;
 
 export function LoginPage({
   notice,
@@ -22,11 +28,9 @@ export function LoginPage({
     setError(null);
     try {
       await evaApi.login(email, password);
-    } catch (err) {
+    } catch (reason) {
       setPassword("");
-      setError(
-        err instanceof ApiError ? err.message : "The server cannot be reached. Try again."
-      );
+      setError(errorText(reason));
       setSubmitting(false);
       return;
     }
@@ -34,49 +38,50 @@ export function LoginPage({
       // Confirms that the browser kept the session cookie.
       onSignedIn(await evaApi.getSession());
     } catch {
-      setError(
-        "Your browser did not keep the session. Open this page with the same host name as the server, for example http://localhost:5173."
-      );
+      setError(t.cookie);
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <h1>Sign in</h1>
-        <p>EVA Procurement Workspace</p>
-        {notice ? <p role="status">{notice}</p> : null}
-        <form onSubmit={(event) => void submit(event)}>
-          <Field label="Email">
-            <input
-              type="email"
-              autoComplete="username"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </Field>
-          <Field label="Password">
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <button type="submit" className="auth-submit" disabled={submitting}>
-            {submitting ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
-        <p className="auth-hint">Forgot your password? Ask an administrator to reset it.</p>
-      </section>
-    </main>
+    <AuthScreen title={t.title} intro={t.intro} mood={submitting ? "think" : "rest"}>
+      {notice ? (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+      <form className="form" onSubmit={(event) => void submit(event)}>
+        <label className="field">
+          {t.email}
+          <input
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          {t.password}
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        {error ? (
+          <p className="feedback wrong" role="alert">
+            <Icon name="alert" />
+            {error}
+          </p>
+        ) : null}
+        <Button type="submit" busy={submitting}>
+          {submitting ? t.submitting : t.submit}
+        </Button>
+      </form>
+      <p className="quiet">{t.forgotten}</p>
+    </AuthScreen>
   );
 }

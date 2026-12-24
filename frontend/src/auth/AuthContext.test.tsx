@@ -42,14 +42,14 @@ describe("AuthProvider", () => {
 
   it("hides the application until the user signs in", async () => {
     renderApp();
-    await screen.findByRole("heading", { name: "Sign in" });
+    await screen.findByRole("heading", { name: "Se connecter" });
     expect(screen.queryByText("Private content")).not.toBeInTheDocument();
 
     replies["/auth/login"] = session();
     replies["/auth/me"] = session();
-    await userEvent.type(screen.getByLabelText("Email"), "buyer@example.test");
-    await userEvent.type(screen.getByLabelText("Password"), "a long password");
-    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await userEvent.type(screen.getByLabelText("Adresse e-mail"), "buyer@example.test");
+    await userEvent.type(screen.getByLabelText("Mot de passe"), "a long password");
+    await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
 
     expect(await screen.findByText("Private content")).toBeInTheDocument();
   });
@@ -57,30 +57,30 @@ describe("AuthProvider", () => {
   it("shows the server message when credentials are refused", async () => {
     replies["/auth/login"] = refuse(401, "Incorrect email or password.");
     renderApp();
-    await userEvent.type(await screen.findByLabelText("Email"), "buyer@example.test");
-    await userEvent.type(screen.getByLabelText("Password"), "wrong");
-    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await userEvent.type(await screen.findByLabelText("Adresse e-mail"), "buyer@example.test");
+    await userEvent.type(screen.getByLabelText("Mot de passe"), "wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
-    expect(screen.getByLabelText("Password")).toHaveValue("");
+    expect(screen.getByLabelText("Mot de passe")).toHaveValue("");
   });
 
   it("explains a session cookie that the browser did not keep", async () => {
     replies["/auth/login"] = session();
     renderApp();
-    await userEvent.type(await screen.findByLabelText("Email"), "buyer@example.test");
-    await userEvent.type(screen.getByLabelText("Password"), "a long password");
-    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await userEvent.type(await screen.findByLabelText("Adresse e-mail"), "buyer@example.test");
+    await userEvent.type(screen.getByLabelText("Mot de passe"), "a long password");
+    await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("same host name");
+    expect(await screen.findByRole("alert")).toHaveTextContent("même nom de serveur");
   });
 
   it("distinguishes an unreachable server from a missing session", async () => {
     delete replies["/auth/me"];
     renderApp();
-    await screen.findByRole("heading", { name: "Server unavailable" });
+    await screen.findByRole("heading", { name: "Serveur indisponible" });
     replies["/auth/me"] = session();
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(await screen.findByText("Private content")).toBeInTheDocument();
   });
 
@@ -88,18 +88,18 @@ describe("AuthProvider", () => {
     replies["/auth/me"] = session({ must_change_password: true });
     replies["/auth/password"] = session();
     renderApp();
-    await screen.findByRole("heading", { name: "Choose your password" });
+    await screen.findByRole("heading", { name: "Choisissez votre mot de passe" });
     expect(screen.queryByText("Private content")).not.toBeInTheDocument();
 
-    await userEvent.type(screen.getByLabelText("Current password"), "temporary");
-    await userEvent.type(screen.getByLabelText(/^New password/), "a long new password");
-    await userEvent.type(screen.getByLabelText("Confirm new password"), "something else");
-    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("different");
+    await userEvent.type(screen.getByLabelText("Mot de passe actuel"), "temporary");
+    await userEvent.type(screen.getByLabelText(/^Nouveau mot de passe/), "a long new password");
+    await userEvent.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), "something else");
+    await userEvent.click(screen.getByRole("button", { name: "Changer le mot de passe" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("différents");
 
-    await userEvent.clear(screen.getByLabelText("Confirm new password"));
-    await userEvent.type(screen.getByLabelText("Confirm new password"), "a long new password");
-    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    await userEvent.clear(screen.getByLabelText("Confirmer le nouveau mot de passe"));
+    await userEvent.type(screen.getByLabelText("Confirmer le nouveau mot de passe"), "a long new password");
+    await userEvent.click(screen.getByRole("button", { name: "Changer le mot de passe" }));
     expect(await screen.findByText("Private content")).toBeInTheDocument();
   });
 
@@ -127,7 +127,7 @@ describe("AuthProvider", () => {
       await evaApi.getTenders({}).catch(() => undefined);
     });
 
-    expect(await screen.findByRole("status")).toHaveTextContent("session has expired");
+    expect(await screen.findByRole("status")).toHaveTextContent("session a expiré");
     expect(localStorage.getItem(draftKey)).toBe("draft");
   });
 
@@ -139,7 +139,7 @@ describe("AuthProvider", () => {
     renderApp();
     await userEvent.click(await screen.findByRole("button", { name: "Leave" }));
 
-    await screen.findByRole("heading", { name: "Sign in" });
+    await screen.findByRole("heading", { name: "Se connecter" });
     expect(requests.some(({ url }) => url.endsWith("/auth/logout"))).toBe(true);
     expect(window.location.pathname).toBe("/");
     expect(localStorage.getItem(draftKey)).toBeNull();

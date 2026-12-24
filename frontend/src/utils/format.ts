@@ -49,6 +49,11 @@ export function formatDay(value: string): string {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(value));
 }
 
+/** A date with its time, for something that happened. */
+export function formatMoment(value: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(new Date(value));
+}
+
 export function formatMoney(amount: number, currency: string | null): string {
   const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(amount);
   return currency ? `${number} ${currency}` : number;

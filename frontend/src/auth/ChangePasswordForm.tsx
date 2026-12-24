@@ -1,14 +1,15 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { evaApi } from "../api/client";
-import { Field } from "../components/Field";
+import { Icon } from "../design/Icon";
+import { Button } from "../design/ui";
+import { texts } from "../texts";
+import { errorText } from "../utils/format";
 import type { SessionResponse } from "./session";
 
-export function ChangePasswordForm({
-  onChanged
-}: {
-  onChanged: (session: SessionResponse) => void;
-}) {
+const t = texts.account;
+
+export function ChangePasswordForm({ onChanged }: { onChanged: (session: SessionResponse) => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -18,23 +19,27 @@ export function ChangePasswordForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (next !== confirmation) {
-      setError("The two new passwords are different.");
+      setError(t.different);
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
       onChanged(await evaApi.changePassword(current, next));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to change the password.");
+      setCurrent("");
+      setNext("");
+      setConfirmation("");
+    } catch (reason) {
+      setError(errorText(reason));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <form className="auth-form" onSubmit={(event) => void submit(event)}>
-      <Field label="Current password">
+    <form className="form" onSubmit={(event) => void submit(event)}>
+      <label className="field">
+        {t.current}
         <input
           type="password"
           autoComplete="current-password"
@@ -42,8 +47,9 @@ export function ChangePasswordForm({
           value={current}
           onChange={(event) => setCurrent(event.target.value)}
         />
-      </Field>
-      <Field label="New password (12 characters minimum)">
+      </label>
+      <label className="field">
+        {t.next}
         <input
           type="password"
           autoComplete="new-password"
@@ -53,8 +59,9 @@ export function ChangePasswordForm({
           value={next}
           onChange={(event) => setNext(event.target.value)}
         />
-      </Field>
-      <Field label="Confirm new password">
+      </label>
+      <label className="field">
+        {t.confirm}
         <input
           type="password"
           autoComplete="new-password"
@@ -62,15 +69,16 @@ export function ChangePasswordForm({
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
         />
-      </Field>
+      </label>
       {error ? (
-        <p className="form-error" role="alert">
+        <p className="feedback wrong" role="alert">
+          <Icon name="alert" />
           {error}
         </p>
       ) : null}
-      <button type="submit" className="auth-submit" disabled={submitting}>
-        {submitting ? "Saving..." : "Change password"}
-      </button>
+      <Button type="submit" busy={submitting}>
+        {submitting ? t.changing : t.change}
+      </Button>
     </form>
   );
 }

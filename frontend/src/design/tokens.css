@@ -1,0 +1,81 @@
+/* VERA identity. Light: the day and its sun. Dark: the night and its moon. */
+@font-face {
+  font-family: Bricolage;
+  src: url("./fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Figtree;
+  src: url("./fonts/figtree-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+:root {
+  --title-font: Bricolage, system-ui, sans-serif;
+  --text-font: Figtree, system-ui, sans-serif;
+  --page: #e8f6ff;
+  --surface: #fff;
+  --hollow: #eef1fc;
+  --ink: #121838;
+  --soft-ink: #475082;
+  --line: #d8def3;
+  --edge: #7680b5;
+  --main: #5b3fd1;
+  --main-strong: #4a30b8;
+  --on-main: #fff;
+  --tint: #eae2ff;
+  --on-tint: #4327a8;
+  --sky: #38bdf8;
+  --sky-tint: #d3effe;
+  --on-sky: #0b4a6f;
+  --danger: #a81e3a;
+  --danger-tint: #ffe4e9;
+  --mark: #dccfff;
+  --on-mark: #1e2a6b;
+  --track: #cfe3f5;
+  --dawn: #c9b3ff80;
+  --ring: #fff;
+  --glow: #fff;
+  --world: #d6edfd;
+  --horizon: #a9dbf8;
+  --shadow: 0 1px 2px #1e2a6b14, 0 20px 44px -24px #1e2a6b59;
+  --face: #fff;
+  --orbit: #9b7be8;
+  --ray: #ffb627;
+  --gold: #ffc94d;
+  --fast: 150ms;
+  --normal: 260ms;
+  --slow: 400ms;
+  --settle: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+[data-theme="dark"] {
+  --page: #080c24;
+  --surface: #121838;
+  --hollow: #1b2350;
+  --ink: #f1f4ff;
+  --soft-ink: #b3bce6;
+  --line: #2a3569;
+  --edge: #7783c9;
+  --main: #9b7be8;
+  --main-strong: #b399f2;
+  --on-main: #080c24;
+  --tint: #33276e;
+  --on-tint: #dccfff;
+  --sky-tint: #12395c;
+  --on-sky: #a9e2ff;
+  --danger: #ffb0bf;
+  --danger-tint: #4b1930;
+  --mark: #43338f;
+  --on-mark: #f1ebff;
+  --track: #232d60;
+  --dawn: #5b3fd1a6;
+  --ring: #35408c;
+  --glow: #1e2a6b;
+  --world: #0d1230;
+  --horizon: #38bdf8;
+  --shadow: 0 1px 0 #ffffff0d inset, 0 28px 60px -20px #000000b3;
+  --face: #121838;
+  --orbit: #7dd3fc;
+}

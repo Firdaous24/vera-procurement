@@ -1,10 +1,8 @@
+import { texts } from "../texts";
+
 export type EVARole = "buyer" | "validator" | "admin";
 
-export const ROLE_LABELS: Record<EVARole, string> = {
-  buyer: "Buyer",
-  validator: "Validator",
-  admin: "Administrator"
-};
+export const ROLE_LABELS: Record<EVARole, string> = texts.roles;
 
 /** Signed-in user as returned by the server, which is the only source of permissions. */
 export type SessionUser = {

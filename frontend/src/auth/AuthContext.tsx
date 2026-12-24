@@ -2,10 +2,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, evaApi } from "../api/client";
-import { LoadingState } from "../components/LoadingState";
+import { Button } from "../design/ui";
 import { clearProcurementState } from "../features/assistant/procurementState";
 import { hasUnsavedAnswers } from "../features/assistant/procurementSync";
 import { switchInterviewTo } from "../features/assistant/unsentAnswers";
+import { texts } from "../texts";
+import { AuthScreen } from "./AuthScreen";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { LoginPage } from "./LoginPage";
 import { onSessionExpired, setCsrfToken, toAuthenticatedUser } from "./session";
@@ -19,11 +21,12 @@ type AuthContextValue = {
   onSessionChanged: (session: SessionResponse) => void;
 };
 
+const t = texts.login;
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 type AuthState =
   | { status: "loading" }
-  | { status: "unavailable"; message: string }
+  | { status: "unavailable" }
   | { status: "anonymous"; notice?: string }
   | { status: "signed-in"; user: AuthenticatedUser };
 
@@ -46,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState({ status: "anonymous" });
         return;
       }
-      setState({ status: "unavailable", message: "The server cannot be reached. Try again." });
+      setState({ status: "unavailable" });
     }
   }, [onSessionChanged]);
 
@@ -55,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCsrfToken(null);
       setState((current) =>
         current.status === "signed-in"
-          ? { status: "anonymous", notice: "Your session has expired. Sign in again to continue." }
+          ? { status: "anonymous", notice: t.expired }
           : current
       );
     });
@@ -66,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (
       hasUnsavedAnswers() &&
-      !window.confirm("Some interview answers are not saved on the server. Sign out and lose them?")
+      !window.confirm(texts.account.unsaved)
     ) {
       return;
     }
@@ -79,23 +82,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCsrfToken(null);
     // The next user may not have access to the page being left.
     window.history.replaceState(null, "", "/");
-    setState({ status: "anonymous", notice: "You are signed out." });
+    setState({ status: "anonymous", notice: t.signedOut });
   }, []);
 
   if (state.status === "loading") {
-    return <LoadingState label="Checking your session" />;
+    return (
+      <main className="v checking" role="status">
+        {t.checking}
+      </main>
+    );
   }
   if (state.status === "unavailable") {
     return (
-      <main className="auth-page">
-        <section className="auth-card" role="alert">
-          <h1>Server unavailable</h1>
-          <p>{state.message}</p>
-          <button type="button" className="auth-submit" onClick={() => void loadSession()}>
-            Try again
-          </button>
-        </section>
-      </main>
+      <AuthScreen alert title={t.unavailable} intro={t.unavailableDetail}>
+        <Button onClick={() => void loadSession()}>{texts.common.retry}</Button>
+      </AuthScreen>
     );
   }
   if (state.status === "anonymous") {
@@ -103,16 +104,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   if (state.user.must_change_password) {
     return (
-      <main className="auth-page">
-        <section className="auth-card">
-          <h1>Choose your password</h1>
-          <p>Your temporary password must be replaced before you can continue.</p>
-          <ChangePasswordForm onChanged={onSessionChanged} />
-          <button type="button" className="auth-secondary" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </section>
-      </main>
+      <AuthScreen title={t.choose} intro={t.chooseDetail}>
+        <ChangePasswordForm onChanged={onSessionChanged} />
+        <button type="button" className="link" onClick={() => void signOut()}>
+          {texts.account.signOut}
+        </button>
+      </AuthScreen>
     );
   }
   return (

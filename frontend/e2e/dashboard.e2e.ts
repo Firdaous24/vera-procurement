@@ -17,7 +17,7 @@ test("home and registry follow a document from its writing to its approval", asy
   const home = await validator.call<{ tasks: Array<{ validation_id: string; due_at: string | null }> }>("GET", "/home");
   expect(home.tasks.find((task) => task.validation_id === validationId)?.due_at).toBeTruthy();
 
-  await validator.page.goto("/admin/dashboard");
+  await validator.page.goto("/");
   await expect(validator.page.getByRole("heading", { name: "Quoi faire maintenant" })).toBeVisible();
   await validator.call("POST", `/validation/${validationId}/decision`, { status: "approved" });
   await buyer.page.goto(`/admin/tenders?search=${submitted}`);
@@ -32,7 +32,7 @@ test("home and registry follow a document from its writing to its approval", asy
 
 test("the administrator sees services without secrets, and no task of others", async ({ browser }) => {
   const admin = await Person.signIn(browser, "admin");
-  await admin.page.goto("/admin/dashboard");
+  await admin.page.goto("/");
   await expect(admin.page.getByText("Simulé, sans IA")).toBeVisible();
   await expect(admin.page.getByText("Non configurée").first()).toBeVisible();
   await admin.call("GET", "/validations", undefined, 403);

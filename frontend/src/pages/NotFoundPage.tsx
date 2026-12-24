@@ -1,14 +1,16 @@
-import { Link } from "react-router-dom";
-import { PageHeader } from "../components/PageHeader";
+import { usePageTitle } from "../design/headerSlot";
+import { Blank, ButtonLink } from "../design/ui";
+import { texts } from "../texts";
 
 export function NotFoundPage() {
+  usePageTitle(texts.notFound.title);
   return (
-    <>
-      <PageHeader title="Page not found" />
-      <div className="state-panel">
-        <strong>The requested EVA page does not exist.</strong>
-        <Link to="/dashboard">Return to dashboard</Link>
-      </div>
-    </>
+    <div className="v page">
+      <section className="sheet">
+        <Blank title={texts.notFound.title} action={<ButtonLink to="/">{texts.notFound.back}</ButtonLink>}>
+          {texts.notFound.detail}
+        </Blank>
+      </section>
+    </div>
   );
 }

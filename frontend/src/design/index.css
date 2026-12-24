@@ -1,0 +1,13 @@
+/* Old rules sit in a lower layer: whatever their weight, they never win over
+   the new ones. "reset" cancels them inside the redesigned parts (.v). */
+@layer old, reset;
+@import "../styles.css" layer(old);
+@import "./tokens.css";
+@import "./base.css";
+
+@layer reset {
+  .v,
+  .v *:not(svg, svg *) {
+    all: revert;
+  }
+}

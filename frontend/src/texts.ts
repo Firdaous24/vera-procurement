@@ -2,6 +2,8 @@
 export const texts = {
   common: {
     retry: "Réessayer",
+    close: "Fermer",
+    pages: "Pages de la liste",
     loading: "Chargement…",
     unavailable: "Indisponible",
     notProvided: "Non précisé",
@@ -10,6 +12,71 @@ export const texts = {
     page: (page: number, pages: number) => `Page ${page} sur ${pages}`,
     offline: "Le serveur ne répond pas. Réessayez dans un instant.",
     unknownError: "La demande n'a pas abouti."
+  },
+  menu: {
+    label: "Menu principal",
+    open: "Menu",
+    more: "Plus",
+    skip: "Aller au contenu",
+    logo: "VERA, retour à l'accueil",
+    dark: "Passer au thème sombre",
+    light: "Passer au thème clair",
+    home: "Accueil",
+    approvals: "À valider",
+    tenders: "Appels d'offres",
+    assistant: "Assistant",
+    actions: "Mes actions",
+    users: "Utilisateurs",
+    connections: "Connexions",
+    journal: "Journal"
+  },
+  roles: { buyer: "Acheteur", validator: "Validateur", admin: "Administrateur" },
+  save: { saving: "Enregistrement…", saved: "Enregistré", failed: "Enregistrement impossible" },
+  login: {
+    title: "Se connecter",
+    intro: "Votre espace pour préparer et suivre les achats.",
+    email: "Adresse e-mail",
+    password: "Mot de passe",
+    submit: "Se connecter",
+    submitting: "Connexion…",
+    forgotten: "Mot de passe oublié ? Demandez à un administrateur de le réinitialiser.",
+    cookie:
+      "Votre navigateur n'a pas gardé la session. Ouvrez cette page avec le même nom de serveur que l'application, par exemple http://localhost:5173.",
+    checking: "Vérification de votre session",
+    expired: "Votre session a expiré. Reconnectez-vous pour continuer.",
+    signedOut: "Vous êtes déconnecté.",
+    unavailable: "Serveur indisponible",
+    unavailableDetail: "Le serveur ne répond pas. Rien n'est perdu : réessayez dans un instant.",
+    choose: "Choisissez votre mot de passe",
+    chooseDetail: "Le mot de passe provisoire doit être remplacé avant de continuer."
+  },
+  account: {
+    title: "Mon compte",
+    sentence: "Vos informations et votre mot de passe.",
+    profile: "Profil",
+    name: "Nom",
+    email: "Adresse e-mail",
+    roles: "Rôles",
+    noRole: "Aucun rôle",
+    askAdmin: "Pour modifier votre nom ou vos rôles, demandez à un administrateur.",
+    password: "Mot de passe",
+    passwordHint: "Le changer déconnecte vos autres sessions.",
+    current: "Mot de passe actuel",
+    next: "Nouveau mot de passe (12 caractères au minimum)",
+    confirm: "Confirmer le nouveau mot de passe",
+    different: "Les deux nouveaux mots de passe sont différents.",
+    change: "Changer le mot de passe",
+    changing: "Enregistrement…",
+    passwordChanged: "Mot de passe changé. Vos autres sessions sont déconnectées.",
+    signOut: "Se déconnecter",
+    signOutFailed: "Déconnexion impossible : le serveur ne répond pas. Vous êtes toujours connecté.",
+    unsaved:
+      "Des réponses de l'entretien ne sont pas enregistrées sur le serveur. Se déconnecter et les perdre ?"
+  },
+  notFound: {
+    title: "Page introuvable",
+    detail: "Cette adresse ne correspond à aucune page, ou votre rôle n'y donne pas accès.",
+    back: "Retour à l'accueil"
   },
   stages: {
     drafting: "Rédaction",
@@ -40,6 +107,7 @@ export const texts = {
   } as Record<string, string>,
   due: {
     none: "Sans échéance",
+    done: "Terminé",
     late: (when: string) => `En retard, prévu ${when}`,
     /** The date is the delay of the action, not a contractual date. */
     hint: "Délai de l'action en cours, et non date du marché."
@@ -111,6 +179,29 @@ export const texts = {
       "Des réponses d'un autre entretien ne sont pas encore enregistrées sur le serveur. Il reste affiché ici : enregistrez-le d'abord, puis rouvrez le dossier demandé."
   },
   connections: {
+    title: "Connexions",
+    sentence: "L'état des services extérieurs, d'après leur dernière activité.",
+    broken: (count: number) => (count > 1 ? `${count} services sont interrompus.` : "Un service est interrompu."),
+    failed: "L'état des services n'a pas pu être lu",
+    account: "Compte relié",
+    lastActivity: "Dernière activité",
+    never: "Aucune pour l'instant",
+    since: "Interrompue depuis",
+    missing: "Réglages absents du serveur",
+    purposes: {
+      gmail: "Lit les offres reçues par e-mail. Aucun message n'est envoyé.",
+      writing: "Rédige le cahier des charges à partir des réponses.",
+      microsoft365: "Relie Outlook, SharePoint et Teams."
+    },
+    explain: {
+      not_configured: "Ce service ne peut pas fonctionner tant que ses réglages manquent sur le serveur.",
+      not_connected: "Les réglages sont présents, mais aucun compte n'a encore donné son accord.",
+      connected: "Les nouveaux messages sont suivis automatiquement.",
+      connected_manual: "Le compte est relié, mais les messages ne sont lus que sur demande.",
+      configured: "Les réglages sont présents. Leur bon fonctionnement n'a pas été vérifié auprès du service.",
+      simulated: "Aucun modèle n'est disponible : les textes viennent de règles fixes et sont signalés à vérifier.",
+      interrupted: "Le dernier échange avec ce service a échoué, ou son suivi a expiré."
+    },
     services: { gmail: "Gmail", writing: "Assistant de rédaction", microsoft365: "Microsoft 365" },
     states: {
       not_configured: "Non configurée",

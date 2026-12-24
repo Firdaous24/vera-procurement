@@ -1,484 +1,193 @@
-import {
-  BarChart3,
-  Bell,
-  Bot,
-  ChevronDown,
-  ChevronRight,
-  ClipboardList,
-  Clock3,
-  FileSearch,
-  LayoutDashboard,
-  Map,
-  Menu,
-  Moon,
-  Palette,
-  Settings,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  UserRound,
-  Users,
-  LogOut,
-  Sun,
-  X
-} from "lucide-react";
-import type { ReactNode, RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useAuth, useAuthSession } from "../auth/AuthContext";
-import { ChangePasswordForm } from "../auth/ChangePasswordForm";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useAuthSession } from "../auth/AuthContext";
+import { HeaderSlot } from "../design/headerSlot";
+import { Icon } from "../design/Icon";
+import { Scenery } from "../design/Scenery";
+import { useTheme } from "../design/theme";
+import { Toast } from "../design/Toast";
+import { showMessage } from "../design/toastStore";
+import { texts } from "../texts";
+import { menuFor } from "./menu";
 
-type NavigationItem = {
-  label: string;
-  path: string;
-  icon: typeof Bot;
-  end?: boolean;
-};
-
-const assistantItem: NavigationItem = { label: "Assistant", path: "/", icon: Bot, end: true };
-
-const workspaceTools: Array<{ label: string; icon: typeof Bot; targetId: string }> = [
-  { label: "Process Map", icon: Map, targetId: "procurement-brief-progress" },
-  { label: "Project Overview", icon: BarChart3, targetId: "assistant-conversation" }
-];
-
-const administrationItems: NavigationItem[] = [
-  { label: "Admin Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
-  { label: "Tender Registry", path: "/admin/tenders", icon: FileSearch },
-  { label: "Managed Actions", path: "/admin/actions", icon: ClipboardList },
-  { label: "SLA Management", path: "/admin/sla", icon: Clock3 },
-  { label: "Audit & Timeline", path: "/admin/audit", icon: BarChart3 }
-];
-
-const approvalsItem: NavigationItem = { label: "À valider", path: "/approvals", icon: ShieldCheck };
-
-const usersItem: NavigationItem = { label: "Users", path: "/admin/users", icon: Users };
-
-type ThemeMode = "light" | "dark";
-type AccountPanel = "profile" | "settings" | "preferences" | "password-changed" | "sign-out-failed" | null;
-
-const themeStorageKey = "eva.theme";
-const notifications: Array<{ id: string; title: string; body: string; unread: boolean }> = [];
+const t = texts.menu;
 
 export function AppLayout() {
-  const { user: currentUser, signOut } = useAuthSession();
-  const canUseAssistant = currentUser.permissions.includes("assistant.use");
-  const navigationItems = [
-    ...(currentUser.permissions.includes("validation.decide") ? [approvalsItem] : []),
-    ...administrationItems,
-    ...(currentUser.permissions.includes("admin.access") ? [usersItem] : [])
-  ];
-  const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [accountPanel, setAccountPanel] = useState<AccountPanel>(null);
-  const notificationRef = useRef<HTMLDivElement>(null);
-  const accountRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const unreadNotifications = notifications.filter((notification) => notification.unread).length;
+  const { user, signOut } = useAuthSession();
+  const { pathname } = useLocation();
+  const [theme, toggleTheme] = useTheme();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const main = useRef<HTMLElement>(null);
+  const lastPath = useRef(pathname);
+  const { main: entries, more } = menuFor(user.roles);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(themeStorageKey, theme);
-    } catch {
-      // Theme persistence is best-effort.
-    }
-  }, [theme]);
+    setMenuOpen(false);
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    // A new page is read from its start, not from the link that led to it.
+    main.current?.focus({ preventScroll: true });
+    main.current?.scrollTo?.(0, 0);
+  }, [pathname]);
 
-  useEffect(() => {
-    setNotificationsOpen(false);
-    setAccountOpen(false);
-  }, [location.pathname]);
-
-  useEscapeToClose(() => {
-    setNotificationsOpen(false);
-    setAccountOpen(false);
-    setAccountPanel(null);
-  });
-  useOutsideClick(notificationRef, () => setNotificationsOpen(false));
-  useOutsideClick(accountRef, () => setAccountOpen(false));
-
-  function focusAssistantRegion(targetId: string) {
-    setOpen(false);
-    const focusTarget = () => {
-      const target = document.getElementById(targetId);
-      if (target && "scrollIntoView" in target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-      target?.focus({ preventScroll: true });
-    };
-    if (!document.getElementById(targetId)) {
-      navigate("/");
-      window.setTimeout(focusTarget, 0);
-      return;
-    }
-    focusTarget();
-  }
-
-  function toggleTheme() {
-    setTheme((value) => (value === "light" ? "dark" : "light"));
-  }
-
-  function openAccountPanel(panel: Exclude<AccountPanel, null>) {
-    setAccountOpen(false);
-    setAccountPanel(panel);
-  }
-
-  async function handleSignOut() {
-    setAccountOpen(false);
+  async function leave() {
     try {
       await signOut();
     } catch {
-      setAccountPanel("sign-out-failed");
+      showMessage(texts.account.signOutFailed);
     }
   }
 
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Main navigation">
-        <div className="brand">
-          <span className="brand-mark">EVA</span>
-          <span className="brand-copy">
-            <strong>Procurement</strong>
-            <span>Workspace</span>
-          </span>
-        </div>
-        <nav>
-          {canUseAssistant ? (
-            <>
-              <NavLink to={assistantItem.path} end={assistantItem.end} onClick={() => setOpen(false)}>
-                <Bot size={18} aria-hidden="true" />
-                <span>{assistantItem.label}</span>
-              </NavLink>
-
-              <section className="nav-group" aria-label="Workspace">
-                <span>Workspace</span>
-                {workspaceTools.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      className="sidebar-tool"
-                      onClick={() => focusAssistantRegion(item.targetId)}
-                    >
-                      <Icon size={20} aria-hidden="true" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </section>
-            </>
-          ) : null}
-
-          <section className="nav-group" aria-label="Administration">
-            <span>Administration</span>
-            {navigationItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink key={item.path} to={item.path} end={item.end} onClick={() => setOpen(false)}>
-                  <Icon size={18} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </section>
-        </nav>
-        <section className="sidebar-help-card" aria-label="Assistant help">
-          <span className="help-illustration" aria-hidden="true">
-            <Sparkles size={26} />
-          </span>
-          <strong>Need help?</strong>
-          <p>EVA is here to guide you every step of the way.</p>
-          <button type="button">
-            How it works
-            <ChevronRight size={15} aria-hidden="true" />
+    <HeaderSlot.Provider value={slot}>
+      <div className="shell">
+        <a className="v skip-link" href="#content">
+          {t.skip}
+        </a>
+        <Scenery stars={pathname === "/" || pathname === "/assistant"} />
+        <header className="v top">
+          <Link className="logo" to="/" aria-label={t.logo}>
+            VERA
+          </Link>
+          <button
+            type="button"
+            className="menu-button"
+            aria-expanded={menuOpen}
+            aria-controls="main-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Icon name={menuOpen ? "cross" : "menu"} />
+            {t.open}
           </button>
-        </section>
-      </aside>
-      <div className="app-main">
-        <header className="topbar">
-          <div className="topbar-left">
-            <button
-              type="button"
-              className="mobile-menu-button"
-              aria-label={open ? "Close navigation" : "Open navigation"}
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? <X size={20} /> : <Menu size={20} />}
+          <nav id="main-menu" className={menuOpen ? "menu open" : "menu"} aria-label={t.label}>
+            {entries.map((entry) => (
+              <NavLink key={entry.path} to={entry.path} end={entry.path === "/"} onClick={() => setMenuOpen(false)}>
+                {entry.label}
+              </NavLink>
+            ))}
+            {more.length ? (
+              <Popover
+                className="more-button"
+                here={more.some((entry) => pathname.startsWith(entry.path))}
+                label={
+                  <>
+                    {t.more}
+                    <Icon name="down" size={16} />
+                  </>
+                }
+              >
+                {more.map((entry) => (
+                  <NavLink key={entry.path} to={entry.path} onClick={() => setMenuOpen(false)}>
+                    {entry.label}
+                  </NavLink>
+                ))}
+              </Popover>
+            ) : null}
+          </nav>
+          <div ref={setSlot} className="slot" />
+          <button
+            type="button"
+            className="round"
+            aria-label={theme === "light" ? t.dark : t.light}
+            onClick={toggleTheme}
+          >
+            <Icon name={theme === "light" ? "moon" : "sun"} />
+          </button>
+          <Popover
+            className="who"
+            label={
+              <>
+                <span className="who-name">
+                  <strong>{user.display_name}</strong>
+                  <span>{user.role_label}</span>
+                </span>
+                <span className="initials" aria-hidden="true">
+                  {user.initials}
+                </span>
+                <Icon name="down" size={16} />
+              </>
+            }
+          >
+            <p>{user.email}</p>
+            <Link to="/account">{texts.account.title}</Link>
+            <button type="button" onClick={() => void leave()}>
+              {texts.account.signOut}
             </button>
-            <span className="topbar-app-icon" aria-hidden="true">
-              <Sparkles size={20} />
-            </span>
-            <div className="topbar-title">
-              <strong>Welcome back, {currentUser.display_name} 👋</strong>
-              <span>Your intelligent procurement guide</span>
-            </div>
-          </div>
-          <div className="topbar-actions" aria-label="Account controls">
-            <label className="topbar-search">
-              <Search size={16} aria-hidden="true" />
-              <span className="sr-only">Search</span>
-              <input type="search" placeholder="Search anything..." />
-            </label>
-            <div className="topbar-popover-wrap" ref={notificationRef}>
-              <button
-                type="button"
-                className="topbar-icon-button"
-                aria-label="Notifications"
-                aria-haspopup="dialog"
-                aria-expanded={notificationsOpen}
-                aria-controls="notification-popover"
-                onClick={() => {
-                  setNotificationsOpen((value) => !value);
-                  setAccountOpen(false);
-                }}
-              >
-                <Bell size={18} />
-                {unreadNotifications > 0 ? <span className="notification-badge">{unreadNotifications}</span> : null}
-              </button>
-              {notificationsOpen ? (
-                <NotificationPopover unreadCount={unreadNotifications} />
-              ) : null}
-            </div>
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            <div className="topbar-popover-wrap" ref={accountRef}>
-              <button
-                type="button"
-                className={`account-menu ${accountOpen ? "open" : ""}`}
-                aria-label="Open account menu"
-                aria-haspopup="menu"
-                aria-expanded={accountOpen}
-                aria-controls="account-menu-popover"
-                onClick={() => {
-                  setAccountOpen((value) => !value);
-                  setNotificationsOpen(false);
-                }}
-              >
-                <span className="user-avatar" aria-hidden="true">
-                  {currentUser.initials}
-                </span>
-                <span className="user-info">
-                  <strong>{currentUser.display_name}</strong>
-                  <span>{currentUser.role_label}</span>
-                </span>
-                <ChevronDown size={16} aria-hidden="true" className="account-chevron" />
-              </button>
-              {accountOpen ? (
-                <AccountMenu
-                  onOpenProfile={() => openAccountPanel("profile")}
-                  onOpenSettings={() => openAccountPanel("settings")}
-                  onOpenPreferences={() => openAccountPanel("preferences")}
-                  onSignOut={() => void handleSignOut()}
-                />
-              ) : null}
-            </div>
-          </div>
+          </Popover>
         </header>
-        <main>
+        <main id="content" ref={main} tabIndex={-1}>
           <Outlet />
         </main>
+        <Toast />
       </div>
-      {accountPanel ? (
-        <AccountPanelModal
-          panel={accountPanel}
-          onClose={() => setAccountPanel(null)}
-          onPasswordChanged={() => setAccountPanel("password-changed")}
-        />
-      ) : null}
+    </HeaderSlot.Provider>
+  );
+}
+
+/** A screen that still has its former look, inside the new frame. */
+export function FormerScreen() {
+  return (
+    <div className="former">
+      <Outlet />
     </div>
   );
 }
 
-function ThemeToggle({ theme, onToggle }: { theme: ThemeMode; onToggle: () => void }) {
-  const nextTheme = theme === "light" ? "dark" : "light";
-  return (
-    <button
-      type="button"
-      className="topbar-icon-button"
-      aria-label={`Switch to ${nextTheme} mode`}
-      onClick={onToggle}
-    >
-      {theme === "light" ? <Sun size={18} /> : <Moon size={18} />}
-    </button>
-  );
-}
-
-function NotificationPopover({ unreadCount }: { unreadCount: number }) {
-  return (
-    <section id="notification-popover" className="header-popover notification-popover" role="dialog" aria-label="Notifications">
-      <header>
-        <h2>Notifications</h2>
-        {unreadCount > 0 ? <span>{unreadCount} unread</span> : null}
-      </header>
-      {notifications.length === 0 ? (
-        <div className="notification-empty">
-          <ShieldCheck size={28} aria-hidden="true" />
-          <strong>You're all caught up</strong>
-          <span>No new notifications.</span>
-        </div>
-      ) : (
-        <ul>
-          {notifications.map((notification) => (
-            <li key={notification.id} className={notification.unread ? "unread" : ""}>
-              <strong>{notification.title}</strong>
-              <span>{notification.body}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function AccountMenu({
-  onOpenProfile,
-  onOpenSettings,
-  onOpenPreferences,
-  onSignOut
-}: {
-  onOpenProfile: () => void;
-  onOpenSettings: () => void;
-  onOpenPreferences: () => void;
-  onSignOut: () => void;
-}) {
-  const currentUser = useAuth();
-  return (
-    <section id="account-menu-popover" className="header-popover account-popover" role="menu" aria-label="Account menu">
-      <header>
-        <span className="user-avatar" aria-hidden="true">
-          {currentUser.initials}
-        </span>
-        <div>
-          <h2>{currentUser.display_name}</h2>
-          <span>{currentUser.role_label}</span>
-        </div>
-      </header>
-      <MenuButton icon={<UserRound size={17} />} label="My profile" onClick={onOpenProfile} />
-      <MenuButton icon={<Settings size={17} />} label="Account settings" onClick={onOpenSettings} />
-      <MenuButton icon={<Palette size={17} />} label="Preferences" onClick={onOpenPreferences} />
-      <MenuButton icon={<LogOut size={17} />} label="Sign out" onClick={onSignOut} danger />
-    </section>
-  );
-}
-
-function MenuButton({
-  icon,
+/** A button that unfolds a short list. Escape, a choice or a click elsewhere closes it. */
+function Popover({
   label,
-  onClick,
-  danger = false
+  className,
+  here = false,
+  children
 }: {
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-  danger?: boolean;
+  label: ReactNode;
+  className: string;
+  here?: boolean;
+  children: ReactNode;
 }) {
-  return (
-    <button type="button" role="menuitem" className={danger ? "danger" : ""} onClick={onClick}>
-      {icon}
-      {label}
-    </button>
-  );
-}
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
-function AccountPanelModal({
-  panel,
-  onClose,
-  onPasswordChanged
-}: {
-  panel: Exclude<AccountPanel, null>;
-  onClose: () => void;
-  onPasswordChanged: () => void;
-}) {
-  const { user: currentUser, onSessionChanged } = useAuthSession();
-  const titleByPanel = {
-    profile: "My profile",
-    settings: "Account settings",
-    preferences: "Preferences",
-    "password-changed": "Password changed",
-    "sign-out-failed": "Unable to sign out"
-  };
-  const bodyByPanel = {
-    profile: `${currentUser.email ?? ""}. Ask an administrator to change your name or roles.`,
-    settings: "Changing your password signs out your other sessions.",
-    preferences: "User preferences are managed locally in this workspace.",
-    "password-changed": "Your new password is active. Your other sessions were signed out.",
-    "sign-out-failed": "The server could not be reached, so you are still signed in. Try again."
-  };
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (event: MouseEvent) => {
+      if (event.target instanceof Node && !box.current?.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("mousedown", onPress);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPress);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="account-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="account-modal-title"
-        onMouseDown={(event) => event.stopPropagation()}
+    <div
+      className="pop"
+      ref={box}
+      onBlur={(event) => {
+        if (event.relatedTarget && !box.current?.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className={here ? `${className} here` : className}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
       >
-        <header>
-          <h2 id="account-modal-title">{titleByPanel[panel]}</h2>
-          <button type="button" aria-label="Close account dialog" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </header>
-        <div className="account-modal-user">
-          <span className="user-avatar" aria-hidden="true">
-            {currentUser.initials}
-          </span>
-          <p>
-            <strong>{currentUser.display_name}</strong>
-            <span>{currentUser.role_label}</span>
-          </p>
-        </div>
-        <p>{bodyByPanel[panel]}</p>
-        {panel === "settings" ? (
-          <ChangePasswordForm
-            onChanged={(session) => {
-              onSessionChanged(session);
-              onPasswordChanged();
-            }}
-          />
-        ) : null}
-      </section>
+        {label}
+      </button>
+      <div className={open ? "popover open" : "popover"} onClick={() => setOpen(false)}>
+        {children}
+      </div>
     </div>
   );
-}
-
-function getInitialTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem(themeStorageKey);
-    if (saved === "light" || saved === "dark") return saved;
-  } catch {
-    // Ignore unavailable storage.
-  }
-  if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
-    return "dark";
-  }
-  return "light";
-}
-
-function useEscapeToClose(onClose: () => void) {
-  useEffect(() => {
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-}
-
-function useOutsideClick(ref: RefObject<HTMLElement>, onOutsideClick: () => void) {
-  useEffect(() => {
-    function handlePointerDown(event: MouseEvent) {
-      const target = event.target;
-      if (target instanceof Node && ref.current && !ref.current.contains(target)) {
-        onOutsideClick();
-      }
-    }
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [onOutsideClick, ref]);
 }

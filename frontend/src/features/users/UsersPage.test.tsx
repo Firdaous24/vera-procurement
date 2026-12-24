@@ -51,7 +51,7 @@ describe("UsersPage", () => {
       .mockRejectedValue(new ApiError("At least one active administrator is required.", 409));
     render(<UsersPage />);
     const roles = await screen.findByRole("group", { name: "Roles of buyer@example.test" });
-    await userEvent.click(within(roles).getByLabelText("Validator"));
+    await userEvent.click(within(roles).getByLabelText("Validateur"));
 
     expect(update).toHaveBeenCalledWith("user-2", { roles: ["buyer", "validator"] });
     expect(await screen.findByRole("alert")).toHaveTextContent("At least one active administrator");
