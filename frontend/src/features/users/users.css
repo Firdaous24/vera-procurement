@@ -1,0 +1,57 @@
+/* Accounts: one list, a sheet on the side */
+.v.users {
+  & tbody tr {
+    cursor: pointer;
+    transition: background var(--fast);
+  }
+  & tbody tr:hover {
+    background: var(--hollow);
+  }
+  & .opens {
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-weight: 650;
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
+  }
+  & td small {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  & .roles {
+    display: grid;
+    gap: 8px;
+  }
+  & .roles legend {
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  & .roles label {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 2px 12px;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  & .roles small {
+    grid-column: 2;
+    font-weight: 400;
+    color: var(--soft-ink);
+  }
+  & dialog.side[open] {
+    grid-template-rows: auto;
+  }
+  & .password {
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: var(--hollow);
+    font: 600 1.25rem/1.3 ui-monospace, Consolas, monospace;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+}

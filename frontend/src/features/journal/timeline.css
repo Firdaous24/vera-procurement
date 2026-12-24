@@ -30,3 +30,11 @@
     overflow-wrap: anywhere;
   }
 }
+.v .actions.journal-choice {
+  align-items: end;
+  margin-bottom: 24px;
+  & .field {
+    flex: 1 1 260px;
+    max-width: 460px;
+  }
+}

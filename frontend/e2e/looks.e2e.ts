@@ -10,6 +10,12 @@ const screens: Array<[login: string, address: string, heading: string | RegExp]>
   ["cumul", "/assistant", "Que voulez-vous acheter, et pour qui ?"],
   ["cumul", "/account", "Mon compte"],
   ["cumul", "/admin/connections", "Connexions"],
+  ["cumul", "/approvals", "À valider"],
+  ["cumul", "/approvals?vue=traitees", "À valider"],
+  ["cumul", "/admin/actions?portee=team", "Mes actions"],
+  ["cumul", "/admin/actions?portee=team&vue=echeances&etat=all", "Mes actions"],
+  ["cumul", "/admin/users", "Utilisateurs"],
+  ["cumul", "/admin/audit", "Journal"],
   ["cumul", "/nulle-part", "Page introuvable"]
 ];
 

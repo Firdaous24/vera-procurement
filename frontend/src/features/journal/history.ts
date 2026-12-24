@@ -13,7 +13,13 @@ const reopened: Record<string, string> = { in_progress: "action_started", open: 
 
 /** The events of actions, in French. A change of state already told by its own event is told once. */
 export function actionHistory(events: TenderActionAuditEvent[]): HistoryItem[] {
+  const created = new Set<string>();
   return events.flatMap((event) => {
+    if (event.event_type === "action_generated") {
+      // Two pages read at the same moment may each record the creation: it happened once.
+      if (created.has(event.action_id)) return [];
+      created.add(event.action_id);
+    }
     const state = event.event_type === "state_changed" ? String(event.payload.new_state) : null;
     if (state && !reopened[state]) return [];
     const type = state ? reopened[state] : event.event_type;

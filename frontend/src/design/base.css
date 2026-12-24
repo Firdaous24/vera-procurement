@@ -1025,6 +1025,9 @@ body {
     align-content: start;
     gap: 16px;
   }
+  & .notice + .services {
+    margin-top: 18px;
+  }
   & .services {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));

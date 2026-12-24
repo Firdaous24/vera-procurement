@@ -86,15 +86,20 @@ describe("AppRoutes", () => {
   it("moves the focus to the new page", async () => {
     show("/missing");
     await userEvent.click(within(menu()).getByRole("link", { name: "Mes actions" }));
-    expect(await screen.findByRole("heading", { name: /managed actions/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mes actions" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("opens the detail of an action", async () => {
     show("/admin/actions");
-    await userEvent.click(await screen.findByRole("link", { name: /review validation/i }));
-    expect(await screen.findByRole("heading", { name: /managed action detail/i })).toBeInTheDocument();
-    expect(screen.getByText("RFP-2026-IT:review_validation")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("link", { name: "Donner une décision" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Donner une décision" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Donner ma décision" })).toBeInTheDocument();
+  });
+
+  it.each(["/sla", "/admin/sla"])("leads from %s to the due dates", async (address) => {
+    show(address);
+    expect(await screen.findByRole("button", { name: "Échéances" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("opens a tender from the registry", async () => {
@@ -176,6 +181,6 @@ describe("AppRoutes", () => {
 
   it("opens the users page for an administrator", async () => {
     show("/admin/users", { user: person("admin") });
-    expect(await screen.findByRole("heading", { name: "Users" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Utilisateurs" })).toBeInTheDocument();
   });
 });

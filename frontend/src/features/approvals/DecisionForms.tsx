@@ -2,11 +2,15 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { ApiError, evaApi } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
+import { Icon, type IconName } from "../../design/Icon";
+import { Button } from "../../design/ui";
 import { errorText } from "../../utils/format";
 import { texts } from "../../texts";
 import type { Approval, AwardStatus, ValidationDecisionRequest } from "../../types/api";
 
 const t = texts.approvals;
+
+const icons: Record<keyof typeof t.choices, IconName> = { approved: "check", changes_requested: "pen", rejected: "cross" };
 
 type FormProps = {
   approval: Approval;
@@ -33,22 +37,29 @@ export function DecisionForm({ approval, onRecorded, onRefused }: FormProps) {
   }
 
   return (
-    <form className="decision-form" onSubmit={submit}>
+    <form className="form decision" onSubmit={submit}>
       <fieldset>
-        <legend>{t.decision}</legend>
-        {(Object.keys(t.choices) as Array<keyof typeof t.choices>).map((status) => (
-          <label key={status}>
-            <input type="radio" name="decision" checked={choice === status} onChange={() => setChoice(status)} />
-            {t.choices[status]}
-          </label>
-        ))}
+        <legend className="title">{t.decision}</legend>
+        <div className="cards">
+          {(Object.keys(t.choices) as Array<keyof typeof t.choices>).map((status) => (
+            <label key={status} className="card">
+              <input type="radio" name="decision" checked={choice === status} onChange={() => setChoice(status)} />
+              <Icon name={icons[status]} />
+              <span>{t.choices[status]}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
       {choice ? <Comment required={needsReason} value={comments} onChange={setComments} /> : null}
       <Signature />
-      {error ? <p role="alert">{error}</p> : null}
-      <button type="submit" className="main-button" disabled={saving || !choice || (needsReason && !comments.trim())}>
+      {error ? (
+        <p className="feedback wrong" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Button type="submit" icon="check" busy={saving} disabled={!choice || (needsReason && !comments.trim())}>
         {saving ? t.saving : t.submit}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -81,16 +92,21 @@ export function AwardForm({ approval, onRecorded, onRefused }: FormProps) {
   }
 
   return (
-    <form className="decision-form" onSubmit={submit}>
+    <form className="form decision" onSubmit={submit}>
       <p>{t.awardIntro}</p>
       <fieldset>
-        <legend>{t.awardTitle}</legend>
-        {(Object.keys(t.awards) as AwardStatus[]).map((item) => (
-          <label key={item}>
-            <input type="radio" name="award" checked={status === item} onChange={() => setStatus(item)} />
-            {t.awards[item]}
-          </label>
-        ))}
+        <legend className="title">{t.awardTitle}</legend>
+        <div className="cards">
+          {(Object.keys(t.awards) as AwardStatus[]).map((item) => (
+            <label key={item} className="card">
+              <input type="radio" name="award" checked={status === item} onChange={() => setStatus(item)} />
+              <span>{t.awards[item]}</span>
+              <span className="tick">
+                <Icon name="check" size={18} />
+              </span>
+            </label>
+          ))}
+        </div>
       </fieldset>
       {needsSupplier ? (
         <label className="field">
@@ -107,10 +123,14 @@ export function AwardForm({ approval, onRecorded, onRefused }: FormProps) {
       ) : null}
       {status ? <Comment required={false} value={comments} onChange={setComments} /> : null}
       <Signature />
-      {error ? <p role="alert">{error}</p> : null}
-      <button type="submit" className="main-button" disabled={saving || !status || (needsSupplier && !chosen)}>
+      {error ? (
+        <p className="feedback wrong" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Button type="submit" icon="check" busy={saving} disabled={!status || (needsSupplier && !chosen)}>
         {saving ? t.saving : t.awardSubmit}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -151,5 +171,5 @@ function Comment({
 }
 
 function Signature() {
-  return <p className="hint">{t.signature(useAuth().display_name)}</p>;
+  return <p className="quiet">{t.signature(useAuth().display_name)}</p>;
 }

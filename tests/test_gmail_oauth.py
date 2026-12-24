@@ -300,12 +300,17 @@ class GmailOAuthTests(unittest.TestCase):
         response = client.get(
             "/integrations/gmail/oauth/callback",
             params={"code": "authorization-code", "state": state},
+            headers={"host": "127.0.0.1:8000"},
+            follow_redirects=False,
         )
 
-        self.assertEqual(response.status_code, 200)
-        token_data = response.json()["data"]["token"]
-        self.assertTrue(token_data["refresh_token_stored"])
-        self.assertNotIn("refresh_token", token_data)
+        # Back on the screens, on the host that holds the session cookie.
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(
+            response.headers["location"],
+            "http://127.0.0.1:5173/admin/connections?gmail=connected",
+        )
+        self.assertNotIn("refresh-token", response.text)
         self.assertEqual(self.token_repository.get_latest_token().refresh_token, "refresh-token")
         app.dependency_overrides.clear()
 
@@ -318,9 +323,16 @@ class GmailOAuthTests(unittest.TestCase):
         response = client.get(
             "/integrations/gmail/oauth/callback",
             params={"code": "authorization-code", "state": "invalid-state"},
+            follow_redirects=False,
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertTrue(response.headers["location"].endswith("/admin/connections?gmail=failed"))
+        refused = client.get(
+            "/integrations/gmail/oauth/callback",
+            params={"error": "access_denied"},
+            follow_redirects=False,
+        )
+        self.assertTrue(refused.headers["location"].endswith("/admin/connections?gmail=refused"))
         self.assertIsNone(self.token_repository.get_latest_token())
         app.dependency_overrides.clear()
 

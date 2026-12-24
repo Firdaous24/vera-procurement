@@ -1,0 +1,74 @@
+/* To approve: the requests on the left, the one being read on the right */
+.v.approvals {
+  & .talk {
+    gap: 14px;
+  }
+  & .switch {
+    align-self: start;
+  }
+  & .feedback:empty {
+    min-height: 0;
+  }
+  & .notice.wrong {
+    flex-wrap: wrap;
+  }
+  & .requests {
+    display: grid;
+    gap: 10px;
+  }
+  & .requests button {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 14px 18px;
+    text-align: left;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    transition: border-color var(--fast), transform var(--fast);
+  }
+  & .requests button:hover {
+    border-color: var(--main);
+    transform: translateY(-2px);
+  }
+  & .requests [aria-current] {
+    background: var(--tint);
+    border-color: var(--main);
+  }
+  & .requests strong {
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
+  }
+  & .request {
+    display: grid;
+    gap: 22px;
+    padding-top: 26px;
+  }
+  & .request > header {
+    display: grid;
+    gap: 6px;
+  }
+  & .outcome {
+    display: grid;
+    gap: 4px;
+  }
+  & .decision {
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+  }
+  & .decision .cards {
+    margin-top: 12px;
+  }
+  & .remarks {
+    display: grid;
+    gap: 6px;
+  }
+  & .remarks li {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  & .remarks svg {
+    color: var(--danger);
+  }
+}

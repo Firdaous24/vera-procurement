@@ -21,6 +21,7 @@ from src.api.routes import (
     get_supplier_pipeline_history_repository,
     get_supplier_award_decision_service,
     get_tender_action_management_service,
+    get_tender_action_overview_service,
     get_tender_overview_service,
     get_validation_service,
 )
@@ -39,6 +40,7 @@ from src.persistence import (
 )
 from src.supplier_pipeline import SupplierPipelineRunStatus
 from src.tender import (
+    TenderActionAssignment,
     TenderActionAuditService,
     TenderActionManagementService,
     TenderActionQueueService,
@@ -48,6 +50,7 @@ from src.tender import (
     TenderRegistryService,
     TenderSLAService,
 )
+from src.tender.action_overview_service import TenderActionOverviewService
 from src.tender.facts import TenderDocument
 from src.tender.home_service import HomeService
 from src.tender.overview_service import STAGE_LABELS, STEP_LABELS, TenderOverviewService
@@ -134,7 +137,7 @@ class OverviewTestCase(SpecificationTestCase):
         self.lifecycle = TenderLifecycleService(
             self.pipeline, self.awards, self.validations, self.facts
         )
-        registry = TenderRegistryService(self.pipeline, self.lifecycle, self.facts)
+        registry = self.registry = TenderRegistryService(self.pipeline, self.lifecycle, self.facts)
         self.actions = TenderActionManagementService(
             TenderActionQueueService(registry), self.action_records, audit, slas
         )
@@ -408,6 +411,71 @@ class RegistryTests(OverviewTestCase):
                 pass
         action = self.action_records.get("AO-FAILED:investigate_failed_pipeline")
         self.assertEqual(action.state, TenderActionState.RESOLVED)
+
+
+class ActionListTests(OverviewTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.accounts = [
+            SimpleNamespace(user_id="user-1", email="procurement.user@example.test",
+                            display_name="Amal", is_active=True),
+            SimpleNamespace(user_id="gone", email="gone@example.test",
+                            display_name="Partie", is_active=False),
+        ]
+        service = TenderActionOverviewService(
+            self.action_records,
+            self.registry,
+            self.slas,
+            accounts=lambda: self.accounts,
+            clock=lambda: self.moment or datetime.now(UTC),
+        )
+        self.moment = None
+        self.app.dependency_overrides[get_tender_action_overview_service] = lambda: service
+
+    def actions_of(self, client: TestClient, **params) -> dict:
+        response = client.get("/tenders/actions/overview", params=params)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["data"]
+
+    def test_each_person_sees_what_they_can_do_with_the_real_reference(self) -> None:
+        self.submit()
+        waiting = self.actions_of(self.validator)["actions"]
+        self.assertEqual([row["action_type"] for row in waiting], ["review_validation"])
+        self.assertEqual(waiting[0]["tender_reference"], self.reference)
+        self.assertEqual(waiting[0]["title"], self.row()["title"])
+        # The buyer waits for this decision: it is in the team, not in their own list.
+        self.assertEqual(self.actions_of(self.buyer)["actions"], [])
+        self.assertEqual(len(self.actions_of(self.buyer, scope="team")["actions"]), 1)
+
+    def test_an_assigned_action_belongs_to_that_person(self) -> None:
+        self.submit()
+        action_id = f"{self.reference}:review_validation"
+        self.actions.assign_action(action_id, TenderActionAssignment(assigned_to="user-1"))
+        self.assertEqual(self.actions_of(self.validator)["actions"], [])
+        row = self.actions_of(self.buyer)["actions"][0]
+        self.assertEqual((row["assigned_name"], row["mine"]), ("Amal", True))
+        self.assertEqual(self.actions_of(self.buyer)["people"], [{"user_id": "user-1", "name": "Amal"}])
+
+    def test_filters_counts_and_one_action(self) -> None:
+        self.decide(self.submit(), "changes_requested", "Préciser.")
+        todo = self.actions_of(self.buyer)
+        self.assertEqual([row["action_type"] for row in todo["actions"]], ["review_requested_changes"])
+        self.assertEqual((todo["todo_count"], todo["late_count"]), (1, 0))
+        done = self.actions_of(self.buyer, scope="team", view="done")["actions"]
+        self.assertEqual([row["action_type"] for row in done], ["review_validation"])
+        self.assertEqual(len(self.actions_of(self.buyer, scope="team", view="all")["actions"]), 2)
+        self.assertEqual(self.actions_of(self.buyer, due="late")["actions"], [])
+        self.moment = datetime.now(UTC) + timedelta(days=60)
+        late = self.actions_of(self.buyer, due="late", search=self.reference.lower())
+        self.assertEqual((late["pagination"]["total"], late["late_count"]), (1, 1))
+        self.assertEqual(self.actions_of(self.buyer, search="inconnu")["actions"], [])
+        one = self.actions_of(self.buyer, action_id=done[0]["action_id"])["actions"]
+        self.assertEqual([row["action_id"] for row in one], [done[0]["action_id"]])
+        self.assertFalse(one[0]["late"])
+
+    def test_reading_requires_a_session(self) -> None:
+        anonymous = TestClient(self.app)
+        self.assertEqual(anonymous.get("/tenders/actions/overview").status_code, 401)
 
 
 class HomeTests(OverviewTestCase):

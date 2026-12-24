@@ -7,6 +7,7 @@ import os
 import uuid
 import base64
 import urllib.parse
+from urllib.parse import urlsplit
 from collections.abc import Iterator
 from dataclasses import asdict, is_dataclass, replace
 from datetime import UTC, date, datetime, timedelta
@@ -25,7 +26,7 @@ from src.auth import (
     get_current_principal,
     require_permission,
 )
-from src.auth.dependencies import get_account_service
+from src.auth.dependencies import allowed_origins, get_account_service
 from src.ai_brain import (
     AIGenerationInvalidStateError,
     AIGenerationJob,
@@ -168,7 +169,6 @@ from src.persistence import (
     ai_section_review_to_dict,
     eva_workflow_event_to_dict,
     eva_workflow_state_to_dict,
-    gmail_oauth_token_to_safe_dict,
     orchestration_event_to_dict,
     orchestration_run_to_dict,
     run_cleanup_result_to_dict,
@@ -257,6 +257,14 @@ from src.tender import (
     tender_resolution_result_to_dict,
 )
 from src.tender.home_service import HomeReader, HomeService
+from src.tender.action_overview_service import (
+    ActionDue,
+    ActionFilters,
+    ActionReader,
+    ActionScope,
+    ActionView,
+    TenderActionOverviewService,
+)
 from src.tender.overview_service import (
     DossierFilters,
     DueFilter,
@@ -912,6 +920,17 @@ def get_tender_overview_service() -> TenderOverviewService:
         get_tender_registry_service(),
         SQLiteTenderActionRepository(get_eva_database()),
         get_tender_sla_service(),
+    )
+
+
+def get_tender_action_overview_service() -> TenderActionOverviewService:
+    """Return the actions with their tender, person and due date."""
+
+    return TenderActionOverviewService(
+        SQLiteTenderActionRepository(get_eva_database()),
+        get_tender_registry_service(),
+        get_tender_sla_service(),
+        accounts=lambda: get_account_service().list_users(),
     )
 
 
@@ -2403,27 +2422,36 @@ def authorize_gmail_oauth(
 
 @router.get(
     "/integrations/gmail/oauth/callback",
-    response_model=EVAAPIResponse,
     dependencies=[Depends(require_permission(Permission.ADMIN_ACCESS))],
 )
 def gmail_oauth_callback(
-    code: str = Query(...),
-    state: str = Query(...),
+    request: Request,
+    code: str | None = Query(default=None),
+    state: str | None = Query(default=None),
     service: GmailOAuthService = Depends(get_gmail_oauth_service),
-) -> EVAAPIResponse:
-    """Handle the Gmail OAuth callback and persist the refresh token."""
+) -> RedirectResponse:
+    """Store the agreement given to Google, then go back to the connections page."""
 
-    try:
-        token = service.handle_callback(code, state)
-    except GmailOAuthError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return EVAAPIResponse(
-        status="ok",
-        data={
-            "message": "Gmail OAuth authorization completed.",
-            "token": gmail_oauth_token_to_safe_dict(token),
-        },
+    # Google sends no code when the person refuses.
+    outcome = "refused"
+    if code and state:
+        try:
+            service.handle_callback(code, state)
+            outcome = "connected"
+        except GmailOAuthError as exc:
+            logger.warning("Gmail OAuth callback failed: %s", exc)
+            outcome = "failed"
+    return RedirectResponse(
+        f"{_workspace_origin(request)}/admin/connections?gmail={outcome}", status_code=303
     )
+
+
+def _workspace_origin(request: Request) -> str:
+    """Return the address of the screens: the allowed one on the host in use."""
+
+    origins = allowed_origins()
+    same_host = (item for item in origins if urlsplit(item).hostname == request.url.hostname)
+    return next(same_host, origins[0] if origins else "").rstrip("/")
 
 
 @router.get(
@@ -4961,6 +4989,34 @@ def list_dossiers(
         data=overview.list_page(
             filters, sort=sort, descending=descending, limit=limit, offset=offset
         ),
+    )
+
+
+@router.get("/tenders/actions/overview", response_model=EVAAPIResponse)
+def list_actions_overview(
+    scope: ActionScope = Query(default="mine"),
+    view: ActionView = Query(default="todo"),
+    search: str | None = Query(default=None, max_length=200),
+    priority: TenderActionPriority | None = Query(default=None),
+    due: ActionDue | None = Query(default=None),
+    action_id: str | None = Query(default=None, max_length=300),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    actions: TenderActionOverviewService = Depends(get_tender_action_overview_service),
+) -> EVAAPIResponse:
+    """List the actions of the signed-in person, or of the team."""
+
+    reader = ActionReader(
+        user_id=principal.user_id,
+        names=frozenset(
+            name for name in (principal.user_id, principal.email, principal.username) if name
+        ),
+        roles=frozenset(role.value for role in principal.roles),
+    )
+    filters = ActionFilters(scope, view, search, priority, due, action_id)
+    return EVAAPIResponse(
+        status="ok", data=actions.list_page(reader, filters, limit=limit, offset=offset)
     )
 
 

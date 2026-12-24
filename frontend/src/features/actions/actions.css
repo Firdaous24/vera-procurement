@@ -1,0 +1,76 @@
+/* My actions: the list of the registry, and the sheet of one action */
+.v.actions-list {
+  & .filters {
+    grid-template-columns: minmax(200px, 1fr) repeat(3, 180px);
+  }
+  & .summary {
+    margin: 6px 0;
+  }
+  & tbody tr {
+    animation: none;
+  }
+  & a.opens {
+    display: inline-block;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  & .filters > .field:last-child {
+    grid-column: auto;
+  }
+  @media (max-width: 1180px) {
+    & .filters {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+  }
+  @media (max-width: 900px) {
+    & .filters {
+      grid-template-columns: 1fr 1fr;
+    }
+    & .filters > .field:last-child {
+      grid-column: 1/-1;
+    }
+  }
+}
+.v.action {
+  &.page > .sheet {
+    display: grid;
+    align-content: start;
+    gap: 24px;
+  }
+  & .steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  & .steps li {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    padding-top: 12px;
+    border-top: 5px solid var(--track);
+    color: var(--soft-ink);
+    font-weight: 600;
+  }
+  & .steps .done {
+    border-color: var(--main);
+    color: var(--ink);
+  }
+  & .parts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px 56px;
+  }
+  & .parts > * {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+  }
+  @media (max-width: 900px) {
+    & .parts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .steps {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+}

@@ -1,263 +1,382 @@
-import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { evaApi } from "../../api/client";
 import type { WorkspaceUser } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
-import { ROLE_LABELS } from "../../auth/session";
 import type { EVARole } from "../../auth/session";
-import { DataTable } from "../../components/DataTable";
-import { ErrorState } from "../../components/ErrorState";
-import { Field } from "../../components/Field";
-import { LoadingState } from "../../components/LoadingState";
-import { PageHeader } from "../../components/PageHeader";
+import { showMessage } from "../../design/toastStore";
+import { Button, Dialog, Failure, Skeleton } from "../../design/ui";
+import { PageHead } from "../../design/Vera";
+import { texts } from "../../texts";
+import { errorText, formatMoment } from "../../utils/format";
+import "./users.css";
 
-const allRoles = Object.keys(ROLE_LABELS) as EVARole[];
+const t = texts.users;
+const allRoles = Object.keys(texts.roles) as EVARole[];
+
+type Credential = { email: string; password: string };
 
 export function UsersPage() {
-  const currentUser = useAuth();
+  const own = useAuth().user_id;
   const [users, setUsers] = useState<WorkspaceUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [credential, setCredential] = useState<{ email: string; password: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [credential, setCredential] = useState<Credential | null>(null);
 
   const load = useCallback(async () => {
     try {
       setUsers((await evaApi.getUsers()).users);
       setLoadError(null);
-    } catch (err) {
-      setLoadError(messageOf(err));
+    } catch (reason) {
+      setLoadError(errorText(reason));
     }
   }, []);
+  useEffect(() => void load(), [load]);
 
-  useEffect(() => {
+  const active = users?.filter((user) => user.is_active) ?? [];
+  const user = users?.find((item) => item.user_id === opened);
+  const sentence = loadError
+    ? t.unreachable
+    : users
+      ? t.sentence(active.length, active.filter((item) => item.must_change_password).length)
+      : t.loading;
+
+  function showPassword(value: Credential) {
+    setCreating(false);
+    setOpened(null);
+    setCredential(value);
     void load();
-  }, [load]);
+  }
 
-  async function run(operation: () => Promise<void>): Promise<boolean> {
+  return (
+    <div className="v page users">
+      <PageHead title={t.title} mood={!users && !loadError ? "think" : "rest"} sentence={sentence}>
+        <Button icon="plus" onClick={() => setCreating(true)}>
+          {t.create}
+        </Button>
+      </PageHead>
+      <section className="sheet" tabIndex={0} aria-label={t.list}>
+        {loadError ? (
+          <Failure title={t.failed} message={loadError} onRetry={() => void load()} />
+        ) : !users ? (
+          <Skeleton />
+        ) : (
+          <table className="stack">
+            <caption className="sr">{t.title}</caption>
+            <thead>
+              <tr>
+                {t.columns.map((column) => (
+                  <th key={column} scope="col">
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((item) => (
+                <tr key={item.user_id} onClick={() => setOpened(item.user_id)}>
+                  <td>
+                    <button
+                      type="button"
+                      className="opens"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpened(item.user_id);
+                      }}
+                    >
+                      {item.display_name}
+                    </button>
+                    {item.user_id === own ? <span className="quiet"> ({t.you})</span> : null}
+                    <small>{item.email}</small>
+                  </td>
+                  <td data-label={t.columns[1]}>{item.roles.map((role) => texts.roles[role]).join(", ")}</td>
+                  <td data-label={t.columns[2]}>
+                    <span className={item.is_active && !item.must_change_password ? "tag good" : "tag"}>{stateOf(item)}</span>
+                  </td>
+                  <td data-label={t.columns[3]}>{item.last_login_at ? formatMoment(item.last_login_at) : t.never}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      {user ? (
+        <AccountSheet
+          key={user.user_id}
+          user={user}
+          own={user.user_id === own}
+          onClose={() => setOpened(null)}
+          onChanged={load}
+          onPassword={showPassword}
+        />
+      ) : null}
+      {creating ? <CreateDialog onClose={() => setCreating(false)} onCreated={showPassword} /> : null}
+      {credential ? <PasswordDialog {...credential} onClose={() => setCredential(null)} /> : null}
+    </div>
+  );
+}
+
+function stateOf(user: WorkspaceUser): string {
+  if (!user.is_active) return t.states.inactive;
+  return user.must_change_password ? t.states.waiting : t.states.active;
+}
+
+/** Run one change at a time, and keep what the server refused. */
+function useChange() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run(change: () => Promise<void>) {
     setBusy(true);
-    setError(null);
-    setCredential(null);
+    setError("");
     try {
-      await operation();
-      await load();
-      return true;
-    } catch (err) {
-      setError(messageOf(err));
-      return false;
+      await change();
+    } catch (reason) {
+      setError(errorText(reason));
     } finally {
       setBusy(false);
     }
   }
+  const problem = error ? (
+    <p className="feedback wrong" role="alert">
+      {error}
+    </p>
+  ) : null;
+  return { busy, problem, run, forget: () => setError("") };
+}
 
-  function toggleRole(user: WorkspaceUser, role: EVARole) {
-    const roles = user.roles.includes(role)
-      ? user.roles.filter((item) => item !== role)
-      : [...user.roles, role];
+function AccountSheet({
+  user,
+  own,
+  onClose,
+  onChanged,
+  onPassword
+}: {
+  user: WorkspaceUser;
+  own: boolean;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onPassword: (value: Credential) => void;
+}) {
+  const [roles, setRoles] = useState(user.roles);
+  const [asking, setAsking] = useState<"reset" | "deactivate" | null>(null);
+  const { busy, problem, run, forget } = useChange();
+  const changed = roles.length !== user.roles.length || roles.some((role) => !user.roles.includes(role));
+
+  function setActive(is_active: boolean) {
     void run(async () => {
-      await evaApi.updateUser(user.user_id, { roles });
+      await evaApi.updateUser(user.user_id, { is_active });
+      showMessage(is_active ? t.reactivated : t.deactivated);
+      setAsking(null);
+      await onChanged();
     });
   }
 
-  function resetPassword(user: WorkspaceUser) {
-    if (!window.confirm(`Reset the password of ${user.email}? Their sessions will be closed.`)) return;
-    void run(async () => {
-      const { temporary_password } = await evaApi.resetUserPassword(user.user_id);
-      setCredential({ email: user.email, password: temporary_password });
-    });
-  }
-
-  function toggleActive(user: WorkspaceUser) {
-    if (user.is_active && !window.confirm(`Deactivate ${user.email}?`)) return;
-    void run(async () => {
-      await evaApi.updateUser(user.user_id, { is_active: !user.is_active });
-    });
+  if (asking) {
+    const reset = asking === "reset";
+    return (
+      <Dialog
+        title={reset ? t.resetTitle : t.deactivateTitle}
+        onClose={() => {
+          forget();
+          setAsking(null);
+        }}
+      >
+        <div className="form">
+          <p>{reset ? t.resetDetail(user.display_name) : t.deactivateDetail(user.display_name)}</p>
+          {problem}
+          <div className="actions">
+            <Button
+              small
+              icon={null}
+              busy={busy}
+              onClick={() =>
+                reset
+                  ? void run(async () => {
+                      const { temporary_password } = await evaApi.resetUserPassword(user.user_id);
+                      onPassword({ email: user.email, password: temporary_password });
+                    })
+                  : setActive(false)
+              }
+            >
+              {reset ? t.reset : t.deactivate}
+            </Button>
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                forget();
+                setAsking(null);
+              }}
+            >
+              {t.cancel}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
   }
 
   return (
-    <div className="users-page">
-      <PageHeader
-        title="Users"
-        description="Create accounts, assign roles, and reset forgotten passwords."
-      />
-      {credential ? (
-        <section className="state-panel users-credential" role="status">
-          <strong>Temporary password for {credential.email}</strong>
-          <code>{credential.password}</code>
-          <span>
-            It is shown only once. Send it through a safe channel; it must be changed at first sign-in.
-          </span>
-          <button type="button" className="auth-secondary" onClick={() => setCredential(null)}>
-            Hide
-          </button>
-        </section>
-      ) : null}
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <CreateUserForm
-        busy={busy}
-        onCreate={(input) =>
-          run(async () => {
-            const created = await evaApi.createUser(input);
-            setCredential({ email: created.user.email, password: created.temporary_password });
-          })
-        }
-      />
-      {loadError ? <ErrorState message={loadError} /> : null}
-      {!users && !loadError ? <LoadingState label="Loading users" /> : null}
-      {users ? (
-        <DataTable
-          rows={users}
-          getRowKey={(user) => user.user_id}
-          columns={[
-            {
-              header: "User",
-              render: (user) => (
-                <>
-                  <strong>{user.display_name}</strong>
-                  <br />
-                  {user.email}
-                </>
-              )
-            },
-            {
-              header: "Roles",
-              render: (user) => (
-                <RoleChoices
-                  label={`Roles of ${user.email}`}
-                  selected={user.roles}
-                  disabled={busy}
-                  onToggle={(role) => toggleRole(user, role)}
-                />
-              )
-            },
-            {
-              header: "Status",
-              render: (user) => {
-                if (!user.is_active) return "Inactive";
-                return user.must_change_password ? "Password change pending" : "Active";
-              }
-            },
-            {
-              header: "Last sign-in",
-              render: (user) =>
-                user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "Never"
-            },
-            {
-              header: "Actions",
-              render: (user) =>
-                user.user_id === currentUser.user_id ? (
-                  "Your account"
+    <Dialog side title={user.display_name} onClose={onClose}>
+      <div className="form">
+        <dl className="facts">
+          <dt>{t.email}</dt>
+          <dd>{user.email}</dd>
+          <dt>{t.columns[2]}</dt>
+          <dd>{stateOf(user)}</dd>
+          <dt>{t.columns[3]}</dt>
+          <dd>{user.last_login_at ? formatMoment(user.last_login_at) : t.never}</dd>
+          {own ? (
+            <>
+              <dt>{t.roles}</dt>
+              <dd>{user.roles.map((role) => texts.roles[role]).join(", ")}</dd>
+            </>
+          ) : null}
+        </dl>
+        {own ? (
+          <p className="notice">{t.ownAccount}</p>
+        ) : (
+          <>
+            <form
+              className="form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  await evaApi.updateUser(user.user_id, { roles });
+                  showMessage(t.rolesSaved);
+                  await onChanged();
+                });
+              }}
+            >
+              <RoleChoices selected={roles} disabled={busy} onChange={setRoles} />
+              {problem}
+              <Button small type="submit" icon="check" busy={busy} disabled={!changed || !roles.length}>
+                {t.saveRoles}
+              </Button>
+            </form>
+            <div>
+              <h3 className="title">{t.access}</h3>
+              <div className="actions">
+                {user.is_active ? (
+                  <>
+                    <button type="button" className="link" disabled={busy} onClick={() => setAsking("reset")}>
+                      {t.reset}
+                    </button>
+                    <button type="button" className="link danger" disabled={busy} onClick={() => setAsking("deactivate")}>
+                      {t.deactivate}
+                    </button>
+                  </>
                 ) : (
-                  <div className="users-actions">
-                    <button
-                      type="button"
-                      className="auth-secondary"
-                      disabled={busy}
-                      onClick={() => resetPassword(user)}
-                    >
-                      Reset password
-                    </button>
-                    <button
-                      type="button"
-                      className="auth-secondary"
-                      disabled={busy}
-                      onClick={() => toggleActive(user)}
-                    >
-                      {user.is_active ? "Deactivate" : "Reactivate"}
-                    </button>
-                  </div>
-                )
-            }
-          ]}
-        />
-      ) : null}
-    </div>
+                  <button type="button" className="link" disabled={busy} onClick={() => setActive(true)}>
+                    {t.reactivate}
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
-function CreateUserForm({
-  busy,
-  onCreate
-}: {
-  busy: boolean;
-  onCreate: (input: { email: string; display_name: string; roles: EVARole[] }) => Promise<boolean>;
-}) {
+function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (value: Credential) => void }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [roles, setRoles] = useState<EVARole[]>(["buyer"]);
+  const { busy, problem, run } = useChange();
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    if (await onCreate({ email, display_name: name, roles })) {
-      setEmail("");
-      setName("");
-      setRoles(["buyer"]);
-    }
+    void run(async () => {
+      const created = await evaApi.createUser({ email, display_name: name, roles });
+      onCreated({ email: created.user.email, password: created.temporary_password });
+    });
   }
 
   return (
-    <form className="details-panel users-create" onSubmit={(event) => void submit(event)}>
-      <Field label="Name">
-        <input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
-      </Field>
-      <Field label="Email">
-        <input
-          type="email"
-          required
-          autoComplete="off"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-      </Field>
-      <RoleChoices
-        label="Roles of the new user"
-        selected={roles}
-        disabled={busy}
-        onToggle={(role) =>
-          setRoles((current) =>
-            current.includes(role) ? current.filter((item) => item !== role) : [...current, role]
-          )
-        }
-      />
-      <button type="submit" className="auth-submit" disabled={busy || roles.length === 0}>
-        Create user
-      </button>
-    </form>
+    <Dialog title={t.create} onClose={onClose}>
+      <form className="form" onSubmit={submit}>
+        <label className="field">
+          {t.name}
+          <input required maxLength={100} autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label className="field">
+          {t.email}
+          <input type="email" required autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} />
+        </label>
+        <RoleChoices selected={roles} disabled={busy} onChange={setRoles} />
+        {problem}
+        <Button type="submit" icon="check" busy={busy} disabled={!roles.length}>
+          {t.create}
+        </Button>
+      </form>
+    </Dialog>
   );
 }
 
 function RoleChoices({
-  label,
   selected,
   disabled,
-  onToggle
+  onChange
 }: {
-  label: string;
   selected: EVARole[];
   disabled: boolean;
-  onToggle: (role: EVARole) => void;
-}) {
+  onChange: (roles: EVARole[]) => void;
+}): ReactNode {
   return (
-    <div className="users-roles" role="group" aria-label={label}>
+    <fieldset className="roles" disabled={disabled}>
+      <legend>{t.roles}</legend>
       {allRoles.map((role) => (
         <label key={role}>
           <input
             type="checkbox"
+            aria-label={texts.roles[role]}
             checked={selected.includes(role)}
-            disabled={disabled}
-            onChange={() => onToggle(role)}
+            onChange={() => onChange(selected.includes(role) ? selected.filter((item) => item !== role) : [...selected, role])}
           />
-          {ROLE_LABELS[role]}
+          {texts.roles[role]}
+          <small>{t.roleHints[role]}</small>
         </label>
       ))}
-    </div>
+      {selected.length ? null : (
+        <p className="feedback wrong" role="alert">
+          {t.needRole}
+        </p>
+      )}
+    </fieldset>
   );
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "The operation failed.";
+function PasswordDialog({ email, password, onClose }: Credential & { onClose: () => void }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return (
+    <Dialog title={t.passwordTitle} onClose={onClose}>
+      <div className="form">
+        <p>{t.passwordFor(email)}</p>
+        <code className="password">{password}</code>
+        <p className="quiet">{t.passwordOnce}</p>
+        <p className={copied === false ? "feedback wrong" : "feedback"} role="status">
+          {copied === null ? "" : copied ? t.copied : t.copyFailed}
+        </p>
+        <div className="actions">
+          <Button
+            small
+            icon={null}
+            onClick={() =>
+              void Promise.resolve()
+                .then(() => navigator.clipboard.writeText(password))
+                .then(() => setCopied(true))
+                .catch(() => setCopied(false))
+            }
+          >
+            {t.copy}
+          </Button>
+          <button type="button" className="link" onClick={onClose}>
+            {t.done}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
 }

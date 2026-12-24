@@ -131,7 +131,7 @@ class TenderOverviewService:
         return output.getvalue()
 
     def _matching(self, rows: list[DossierRow], filters: DossierFilters) -> list[DossierRow]:
-        words = _plain(filters.search).split()
+        words = plain_text(filters.search).split()
         week = self._clock() + timedelta(days=7)
 
         def keep(row: DossierRow) -> bool:
@@ -147,10 +147,10 @@ class TenderOverviewService:
             if filters.due == "none" and row.due_at is not None:
                 return False
             if filters.due == "week" and (
-                row.due_at is None or row.late or _parse(row.due_at) > week
+                row.due_at is None or row.late or parse_moment(row.due_at) > week
             ):
                 return False
-            text = _plain(f"{item.tender_reference} {item.title or ''} {item.owner_name or ''}")
+            text = plain_text(f"{item.tender_reference} {item.title or ''} {item.owner_name or ''}")
             return all(word in text for word in words)
 
         return [row for row in rows if keep(row)]
@@ -182,7 +182,7 @@ class TenderOverviewService:
             if sla is None:
                 continue
             current = first.get(record.tender_reference)
-            if current is None or _parse(sla.due_at) < _parse(current[1]):
+            if current is None or parse_moment(sla.due_at) < parse_moment(current[1]):
                 first[record.tender_reference] = (record, sla.due_at)
         return first
 
@@ -245,15 +245,15 @@ def _row(
         action=action[0] if action else None,
         due_at=action[1] if action else None,
         # On the exact minute of the deadline, the action is still on time.
-        late=action is not None and now > _parse(action[1]),
+        late=action is not None and now > parse_moment(action[1]),
     )
 
 
 def _urgency(row: DossierRow) -> tuple[Any, ...]:
     """Nearest due date first, then what waits for someone, then the latest change."""
 
-    due = _parse(row.due_at).timestamp() if row.due_at else 0.0
-    changed = _parse(row.item.updated_at).timestamp() if row.item.updated_at else 0.0
+    due = parse_moment(row.due_at).timestamp() if row.due_at else 0.0
+    changed = parse_moment(row.item.updated_at).timestamp() if row.item.updated_at else 0.0
     return (row.due_at is None, due, row.next_role is None, -changed, row.item.tender_reference)
 
 
@@ -261,10 +261,10 @@ _STAGE_ORDER = {stage: index for index, stage in enumerate(TenderStage)}
 _SORT_VALUE: dict[str, Callable[[DossierRow], Any]] = {
     "updated": lambda row: row.item.updated_at,
     "reference": lambda row: row.item.tender_reference,
-    "title": lambda row: _plain(row.item.title),
-    "owner": lambda row: _plain(row.item.owner_name),
+    "title": lambda row: plain_text(row.item.title),
+    "owner": lambda row: plain_text(row.item.owner_name),
     "stage": lambda row: _STAGE_ORDER[row.stage],
-    "due": lambda row: _parse(row.due_at) if row.due_at else None,
+    "due": lambda row: parse_moment(row.due_at) if row.due_at else None,
     "offers": lambda row: row.item.supplier_count,
 }
 
@@ -277,18 +277,18 @@ def _owners(rows: list[DossierRow]) -> list[dict[str, str]]:
     }
     return [
         {"user_id": user_id, "name": name}
-        for user_id, name in sorted(names.items(), key=lambda pair: _plain(pair[1]))
+        for user_id, name in sorted(names.items(), key=lambda pair: plain_text(pair[1]))
     ]
 
 
-def _plain(text: str | None) -> str:
+def plain_text(text: str | None) -> str:
     """Lower-case text without accents, so that a search ignores them."""
 
     decomposed = unicodedata.normalize("NFD", text or "")
     return "".join(char for char in decomposed if not unicodedata.combining(char)).lower()
 
 
-def _parse(value: str) -> datetime:
+def parse_moment(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
@@ -351,7 +351,7 @@ def _csv_cells(row: DossierRow) -> tuple[Any, ...]:
 
 
 def _csv_date(value: str | None) -> str:
-    return _parse(value).astimezone(UTC).strftime("%Y-%m-%d %H:%M") if value else ""
+    return parse_moment(value).astimezone(UTC).strftime("%Y-%m-%d %H:%M") if value else ""
 
 
 def _safe_cell(value: Any) -> Any:

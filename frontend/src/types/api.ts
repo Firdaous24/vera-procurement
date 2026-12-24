@@ -273,6 +273,38 @@ export type ManagedAction = {
   due_at?: string | null;
 };
 
+/** An action as the lists show it: with its dossier, its person and its due date. */
+export type ActionItem = {
+  action_id: string;
+  action_type: string;
+  tender_reference: string;
+  title: string | null;
+  owner_name: string | null;
+  priority: TenderActionPriority;
+  state: TenderActionState;
+  open: boolean;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  assigned_role: string | null;
+  validation_id: string | null;
+  resolution_note: string;
+  created_at: string;
+  updated_at: string;
+  due_at: string | null;
+  late: boolean;
+  completed_at: string | null;
+  escalation_level: number;
+  mine: boolean;
+};
+
+export type ActionList = {
+  actions: ActionItem[];
+  todo_count: number;
+  late_count: number;
+  people: Array<{ user_id: string; name: string }>;
+  pagination: Pagination;
+};
+
 export type ManagedActionsResponse = {
   actions: ManagedAction[];
   pagination: Pagination;

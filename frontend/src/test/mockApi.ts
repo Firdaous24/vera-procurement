@@ -1,4 +1,6 @@
 import type {
+  ActionItem,
+  ActionList,
   ManagedActionDashboard,
   ManagedActionsResponse,
   AIGenerationJob,
@@ -696,6 +698,43 @@ export const tenderAuditFixture: TenderAuditResponse = {
   ]
 };
 
+export const actionItem: ActionItem = {
+  action_id: "RFP-2026-IT:review_validation",
+  action_type: "review_validation",
+  tender_reference: "RFP-2026-IT",
+  title: "Ordinateurs portables",
+  owner_name: "Development User",
+  priority: "high",
+  state: "open",
+  open: true,
+  assigned_to: null,
+  assigned_name: null,
+  assigned_role: "validator",
+  validation_id: "VAL-001",
+  resolution_note: "",
+  created_at: "2026-07-20T09:00:00+00:00",
+  updated_at: "2026-07-20T10:00:00+00:00",
+  due_at: "2026-07-21T09:00:00+00:00",
+  late: true,
+  completed_at: null,
+  escalation_level: 2,
+  mine: true
+};
+
+export function actionList(actions: ActionItem[]): ActionList {
+  const todo = actions.filter((action) => action.open);
+  return {
+    actions,
+    todo_count: todo.length,
+    late_count: todo.filter((action) => action.late).length,
+    people: [
+      { user_id: "user-1", name: "Development User" },
+      { user_id: "user-2", name: "Collègue Test" }
+    ],
+    pagination: { limit: 20, offset: 0, returned: actions.length, total: actions.length, has_more: false }
+  };
+}
+
 export function mockFetch() {
   let written = false;
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -715,6 +754,9 @@ export function mockFetch() {
     }
     if (url.includes("/home?")) {
       return response(homeFixture);
+    }
+    if (url.includes("/tenders/actions/overview")) {
+      return response(actionList([actionItem]));
     }
     if (url.includes("/tenders/overview")) {
       return response(dossiersFixture);

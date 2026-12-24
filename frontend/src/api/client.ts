@@ -1,4 +1,5 @@
 import type {
+  ActionList,
   ApiEnvelope,
   AIGenerationJob,
   AIGenerationStartResponse,
@@ -205,6 +206,10 @@ export const evaApi = {
   },
   getDossiers: (params: Record<string, QueryValue>) => get<DossierList>("/tenders/overview", params),
   exportDossiers: (params: Record<string, QueryValue>) => getFile("/tenders/export.csv", params),
+  getActions: (params: Record<string, QueryValue>) => get<ActionList>("/tenders/actions/overview", params),
+  /** The browser goes there by itself: Google needs a real page. */
+  gmailConsentAddress: `${baseUrl}/integrations/gmail/oauth/authorize`,
+  followGmail: () => post<unknown>("/integrations/gmail/watch"),
   getConnections: () => get<{ connections: ConnectionState[] }>("/integrations/status"),
   analyzeNeed: (text: string, options: { signal?: AbortSignal } = {}) =>
     post<EVAAIResponse>("/eva/analyze-need", { text }, options),
