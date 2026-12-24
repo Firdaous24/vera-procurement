@@ -63,7 +63,7 @@ class MicrosoftGraphWebhookTests(unittest.TestCase):
         self.assertEqual(second.duplicate_count, 1)
         self.assertEqual(len(self.repository.list()), 1)
 
-    def test_invalid_client_state_is_rejected_and_persisted(self) -> None:
+    def test_invalid_client_state_is_refused_and_leaves_no_trace(self) -> None:
         app = create_app()
         app.dependency_overrides[get_microsoft_graph_webhook_service] = lambda: self.service
         client = TestClient(app)
@@ -74,10 +74,9 @@ class MicrosoftGraphWebhookTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
-        records = self.repository.list()
-        self.assertEqual(len(records), 1)
-        self.assertEqual(records[0].status, GraphNotificationProcessingStatus.REJECTED)
-        self.assertEqual(records[0].error_message, "Invalid Microsoft Graph clientState.")
+        self.assertEqual(self.repository.list(), [])
+        # The real notification that follows is not taken for a duplicate.
+        self.assertEqual(self.service.process_payload(_payload()).accepted_count, 1)
         app.dependency_overrides.clear()
 
     def test_malformed_payload_returns_400(self) -> None:

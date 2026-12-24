@@ -20,7 +20,7 @@ const reader = { ...testUser, permissions: ["validation.decide"] };
 
 function open(address = "/admin/actions", user = testUser) {
   return render(
-    <MemoryRouter initialEntries={[address]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[address]}>
       <Routes>
         <Route path="/admin/actions" element={<ActionsPage />} />
         <Route path="/admin/actions/:actionId" element={<ActionPage />} />

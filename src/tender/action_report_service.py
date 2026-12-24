@@ -11,6 +11,7 @@ from .action_dashboard_service import (
     TenderActionDashboardService,
     tender_action_due_item_to_dict,
 )
+from .csv_cells import safe_cell
 from .models import (
     TenderActionOperationalReport,
     TenderActionPriority,
@@ -130,7 +131,7 @@ def tender_action_operational_report_to_csv(
         "due_at",
         "updated_at",
     ]
-    writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator="\n")
+    writer = _SafeWriter(output, fieldnames=fieldnames, lineterminator="\n")
     writer.writeheader()
     writer.writerow(_summary_row("report", "generated_at", report.generated_at))
     for section, values in (
@@ -163,6 +164,13 @@ def tender_action_operational_report_to_csv(
             }
         )
     return output.getvalue()
+
+
+class _SafeWriter(csv.DictWriter):
+    """Keep a spreadsheet from running a cell that looks like a formula."""
+
+    def writerow(self, rowdict: dict[str, Any]) -> Any:
+        return super().writerow({key: safe_cell(value) for key, value in rowdict.items()})
 
 
 def _summary_row(section: str, key: str, value: Any) -> dict[str, Any]:

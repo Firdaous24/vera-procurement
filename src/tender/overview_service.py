@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
+from .csv_cells import safe_cell
 from .models import (
     TenderActionRecord,
     TenderActionState,
@@ -127,7 +128,7 @@ class TenderOverviewService:
         writer = csv.writer(output, delimiter=";", lineterminator="\r\n")
         writer.writerow(_CSV_HEADER)
         for row in self._sorted(self._matching(self.rows(), filters), sort, descending):
-            writer.writerow([_safe_cell(value) for value in _csv_cells(row)])
+            writer.writerow([safe_cell(value) for value in _csv_cells(row)])
         return output.getvalue()
 
     def _matching(self, rows: list[DossierRow], filters: DossierFilters) -> list[DossierRow]:
@@ -352,13 +353,3 @@ def _csv_cells(row: DossierRow) -> tuple[Any, ...]:
 
 def _csv_date(value: str | None) -> str:
     return parse_moment(value).astimezone(UTC).strftime("%Y-%m-%d %H:%M") if value else ""
-
-
-def _safe_cell(value: Any) -> Any:
-    """Keep a spreadsheet from running a cell that looks like a formula."""
-
-    if isinstance(value, str) and value.lstrip()[:1] in {"=", "+", "-", "@"}:
-        return f"'{value}"
-    if isinstance(value, str) and value[:1] in {"\t", "\r", "\n"}:
-        return f"'{value}"
-    return value

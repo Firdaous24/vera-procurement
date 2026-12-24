@@ -15,11 +15,10 @@ import {
 } from "../../test/mockApi";
 import { render, testUser } from "../../test/render";
 
-const future = { v7_startTransition: true, v7_relativeSplatPath: true };
 
 function open(tab = "", { user, reference = "RFP-2026-DRAFT" }: { user?: SessionUser; reference?: string } = {}) {
   render(
-    <MemoryRouter initialEntries={[`/admin/tenders/${reference}${tab && `?onglet=${tab}`}`]} future={future}>
+    <MemoryRouter initialEntries={[`/admin/tenders/${reference}${tab && `?onglet=${tab}`}`]}>
       <AppRoutes />
     </MemoryRouter>,
     { user }

@@ -13,7 +13,7 @@ function Address() {
 
 function show(address = "/admin/tenders", user = testUser) {
   render(
-    <MemoryRouter initialEntries={[address]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[address]}>
       <RegistryPage />
       <Address />
     </MemoryRouter>,

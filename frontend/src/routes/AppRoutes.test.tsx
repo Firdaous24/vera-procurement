@@ -20,7 +20,7 @@ const person = (...roles: EVARole[]): SessionUser => ({
 
 function show(address: string, options: Parameters<typeof render>[1] = {}) {
   return render(
-    <MemoryRouter initialEntries={[address]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[address]}>
       <AppRoutes />
     </MemoryRouter>,
     options

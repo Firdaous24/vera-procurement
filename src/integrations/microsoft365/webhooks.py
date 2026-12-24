@@ -116,7 +116,8 @@ class MicrosoftGraphWebhookService:
                 (notification.client_state or "").encode(), self.expected_client_state.encode()
             ):
                 rejected_count += 1
-                self._persist_rejected(notification, "Invalid Microsoft Graph clientState.")
+                # Anyone can call this route: nothing they send without the secret is kept.
+                # A stored copy would also hide the real notification as a duplicate.
                 logger.warning(
                     "Rejected Microsoft Graph notification subscription_id=%s resource=%s change_type=%s message_resource_id=%s",
                     notification.subscription_id,
@@ -164,25 +165,6 @@ class MicrosoftGraphWebhookService:
             duplicate_count=duplicate_count,
             rejected_count=rejected_count,
             notification_ids=tuple(accepted_ids),
-        )
-
-    def _persist_rejected(self, notification: MicrosoftGraphNotification, error_message: str) -> None:
-        dedupe_key = notification_dedupe_key(notification)
-        if self.repository.get_by_dedupe_key(dedupe_key) is not None:
-            return
-        self.repository.save(
-            IncomingSupplierEmailNotification(
-                notification_id=str(uuid.uuid4()),
-                dedupe_key=dedupe_key,
-                subscription_id=notification.subscription_id,
-                resource=notification.resource,
-                change_type=notification.change_type,
-                message_resource_id=notification.message_resource_id,
-                status=GraphNotificationProcessingStatus.REJECTED,
-                received_at=_utc_now(),
-                payload=notification.raw_payload,
-                error_message=error_message,
-            )
         )
 
     def _parse_payload(self, payload: dict[str, Any]) -> tuple[MicrosoftGraphNotification, ...]:

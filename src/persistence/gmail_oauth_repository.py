@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from src.integrations.gmail import GmailOAuthToken, GoogleOAuthState
 from src.persistence.database import EVADatabase
+from src.persistence.secret_box import PREFIX, SecretBox, UnreadableSecretError
+
+logger = logging.getLogger(__name__)
 
 
 class SQLiteGmailOAuthStateRepository:
@@ -66,14 +70,14 @@ class SQLiteGmailOAuthStateRepository:
 
 
 class SQLiteGmailOAuthTokenRepository:
-    """Persist Gmail OAuth refresh tokens.
+    """Persist Gmail OAuth refresh tokens, encrypted.
 
-    Tokens are not logged or exposed by API responses. Production deployments
-    should replace this repository with an encrypted vault-backed storage layer.
+    Tokens are never logged or exposed by API responses.
     """
 
     def __init__(self, database: EVADatabase) -> None:
         self.database = database
+        self._box = SecretBox(database.database_path)
 
     def save_token(self, token: GmailOAuthToken) -> GmailOAuthToken:
         with self.database.connect() as connection:
@@ -92,7 +96,7 @@ class SQLiteGmailOAuthTokenRepository:
                 """,
                 (
                     token.token_id,
-                    token.refresh_token,
+                    self._box.seal(token.refresh_token),
                     token.scope,
                     token.token_type,
                     token.created_at,
@@ -111,7 +115,42 @@ class SQLiteGmailOAuthTokenRepository:
                 LIMIT 1
                 """
             ).fetchone()
-        return _row_to_token(row)
+        if row is None:
+            return None
+        try:
+            return _row_to_token(row, self._box.open(row["refresh_token"]))
+        except UnreadableSecretError:
+            # Same outcome as a mailbox never connected: the administrator connects it again.
+            logger.error("The stored Gmail authorization cannot be read: connect Gmail again.")
+            return None
+
+    def encrypt_stored_tokens(self) -> int:
+        """Encrypt the tokens written by older versions. Return how many changed."""
+
+        connection = self.database.connect()
+        try:
+            # Overwrite the old text on disk instead of only marking it as free.
+            connection.execute("PRAGMA secure_delete = ON")
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                "SELECT token_id, refresh_token FROM gmail_oauth_tokens"
+                " WHERE refresh_token NOT LIKE ?",
+                (f"{PREFIX}%",),
+            ).fetchall()
+            for row in rows:
+                sealed = self._box.seal(row["refresh_token"])
+                if self._box.open(sealed) != row["refresh_token"]:
+                    raise UnreadableSecretError("The encrypted token could not be read back.")
+                connection.execute(
+                    "UPDATE gmail_oauth_tokens SET refresh_token = ? WHERE token_id = ?",
+                    (sealed, row["token_id"]),
+                )
+            connection.commit()
+            if rows:
+                connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            return len(rows)
+        finally:
+            connection.close()
 
 
 def gmail_oauth_state_to_dict(state: GoogleOAuthState) -> dict[str, Any]:
@@ -152,13 +191,11 @@ def _row_to_state(row: Any) -> GoogleOAuthState | None:
     )
 
 
-def _row_to_token(row: Any) -> GmailOAuthToken | None:
-    if row is None:
-        return None
+def _row_to_token(row: Any, refresh_token: str) -> GmailOAuthToken:
     metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
     return GmailOAuthToken(
         token_id=row["token_id"],
-        refresh_token=row["refresh_token"],
+        refresh_token=refresh_token,
         scope=row["scope"],
         token_type=row["token_type"],
         created_at=row["created_at"],

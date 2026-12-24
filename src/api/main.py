@@ -17,9 +17,11 @@ from src.ai_brain import SpecificationSubmittedError
 from src.auth.dependencies import CSRF_HEADER, allowed_origins, get_current_principal
 from src.integrations.gmail import GmailMaintenanceRuntime, GmailWatchConfigurationError
 
+from .protection import RequestProtectionMiddleware
 from .auth_routes import auth_router, public_auth_router
 from .routes import (
     align_stored_actions,
+    encrypt_stored_secrets,
     get_ai_specification_repository,
     get_gmail_watch_service,
     public_router,
@@ -33,6 +35,7 @@ logger = logging.getLogger(__name__)
 async def _lifespan(app: FastAPI):
     # No job survives a restart: say so, and let the buyer continue it.
     get_ai_specification_repository().interrupt_active_jobs(datetime.now(UTC).isoformat())
+    encrypt_stored_secrets()
     # Close the actions that older versions left open after the work was done.
     align_stored_actions()
     runtime: GmailMaintenanceRuntime | None = None
@@ -75,6 +78,8 @@ def create_app() -> FastAPI:
             CSRF_HEADER,
         ],
     )
+
+    app.add_middleware(RequestProtectionMiddleware)
 
     @app.exception_handler(SpecificationSubmittedError)
     async def submitted(_request: Request, exc: SpecificationSubmittedError) -> JSONResponse:

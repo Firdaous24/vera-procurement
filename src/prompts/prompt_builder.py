@@ -13,7 +13,7 @@ from typing import Any
 
 from src.rag.models import ContextPackage, PromptMetadata, PromptPackage
 
-from .templates import PromptTemplate, get_prompt_template
+from .templates import UNTRUSTED_TEXT_RULE, PromptTemplate, get_prompt_template
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ class PromptBuilder:
         evidence = self._render_evidence(context_package)
         constraints = self._render_constraints(template, additional_constraints or [])
         expected_output_format = template.expected_output_format
+        instructions = f"{template.system_instructions} {UNTRUSTED_TEXT_RULE}"
 
         metadata = PromptMetadata(
             version=prompt_version,
@@ -52,7 +53,7 @@ class PromptBuilder:
 
         full_prompt = self._render_full_prompt(
             metadata=metadata,
-            system_instructions=template.system_instructions,
+            system_instructions=instructions,
             retrieved_context=retrieved_context,
             evidence=evidence,
             constraints=constraints,
@@ -61,7 +62,7 @@ class PromptBuilder:
 
         return PromptPackage(
             metadata=metadata,
-            system_instructions=template.system_instructions,
+            system_instructions=instructions,
             retrieved_context=retrieved_context,
             evidence=evidence,
             constraints=constraints,

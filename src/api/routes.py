@@ -8,7 +8,7 @@ import uuid
 import base64
 import urllib.parse
 from urllib.parse import urlsplit
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import asdict, is_dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
@@ -507,6 +507,41 @@ def require_session_owner(
             status_code=403, detail="Only the person who created this tender can change it."
         )
     return session
+
+
+def get_tender_facts_repository() -> SQLiteTenderFactsRepository:
+    """Return the owner, title and document of each tender."""
+
+    return SQLiteTenderFactsRepository(get_eva_database())
+
+
+def _offer_reference(response: Any) -> str | None:
+    """Return the tender an offer is filed under, or the one it mentions."""
+
+    mentioned = next(
+        (
+            field.value
+            for field in response.extracted_fields
+            if field.field == "tender_reference"
+        ),
+        None,
+    )
+    return response.resolved_tender_reference or (str(mentioned) if mentioned else None)
+
+
+def _refuse_tender_of_others(
+    references: Iterable[str | None],
+    principal: AuthenticatedPrincipal,
+    facts: SQLiteTenderFactsRepository,
+) -> None:
+    """Only the author of a tender changes its offers. A tender without author stays open."""
+
+    for reference in {reference for reference in references if reference}:
+        known = facts.load(reference).get(reference)
+        if known and known.owner_user_id and known.owner_user_id != principal.user_id:
+            raise HTTPException(
+                status_code=403, detail="Only the person who created this tender can change it."
+            )
 
 
 @lru_cache(maxsize=1)
@@ -1342,6 +1377,7 @@ def run_eva(
 )
 def start_central_eva_workflow(
     request: EVACentralWorkflowStartRequest,
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
     principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.WORKFLOW_START)
     ),
@@ -1349,6 +1385,7 @@ def start_central_eva_workflow(
 ) -> EVAAPIResponse:
     """Start the central shared-state EVA workflow."""
 
+    _refuse_tender_of_others([request.tender_reference], principal, facts)
     state = orchestrator.start(
         procurement_project_id=request.procurement_project_id,
         tender_reference=request.tender_reference,
@@ -1384,6 +1421,7 @@ def get_central_eva_workflow(
 def resume_central_eva_workflow(
     workflow_id: str,
     request: EVACentralWorkflowResumeRequest,
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
     principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.WORKFLOW_RESUME)
     ),
@@ -1401,6 +1439,14 @@ def resume_central_eva_workflow(
             for key, value in updates["metadata"].items()
             if key not in {"started_by", "started_by_user_id", "requested_by"}
         }
+    if updates:
+        try:
+            current = orchestrator.get_state(workflow_id).tender_reference
+        except EVAWorkflowNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+        _refuse_tender_of_others(
+            [current, str(updates.get("tender_reference") or "")], principal, facts
+        )
     human_action = dict(request.human_action or {})
     if human_action:
         human_action["performed_by"] = principal.actor_id
@@ -2802,7 +2848,8 @@ def list_gmail_supplier_responses(
 def evaluate_gmail_supplier_response(
     response_id: str,
     request: GmailSupplierEvaluationRequest | None = None,
-    _principal: AuthenticatedPrincipal = Depends(
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
+    principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.SUPPLIER_EVALUATE)
     ),
     response_repository: SQLiteGmailSupplierResponseRepository = Depends(
@@ -2820,6 +2867,7 @@ def evaluate_gmail_supplier_response(
     response = response_repository.get_response(response_id)
     if response is None:
         raise HTTPException(status_code=404, detail="Gmail supplier response not found.")
+    _refuse_tender_of_others([_offer_reference(response)], principal, facts)
     try:
         parameters = request.model_dump(exclude_none=True) if request else {}
         evaluation = evaluation_service.evaluate(response, parameters)
@@ -2928,7 +2976,8 @@ def get_latest_gmail_supplier_response_evaluation(
 @router.post("/integrations/gmail/supplier-comparisons", response_model=EVAAPIResponse)
 def create_gmail_supplier_comparison(
     request: GmailSupplierComparisonRequest,
-    _principal: AuthenticatedPrincipal = Depends(
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
+    principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.SUPPLIER_EVALUATE)
     ),
     evaluation_repository: SQLiteGmailSupplierEvaluationRepository = Depends(
@@ -2968,6 +3017,11 @@ def create_gmail_supplier_comparison(
                 offset=0,
                 tender_reference=request.tender_reference,
             )
+        _refuse_tender_of_others(
+            [request.tender_reference, *(item.tender_reference for item in evaluations)],
+            principal,
+            facts,
+        )
         comparison = comparison_service.compare(
             evaluations,
             tender_reference=request.tender_reference,
@@ -3041,7 +3095,8 @@ def get_gmail_supplier_comparison(
 @router.post("/integrations/gmail/award-recommendations", response_model=EVAAPIResponse)
 def create_gmail_award_recommendation(
     request: GmailAwardRecommendationRequest,
-    _principal: AuthenticatedPrincipal = Depends(
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
+    principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.SUPPLIER_EVALUATE)
     ),
     comparison_repository: SQLiteGmailSupplierComparisonRepository = Depends(
@@ -3062,6 +3117,7 @@ def create_gmail_award_recommendation(
     comparison = comparison_repository.get_comparison(request.comparison_id)
     if comparison is None:
         raise HTTPException(status_code=404, detail="Gmail supplier comparison not found.")
+    _refuse_tender_of_others([comparison.tender_reference], principal, facts)
     evaluations = [
         evaluation
         for evaluation in (
@@ -3199,6 +3255,7 @@ def get_gmail_supplier_response(
 def assign_gmail_supplier_response_to_tender(
     response_id: str,
     request: GmailSupplierResponseTenderAssignmentRequest,
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
     principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.SUPPLIER_ASSIGN)
     ),
@@ -3214,6 +3271,9 @@ def assign_gmail_supplier_response_to_tender(
     response = response_repository.get_response(response_id)
     if response is None:
         raise HTTPException(status_code=404, detail="Gmail supplier response not found.")
+    _refuse_tender_of_others(
+        [_offer_reference(response), request.tender_reference], principal, facts
+    )
     try:
         updated, resolution = tender_resolution_service.assign_response(
             response,
@@ -5201,6 +5261,7 @@ def get_tender_lifecycle_trace(
 @router.post("/supplier/pipeline", response_model=EVAAPIResponse)
 def run_supplier_pipeline(
     request: SupplierPipelineRequest,
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
     principal: AuthenticatedPrincipal = Depends(
         require_permission(Permission.SUPPLIER_EVALUATE)
     ),
@@ -5233,6 +5294,11 @@ def run_supplier_pipeline(
     tracker.event("pipeline_received", {"email_count": len(emails)})
     try:
         scan_result = mailbox_service.scan(emails)
+        _refuse_tender_of_others(
+            (item.tender_reference for item in scan_result.detected_supplier_submissions),
+            principal,
+            facts,
+        )
         tracker.mark_mailbox_scan(
             procurement_email_count=len(scan_result.procurement_emails),
             detected_submission_count=len(scan_result.detected_supplier_submissions),
@@ -5679,6 +5745,18 @@ def _record_decision(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ValidationAlreadyDecidedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+def encrypt_stored_secrets() -> None:
+    """Encrypt what older versions stored in clear, when the server starts."""
+
+    try:
+        changed = SQLiteGmailOAuthTokenRepository(get_eva_database()).encrypt_stored_tokens()
+    except Exception:
+        logger.exception("Stored secrets could not be encrypted at start")
+        return
+    if changed:
+        logger.info("Encrypted %s stored Gmail authorization(s)", changed)
 
 
 def align_stored_actions() -> None:

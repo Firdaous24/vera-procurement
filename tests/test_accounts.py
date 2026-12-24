@@ -300,8 +300,18 @@ class RequestForgeryTests(AccountTestCase):
 
 
 class RouteProtectionTests(AccountTestCase):
+    def _all_routes(self, routes=None):
+        """Every route, including those FastAPI keeps inside the routers it includes."""
+
+        for route in self.app.routes if routes is None else routes:
+            router = getattr(route, "original_router", None)
+            if router is None:
+                yield route
+            else:
+                yield from self._all_routes(router.routes)
+
     def _routes(self):
-        for route in self.app.routes:
+        for route in self._all_routes():
             for method in sorted(getattr(route, "methods", None) or ()):
                 yield route, method, route.path
 
@@ -327,7 +337,7 @@ class RouteProtectionTests(AccountTestCase):
     def test_public_routes_exist_and_nothing_bypasses_the_inventory(self) -> None:
         inventory = {(method, path) for _route, method, path in self._routes()}
         self.assertLessEqual(PUBLIC_ROUTES, inventory)
-        for route in self.app.routes:
+        for route in self._all_routes():
             self.assertTrue(getattr(route, "methods", None), f"Unchecked route: {route}")
 
     def test_every_state_change_requires_a_specific_permission(self) -> None:
@@ -338,12 +348,15 @@ class RouteProtectionTests(AccountTestCase):
                 found += permissions(item)
             return found
 
+        checked = 0
         for route, method, path in self._routes():
             if method == "GET" or (method, path) in PUBLIC_ROUTES | SELF_SERVICE_ROUTES:
                 continue
             with self.subTest(method=method, path=path):
                 self.assertIsInstance(route, APIRoute)
                 self.assertTrue(permissions(route.dependant))
+            checked += 1
+        self.assertGreater(checked, 50)
 
     def test_role_boundaries(self) -> None:
         for role in ("buyer", "validator", "admin"):

@@ -46,6 +46,7 @@ from src.ai_brain.models import (
 from src.llm.models import LLMResponse
 from src.llm.llm_client import LLMClient
 from src.procurement.models import GenerationGate, ProcurementSession
+from src.prompts.templates import UNTRUSTED_TEXT_RULE
 from src.rag.models import PromptMetadata, PromptPackage, RetrievalResult
 from src.procurement.session_service import evaluate_generation_gate
 
@@ -531,7 +532,8 @@ class EnterpriseAIBrainService:
             "Write every title, paragraph, requirement, assumption and question in "
             "French, whatever the language of the answers. Never invent a fact, a "
             "figure, a date or a commitment: when information is missing, write "
-            "'À préciser' in the paragraph and add a question to unresolved_questions."
+            "'À préciser' in the paragraph and add a question to unresolved_questions. "
+            f"{UNTRUSTED_TEXT_RULE}"
         )
         return DynamicPrompt(
             prompt_id=str(uuid.uuid4()),

@@ -16,7 +16,7 @@ const admin: SessionUser = { ...testUser, roles: ["admin"], permissions: ["admin
 function show(home: Partial<Home>, user = buyer) {
   const read = vi.spyOn(evaApi, "getHome").mockResolvedValue({ ...homeFixture, ...home });
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <HomePage />
     </MemoryRouter>,
     { user }
@@ -157,7 +157,7 @@ describe("HomePage", () => {
   it("offers to try again when the server does not answer", async () => {
     const read = vi.spyOn(evaApi, "getHome").mockRejectedValueOnce(new ApiError("Panne", 503));
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <HomePage />
       </MemoryRouter>,
       { user: buyer }

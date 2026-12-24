@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from html import escape
 from typing import Any
@@ -164,6 +165,12 @@ class IncomingMailSyncService:
     def create_subscription(self, *, notification_url: str, expiration_datetime: str) -> dict[str, Any]:
         """Create a Graph webhook subscription for incoming mail."""
 
+        client_state = os.getenv("MICROSOFT_GRAPH_CLIENT_STATE", "").strip()
+        if client_state in {"", "change_me"}:
+            raise ValueError(
+                "MICROSOFT_GRAPH_CLIENT_STATE must hold a random secret before subscribing."
+            )
+
         response = self.graph_client.request(
             GraphRequest(
                 method="POST",
@@ -173,7 +180,7 @@ class IncomingMailSyncService:
                     "notificationUrl": notification_url,
                     "resource": "/me/mailFolders('Inbox')/messages",
                     "expirationDateTime": expiration_datetime,
-                    "clientState": "eva-procurement-mailbox",
+                    "clientState": client_state,
                 },
             )
         )

@@ -21,7 +21,7 @@ function open(state: ConnectionState["state"], address = "/admin/connections") {
     connections: [gmail(state), { ...gmail("configured"), service: "writing" }]
   });
   render(
-    <MemoryRouter initialEntries={[address]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[address]}>
       <ConnectionsPage />
     </MemoryRouter>
   );

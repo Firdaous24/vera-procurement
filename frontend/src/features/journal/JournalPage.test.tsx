@@ -24,7 +24,7 @@ const event = (sequence: number, event_type: string, performed_by: string): Tend
 
 function open(address = "/admin/audit") {
   render(
-    <MemoryRouter initialEntries={[address]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[address]}>
       <JournalPage />
     </MemoryRouter>
   );

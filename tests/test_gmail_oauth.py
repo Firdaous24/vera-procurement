@@ -80,12 +80,12 @@ class GmailOAuthTests(unittest.TestCase):
         self.assertIsNotNone(self.service.validate_state(state))
 
     def test_oauth_state_diagnostics_do_not_log_database_paths_or_credentials(self) -> None:
-        with self.assertLogs("src.integrations.gmail.oauth", level="WARNING") as captured:
+        with self.assertLogs("src.integrations.gmail.oauth", level="INFO") as captured:
             _, state = self.service.authorization_url()
             self.service.validate_state(state)
 
         serialized_logs = "\n".join(captured.output)
-        self.assertIn("persistence=sqlite", serialized_logs)
+        self.assertNotIn("state_hash", serialized_logs)
         self.assertNotIn("database_path", serialized_logs)
         self.assertNotIn(self.database.database_path, serialized_logs)
         self.assertNotIn("google-client-secret", serialized_logs)
