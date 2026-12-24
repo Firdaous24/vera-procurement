@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AuditTimelinePage } from "../features/audit/AuditTimelinePage";
+import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { ProcurementAssistantPage } from "../features/assistant/ProcurementAssistantPage";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
 import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActionDetailPage";
@@ -14,6 +15,7 @@ import { NotFoundPage } from "../pages/NotFoundPage";
 
 export function AppRoutes() {
   const canUseAssistant = usePermission("assistant.use");
+  const canDecide = usePermission("validation.decide");
   const isAdmin = usePermission("admin.access");
   return (
     <Routes>
@@ -32,6 +34,7 @@ export function AppRoutes() {
         <Route path="/admin/actions/:actionId" element={<ManagedActionDetailPage />} />
         <Route path="/admin/sla" element={<SLAManagementPage />} />
         <Route path="/admin/audit" element={<AuditTimelinePage />} />
+        {canDecide ? <Route path="/approvals" element={<ApprovalsPage />} /> : null}
         {isAdmin ? <Route path="/admin/users" element={<UsersPage />} /> : null}
         <Route path="/dashboard" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="/tenders" element={<Navigate to="/admin/tenders" replace />} />

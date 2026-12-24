@@ -7,6 +7,7 @@ from .models import (
     ValidationRequest,
     ValidationStatus,
 )
+from .approval_list_service import ApprovalListService, is_own_request
 from .validation_service import (
     InvalidValidationDecisionError,
     ValidationAlreadyDecidedError,
@@ -16,6 +17,8 @@ from .validation_service import (
 )
 
 __all__ = [
+    "ApprovalListService",
+    "is_own_request",
     "InvalidValidationDecisionError",
     "SPECIFICATION_VALIDATION",
     "ValidationAlreadyDecidedError",

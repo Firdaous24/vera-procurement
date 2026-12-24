@@ -76,6 +76,46 @@ class SQLiteValidationRepository:
         finally:
             connection.close()
 
+    def list_page(
+        self, group: str, *, limit: int, offset: int
+    ) -> tuple[list[ValidationRecord], int]:
+        """Return a page and the exact total of the pending or decided requests.
+
+        The oldest pending request and the latest decision come first.
+        """
+
+        # An approved supplier choice still needs its award to be recorded.
+        pending = """
+            (v.status = 'pending' OR (
+                v.status = 'approved'
+                AND (json_extract(v.request_json, '$.metadata.pipeline_run_id') IS NOT NULL
+                     OR json_extract(v.request_json, '$.metadata.workflow_id') IS NOT NULL)
+                AND NOT EXISTS (
+                    SELECT 1 FROM award_decisions a WHERE a.validation_id = v.validation_id
+                )
+            ))
+        """
+        where, order = (
+            (pending, "v.created_at ASC")
+            if group == "pending"
+            else (f"NOT {pending}", "v.updated_at DESC")
+        )
+        connection = self._database.connect()
+        try:
+            total = connection.execute(
+                f"SELECT COUNT(*) AS total FROM validation_records v WHERE {where}"
+            ).fetchone()["total"]
+            rows = connection.execute(
+                f"""
+                SELECT v.* FROM validation_records v WHERE {where}
+                ORDER BY {order}, v.validation_id LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        finally:
+            connection.close()
+        return [_record_from_row(row) for row in rows], int(total)
+
     def get(self, validation_id: str) -> ValidationRecord | None:
         """Return a validation record by ID, if present."""
 

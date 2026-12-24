@@ -122,37 +122,14 @@ describe("TenderDetailPage", () => {
     expect(screen.queryByText(/^winner$/i)).not.toBeInTheDocument();
   });
 
-  it("records validation only through the persisted validation endpoint", async () => {
+  it("sends validators to the single place where decisions are taken", async () => {
     const user = userEvent.setup();
     renderTenderWorkspace();
 
     await user.click(await screen.findByRole("button", { name: /^validation$/i }));
-    await user.clear(screen.getByLabelText(/comments/i));
-    await user.type(screen.getByLabelText(/comments/i), "Approved after procurement review.");
-    await user.click(screen.getByRole("button", { name: /record human validation decision/i }));
 
-    await waitFor(() => {
-      expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/validation/VAL-001/decision"),
-        expect.objectContaining({ method: "POST" })
-      );
-    });
-    const calls = (fetch as unknown as { mock: { calls: Array<[string, RequestInit | undefined]> } }).mock.calls;
-    const validationCall = calls.find(([url]) => String(url).includes("/validation/VAL-001/decision"));
-    const validationBody = JSON.stringify(validationCall?.[1]?.body);
-    expect(screen.queryByLabelText(/decided by/i)).not.toBeInTheDocument();
-    expect(validationBody).not.toContain("development.user@example.test");
-    expect(validationBody).not.toContain("Firdaous");
-    const resumeCall = calls.find(([url]) => String(url).includes("/eva/workflows/EVA-WF-001/resume"));
-    expect(resumeCall).toBeTruthy();
-    const resumeBody = JSON.stringify(resumeCall?.[1]?.body);
-    expect(resumeBody).toContain("development.user@example.test");
-    expect(resumeBody).not.toContain("Firdaous");
-    expect(resumeBody).not.toContain("human_validation_status");
-    expect(resumeBody).not.toContain("recommendation_id");
-    expect(resumeBody).not.toContain("comparison_id");
-    expect(resumeBody).not.toContain("evaluation_ids");
-    expect(resumeBody).not.toContain("supplier_response_ids");
+    expect(screen.getByRole("link", { name: /open in à valider/i })).toHaveAttribute("href", "/approvals?id=VAL-001");
+    expect(screen.queryByLabelText(/comments/i)).not.toBeInTheDocument();
   });
 
   it("shows workflow and audit activity without duplicating conversation history", async () => {

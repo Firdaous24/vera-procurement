@@ -139,7 +139,7 @@ class SupplierAwardDecisionPayload(BaseModel):
         default=None,
         description="Tender reference linked to the decision",
     )
-    decided_by: str = Field(..., min_length=1, description="Human decision-maker")
+    decided_by: str = Field(default="", description="Ignored: the signed-in person is recorded")
     decision_status: str = Field(
         ...,
         description=(

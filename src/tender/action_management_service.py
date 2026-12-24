@@ -94,11 +94,14 @@ class TenderActionManagementService:
         self._audit_service = audit_service
         self._sla_service = sla_service
 
-    def sync_generated_actions(self) -> list[TenderActionRecord]:
-        """Create or refresh records for currently generated actions.
+    def sync_generated_actions(
+        self, *, performed_by: str | None = None
+    ) -> list[TenderActionRecord]:
+        """Align managed actions with the current state of the tenders.
 
-        Actions that were previously managed but are no longer generated are left
-        unchanged. Sync never deletes, resolves, dismisses, or reopens records.
+        An action whose reason has disappeared is resolved, with a trace. It opens
+        again if its reason comes back. What a person closed stays closed for as
+        long as it concerns the same offers and the same request. Nothing is deleted.
         """
 
         first_page = self._action_queue_service.list_actions(limit=1, offset=0)
@@ -166,9 +169,51 @@ class TenderActionManagementService:
                     )
                 self._sync_sla(record)
                 records.append(record)
+            elif _is_needed_again(existing, action):
+                records.append(self._reopen_for(existing, action))
             else:
                 records.append(existing)
+        self._close_outdated({action.action_id for action in generated}, performed_by)
         return records
+
+    def _reopen_for(
+        self, existing: TenderActionRecord, action: TenderActionItem
+    ) -> TenderActionRecord:
+        fresh = _record_from_action(action)
+        return self._transition(
+            replace(
+                existing,
+                priority=fresh.priority,
+                lifecycle_status=fresh.lifecycle_status,
+                source_pipeline_run_id=fresh.source_pipeline_run_id,
+                validation_id=fresh.validation_id,
+                acknowledged_by=None,
+                acknowledged_at=None,
+                metadata={**fresh.metadata, "opened_at": _utc_now()},
+            ),
+            TenderActionState.OPEN,
+            "action_reopened",
+            resolution_note="",
+            performed_by="system",
+        )
+
+    def _close_outdated(self, needed: set[str], performed_by: str | None) -> None:
+        for state in (
+            TenderActionState.OPEN,
+            TenderActionState.ACKNOWLEDGED,
+            TenderActionState.IN_PROGRESS,
+        ):
+            total = self._repository.count(state=state)
+            for record in self._repository.list(state=state, limit=total, offset=0):
+                if record.action_id in needed:
+                    continue
+                self._transition(
+                    replace(record, metadata={**record.metadata, "closed_automatically": True}),
+                    TenderActionState.RESOLVED,
+                    "action_resolved",
+                    resolution_note="Fermée automatiquement : l'état du dossier a changé.",
+                    performed_by=performed_by or "system",
+                )
 
     def get_action(self, action_id: str) -> TenderActionRecord:
         """Return a managed action by ID."""
@@ -418,7 +463,15 @@ class TenderActionManagementService:
             "reopen",
         )
         return self._transition(
-            record,
+            # Its delay starts again from now.
+            replace(
+                record,
+                metadata={
+                    **record.metadata,
+                    "opened_at": _utc_now(),
+                    "closed_automatically": False,
+                },
+            ),
             TenderActionState.OPEN,
             "action_reopened",
             resolution_note="",
@@ -520,6 +573,15 @@ class TenderActionManagementService:
     def _complete_sla(self, record: TenderActionRecord) -> None:
         if self._sla_service is not None:
             self._sla_service.complete_action_sla(record)
+
+
+def _is_needed_again(existing: TenderActionRecord, action: TenderActionItem) -> bool:
+    if existing.state not in {TenderActionState.RESOLVED, TenderActionState.DISMISSED}:
+        return False
+    return bool(existing.metadata.get("closed_automatically")) or (
+        existing.source_pipeline_run_id,
+        existing.validation_id,
+    ) != (action.latest_pipeline_run_id, action.validation_id)
 
 
 def _record_from_action(action: TenderActionItem) -> TenderActionRecord:

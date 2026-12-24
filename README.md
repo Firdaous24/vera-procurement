@@ -2713,6 +2713,15 @@ npm run test
 npm run build
 ```
 
+Browser journeys, on a disposable database with an invented AI (they never touch the
+application's data). They use the installed Microsoft Edge and the Python environment
+that holds the server's dependencies:
+
+```bash
+cd frontend
+npm run test:browser
+```
+
 Environment configuration:
 
 ```bash

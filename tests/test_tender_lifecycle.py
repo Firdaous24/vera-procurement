@@ -761,7 +761,7 @@ class TenderLifecycleServiceTests(unittest.TestCase):
 
         self.assertEqual(synced.state, TenderActionState.RESOLVED)
 
-    def test_action_management_sync_does_not_delete_missing_generated_action(self) -> None:
+    def test_action_management_sync_resolves_an_action_no_longer_needed(self) -> None:
         repository = SQLiteTenderActionRepository(self._database())
         service = TenderActionManagementService(
             _fake_action_queue({"RFP-PENDING": TenderLifecycleStatus.PENDING_VALIDATION}),
@@ -780,10 +780,17 @@ class TenderLifecycleServiceTests(unittest.TestCase):
 
         self.assertEqual(synced, [])
         self.assertEqual(stored.assigned_to, "buyer_1")
-        self.assertEqual(stored.state, TenderActionState.OPEN)
+        self.assertEqual(stored.state, TenderActionState.RESOLVED)
+        self.assertIn("automatiquement", stored.resolution_note)
         self.assertEqual(
             [event.event_type for event in events],
-            ["action_created", "action_assigned"],
+            ["action_created", "action_assigned", "action_resolved"],
+        )
+        # Its reason is back: it opens again, and its delay starts over.
+        reopened = service.sync_generated_actions()[0]
+        self.assertEqual(reopened.state, TenderActionState.OPEN)
+        self.assertEqual(
+            service.get_action_events(action_id)[-1].event_type, "action_reopened"
         )
 
     def test_action_management_events_are_ordered(self) -> None:

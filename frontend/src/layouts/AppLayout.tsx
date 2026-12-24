@@ -50,6 +50,8 @@ const administrationItems: NavigationItem[] = [
   { label: "Audit & Timeline", path: "/admin/audit", icon: BarChart3 }
 ];
 
+const approvalsItem: NavigationItem = { label: "À valider", path: "/approvals", icon: ShieldCheck };
+
 const usersItem: NavigationItem = { label: "Users", path: "/admin/users", icon: Users };
 
 type ThemeMode = "light" | "dark";
@@ -61,9 +63,11 @@ const notifications: Array<{ id: string; title: string; body: string; unread: bo
 export function AppLayout() {
   const { user: currentUser, signOut } = useAuthSession();
   const canUseAssistant = currentUser.permissions.includes("assistant.use");
-  const navigationItems = currentUser.permissions.includes("admin.access")
-    ? [...administrationItems, usersItem]
-    : administrationItems;
+  const navigationItems = [
+    ...(currentUser.permissions.includes("validation.decide") ? [approvalsItem] : []),
+    ...administrationItems,
+    ...(currentUser.permissions.includes("admin.access") ? [usersItem] : [])
+  ];
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [notificationsOpen, setNotificationsOpen] = useState(false);

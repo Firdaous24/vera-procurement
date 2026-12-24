@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from functools import lru_cache
 from json import JSONDecodeError
-from typing import Any
+from typing import Any, Literal
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -253,6 +253,7 @@ from src.tender import (
     tender_resolution_result_to_dict,
 )
 from src.validation import (
+    ApprovalListService,
     InvalidValidationDecisionError,
     SPECIFICATION_VALIDATION,
     ValidationAlreadyDecidedError,
@@ -262,6 +263,7 @@ from src.validation import (
     ValidationRequest,
     ValidationService,
     ValidationStatus,
+    is_own_request,
     record_to_dict,
 )
 from src.workflows import (
@@ -905,6 +907,18 @@ def get_tender_action_management_service() -> TenderActionManagementService:
         SQLiteTenderActionRepository(get_eva_database()),
         get_tender_action_audit_service(),
         get_tender_sla_service(),
+    )
+
+
+def get_approval_list_service() -> ApprovalListService:
+    """Return the list of decisions shown to validators."""
+
+    database = get_eva_database()
+    return ApprovalListService(
+        SQLiteValidationRepository(database),
+        award_repository=SQLiteAwardDecisionRepository(database),
+        recommendation_repository=SQLiteGmailAwardRecommendationRepository(database),
+        comparison_repository=SQLiteGmailSupplierComparisonRepository(database),
     )
 
 
@@ -4973,6 +4987,9 @@ def run_supplier_pipeline(
     history_repository: SQLiteSupplierPipelineRepository | None = Depends(
         get_supplier_pipeline_history_repository
     ),
+    management_service: TenderActionManagementService = Depends(
+        get_tender_action_management_service
+    ),
 ) -> EVAAPIResponse:
     """Run rule-based mailbox intake, extraction, evaluation, and ranking."""
 
@@ -5100,6 +5117,7 @@ def run_supplier_pipeline(
             tracker.mark_validation_created(validation_record.validation_id)
 
         tracker.complete()
+        _align_actions(management_service)
         return EVAAPIResponse(
             status="ok",
             data=response_data,
@@ -5119,6 +5137,9 @@ def create_supplier_award_decision(
         get_supplier_award_decision_service
     ),
     validation_service: ValidationService = Depends(get_validation_service),
+    management_service: TenderActionManagementService = Depends(
+        get_tender_action_management_service
+    ),
 ) -> EVAAPIResponse:
     """Record a final supplier award decision after approved validation."""
 
@@ -5148,6 +5169,7 @@ def create_supplier_award_decision(
                 metadata={
                     **request.metadata,
                     "decided_by_user_id": principal.user_id,
+                    "decided_by_name": principal.username or principal.actor_id,
                     "request_body_decided_by": request.decided_by,
                 },
             )
@@ -5166,6 +5188,7 @@ def create_supplier_award_decision(
     except InvalidAwardDecisionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    _align_actions(management_service, principal)
     return EVAAPIResponse(status="ok", data=award_decision_to_dict(record))
 
 
@@ -5254,6 +5277,30 @@ def get_supplier_award_decision(
     return EVAAPIResponse(status="ok", data=award_decision_to_dict(record))
 
 
+@router.get("/validations", response_model=EVAAPIResponse)
+def list_validations(
+    group: Literal["pending", "decided"] = Query(default="pending"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.VALIDATION_DECIDE)
+    ),
+    approvals: ApprovalListService = Depends(get_approval_list_service),
+) -> EVAAPIResponse:
+    """List the decisions to take, oldest first, or those already taken."""
+
+    return EVAAPIResponse(
+        status="ok",
+        data=approvals.list_approvals(
+            group,
+            user_id=principal.user_id,
+            actor_id=principal.actor_id,
+            limit=limit,
+            offset=offset,
+        ),
+    )
+
+
 @router.post("/validation/request", response_model=EVAAPIResponse)
 def create_validation_request(
     request: ValidationRequestPayload,
@@ -5293,6 +5340,9 @@ def update_validation_decision(
         require_permission(Permission.VALIDATION_DECIDE)
     ),
     validation_service: ValidationService = Depends(get_validation_service),
+    management_service: TenderActionManagementService = Depends(
+        get_tender_action_management_service
+    ),
 ) -> EVAAPIResponse:
     """Record an explicit human validation decision."""
 
@@ -5316,6 +5366,7 @@ def update_validation_decision(
         changes_requested=decision.changes_requested,
         metadata={**decision.metadata, "request_body_decided_by": decision.decided_by},
     )
+    _align_actions(management_service, principal)
     return EVAAPIResponse(status="ok", data=record_to_dict(record))
 
 
@@ -5399,6 +5450,22 @@ def _record_decision(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+def _align_actions(
+    service: TenderActionManagementService, principal: AuthenticatedPrincipal | None = None
+) -> None:
+    """Close the actions a recorded change made useless, and open the next ones.
+
+    The change itself is already stored: a failure here must not hide it.
+    """
+
+    try:
+        service.sync_generated_actions(
+            performed_by=principal.actor_id if principal else None
+        )
+    except Exception:
+        logger.exception("Tender actions could not be aligned with the tenders")
+
+
 def _refuse_own_request(
     validation_service: ValidationService,
     validation_id: str,
@@ -5406,11 +5473,8 @@ def _refuse_own_request(
 ) -> None:
     """Enforce separation of duties between requester and validator."""
 
-    request = validation_service.get_validation_record(validation_id).request
-    if (
-        request.metadata.get("requested_by_user_id") == principal.user_id
-        or request.requested_by == principal.actor_id
-    ):
+    record = validation_service.get_validation_record(validation_id)
+    if is_own_request(record, user_id=principal.user_id, actor_id=principal.actor_id):
         raise HTTPException(status_code=403, detail=OWN_REQUEST_DETAIL)
 
 

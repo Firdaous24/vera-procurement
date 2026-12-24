@@ -8,7 +8,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from .action_audit_service import TenderActionAuditService
-from .action_due_dates import is_closed_action, normalize_datetime, record_due_at
+from .action_due_dates import (
+    is_closed_action,
+    normalize_datetime,
+    parse_due_at,
+    record_due_at,
+)
 from .models import (
     TenderActionPriority,
     TenderActionRecord,
@@ -175,6 +180,20 @@ class TenderSLAService:
             action_type=action.action_type,
         )
         due_at = _action_due_at(action, policy)
+        if (
+            existing is not None
+            and existing.status is TenderSLAStatus.COMPLETED
+            and existing.completed_at is not None
+            and _opened_at(action) > _parse_dt(existing.completed_at)
+        ):
+            # The action was opened again: its delay starts over.
+            existing = replace(
+                existing,
+                status=TenderSLAStatus.HEALTHY,
+                completed_at=None,
+                breached_at=None,
+                escalation_level=0,
+            )
         if existing is None:
             record = _compute_sla(
                 action=action,
@@ -483,7 +502,13 @@ def _action_due_at(action: TenderActionRecord, policy: TenderSLAPolicy) -> datet
     explicit_due_at = record_due_at(action)
     if explicit_due_at is not None:
         return explicit_due_at
-    return _parse_dt(action.created_at) + timedelta(hours=policy.target_hours)
+    return _opened_at(action) + timedelta(hours=policy.target_hours)
+
+
+def _opened_at(action: TenderActionRecord) -> datetime:
+    """Return when the action was last opened."""
+
+    return parse_due_at(action.metadata.get("opened_at")) or _parse_dt(action.created_at)
 
 
 def _due_escalation_events(

@@ -35,7 +35,6 @@ import type {
   TenderLifecycleSummary,
   TenderLifecycleTrace,
   TenderRegistryResponse,
-  ValidationDecisionRequest,
   ValidationRecord
 } from "../types/api";
 import { formatDateTime, titleCase } from "../utils/format";
@@ -190,7 +189,7 @@ export function TenderDetailPage() {
         {activeTab === "comparison" ? <ComparisonTab comparison={data.comparison} evaluations={data.evaluations} /> : null}
         {activeTab === "recommendation" ? <RecommendationTab recommendation={data.recommendation} /> : null}
         {activeTab === "validation" ? (
-          <ValidationTab validation={data.validation} workflow={data.workflow} onUpdated={refresh} />
+          <ValidationTab validation={data.validation} />
         ) : null}
         {activeTab === "activity" ? (
           <ActivityTab trace={data.trace} audit={data.audit} workflow={data.workflow} workflowEvents={data.workflowEvents} />
@@ -605,56 +604,11 @@ function RecommendationTab({ recommendation }: { recommendation: GmailAwardRecom
   );
 }
 
-function ValidationTab({
-  validation,
-  workflow,
-  onUpdated
-}: {
-  validation: ValidationRecord | null;
-  workflow: EVACentralWorkflowState | null;
-  onUpdated: () => void;
-}) {
-  const [decision, setDecision] = useState<ValidationDecisionRequest["status"]>("approved");
-  const [comments, setComments] = useState("");
-  const currentUser = useAuth();
+function ValidationTab({ validation }: { validation: ValidationRecord | null }) {
   const canDecide = usePermission("validation.decide");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!validation) return;
-    const actorValue = currentUser.email ?? currentUser.username ?? currentUser.user_id;
-    setSaving(true);
-    setError(null);
-    try {
-      await evaApi.updateValidationDecision(validation.validation_id, {
-        status: decision,
-        comments: comments.trim(),
-        metadata: { source: "tender_workspace" }
-      });
-      if (workflow?.workflow_id) {
-        await optional(() =>
-          evaApi.resumeWorkflow(workflow.workflow_id, {
-            human_action: {
-              type: "validation_decision_recorded",
-              performed_by: actorValue
-            }
-          })
-        );
-      }
-      onUpdated();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to record validation decision.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   if (!validation) {
     return <EmptyState title="No Human Validation checkpoint" message="Validation appears here when the recommendation workflow creates a pending record." />;
   }
-
   return (
     <div className="workspace-validation-panel">
       <InfoRow label="Validation ID" value={validation.validation_id} />
@@ -662,33 +616,19 @@ function ValidationTab({
       <InfoRow label="Status" value={titleCase(validation.status)} />
       {validation.decision ? (
         <div className="workspace-warning-panel success">
-          <strong>Decision recorded</strong>
+          <strong>
+            Decision recorded by {validation.decision.decided_by_name ?? validation.decision.decided_by ?? "an unrecorded person"}
+          </strong>
           <p>{validation.decision.comments || "No comments provided."}</p>
         </div>
-      ) : canDecide ? (
-        <form className="workspace-inline-form validation" onSubmit={(event) => void submit(event)} noValidate>
-          <label>
-            <span>Decision</span>
-            <select value={decision} onChange={(event) => setDecision(event.target.value as ValidationDecisionRequest["status"])}>
-              <option value="approved">Approve for decision support</option>
-              <option value="changes_requested">Request changes</option>
-              <option value="rejected">Reject recommendation</option>
-            </select>
-          </label>
-          <p className="workspace-note">Decision will be recorded as {currentUser.display_name}.</p>
-          <label>
-            <span>Comments</span>
-            <textarea value={comments} onChange={(event) => setComments(event.target.value)} />
-          </label>
-          <button type="submit" disabled={saving}>
-            {saving ? "Recording..." : "Record Human Validation Decision"}
-          </button>
-          {error ? <span role="alert">{error}</span> : null}
-        </form>
+      ) : null}
+      {canDecide ? (
+        <Link className="workspace-open-link" to={`/approvals?id=${encodeURIComponent(validation.validation_id)}`}>
+          Open in À valider
+        </Link>
       ) : (
-        <p className="workspace-note">You do not have permission to submit Human Validation decisions.</p>
+        <p className="workspace-note">A validator records the decision.</p>
       )}
-      <p className="workspace-note">This screen records explicit Human Validation only. It does not create an automatic supplier award.</p>
     </div>
   );
 }

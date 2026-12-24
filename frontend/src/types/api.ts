@@ -588,6 +588,58 @@ export type ValidationRecord = {
   updated_at?: string;
 };
 
+export type ApprovalGroup = "pending" | "decided";
+
+export type AwardStatus = "awarded" | "negotiation_required" | "rejected" | "tender_relaunched" | "cancelled";
+
+/** One decision of the validators' list, with the facts it rests on. */
+export type Approval = {
+  validation_id: string;
+  kind: "specification" | "supplier_choice" | "other";
+  /** What is still expected, if anything. */
+  step: "decide" | "award" | null;
+  status: string;
+  title: string;
+  tender_reference: string | null;
+  requested_by_name: string | null;
+  requested_at: string;
+  is_own_request: boolean;
+  decision: { status: string; decided_by_name: string; decided_at: string; comments: string } | null;
+  award: {
+    decision_status: AwardStatus;
+    selected_supplier_name: string | null;
+    decided_by_name: string;
+    decided_at: string;
+    comments: string;
+  } | null;
+  document: { session_id: string; generation_id: string; version_number: number | null } | null;
+  workflow_id: string | null;
+  pipeline_run_id: string | null;
+  proposed_supplier: string | null;
+  offers: Array<{
+    supplier_name: string | null;
+    supplier_email: string | null;
+    total_price: number | null;
+    currency: string | null;
+    delivery_days: number | null;
+    warranty_months: number | null;
+    unmet_requirements: number | null;
+  }>;
+  warnings: string[];
+};
+
+export type ApprovalList = { approvals: Approval[]; pagination: Pagination };
+
+export type AwardDecisionRequest = {
+  validation_id: string;
+  pipeline_run_id: string | null;
+  tender_reference: string | null;
+  decision_status: AwardStatus;
+  selected_supplier_name: string | null;
+  selected_supplier_email: string | null;
+  comments: string;
+};
+
 export type ValidationDecisionRequest = {
   status: "approved" | "changes_requested" | "rejected";
   comments?: string;

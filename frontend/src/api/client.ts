@@ -4,6 +4,9 @@ import type {
   AIGenerationStartResponse,
   AISpecificationRun,
   AISpecificationSummary,
+  ApprovalGroup,
+  ApprovalList,
+  AwardDecisionRequest,
   EVAAIResponse,
   EVACentralWorkflowState,
   EVAWorkflowEventsResponse,
@@ -310,6 +313,9 @@ export const evaApi = {
     get<ValidationRecord>(`/validation/${encodeURIComponent(validationId)}`),
   updateValidationDecision: (validationId: string, request: ValidationDecisionRequest) =>
     post<ValidationRecord>(`/validation/${encodeURIComponent(validationId)}/decision`, request),
+  getApprovals: (params: { group: ApprovalGroup; limit: number; offset: number }) =>
+    get<ApprovalList>("/validations", params),
+  recordAward: (request: AwardDecisionRequest) => post<unknown>("/supplier/award-decision", request),
   getWorkflow: (workflowId: string) =>
     get<EVACentralWorkflowState>(`/eva/workflows/${encodeURIComponent(workflowId)}`),
   getWorkflowEvents: (workflowId: string) =>
