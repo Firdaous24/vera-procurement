@@ -1,0 +1,32 @@
+/* What happened: in the journal, a dossier and an action */
+.v .timeline {
+  & li {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: 0 0 20px 28px;
+  }
+  & li::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 7px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--main);
+  }
+  & li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 9px;
+    top: 22px;
+    bottom: -4px;
+    width: 2px;
+    background: var(--track);
+  }
+  & q {
+    quotes: "« " " »";
+    overflow-wrap: anywhere;
+  }
+}

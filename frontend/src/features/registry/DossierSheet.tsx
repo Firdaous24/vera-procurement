@@ -6,15 +6,13 @@ import { texts } from "../../texts";
 import type { Dossier } from "../../types/api";
 import { formatDay } from "../../utils/format";
 import { dossierPath } from "../home/taskView";
-import { chartStages } from "./stages";
+import { StagePath } from "./StagePath";
 
 const t = texts.registry;
 
 /** Where the file stands and what comes next, without leaving the list. */
 export function DossierSheet({ dossier, onClose }: { dossier: Dossier; onClose: () => void }) {
   const { user_id, permissions } = useAuth();
-  const reached = chartStages.indexOf(dossier.stage);
-  const finished = dossier.stage === "awarded";
   const interview = !dossier.saved_as_tender && dossier.session_id;
   const canBuy = permissions.includes("assistant.use");
   // Nobody decides on their own request.
@@ -38,27 +36,7 @@ export function DossierSheet({ dossier, onClose }: { dossier: Dossier; onClose: 
           {t.checkDetail}
         </p>
       ) : null}
-      {reached < 0 ? (
-        <p>
-          <strong>{texts.stages[dossier.stage]}</strong>
-        </p>
-      ) : (
-        <ol className="path" aria-label={t.path}>
-          {chartStages.map((stage, index) => {
-            const done = index < reached || finished;
-            const here = index === reached && !finished;
-            return (
-              <li key={stage} className={done ? "done" : here ? "here" : undefined} aria-current={here ? "step" : undefined}>
-                <span className="number" aria-hidden="true">
-                  {done ? <Icon name="check" size={18} /> : index + 1}
-                </span>
-                {texts.stages[stage]}
-                {stage === "offers_expected" && dossier.offer_count ? <span>{t.offers(dossier.offer_count)}</span> : null}
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      <StagePath dossier={dossier} />
       <p className="next">
         {t.columns[4]}
         <strong>{(dossier.next_step && texts.steps[dossier.next_step]) || t.noAction}</strong>

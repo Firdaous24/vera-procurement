@@ -1,0 +1,137 @@
+/* The complete file: eight parts, one sheet */
+.v.tender {
+  & .tabs {
+    flex: none;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 4px;
+    margin: -4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
+  }
+  & .tabs a {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 99px;
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+    transition: background var(--fast);
+  }
+  & .tabs a:hover:not([aria-current]) {
+    background: var(--surface);
+  }
+  & .tabs [aria-current] {
+    background: var(--main);
+    color: var(--on-main);
+  }
+  & .count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+  &.page > .sheet {
+    display: grid;
+    align-content: start;
+    gap: 18px;
+  }
+  & .overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 24px 56px;
+  }
+  & .overview > div {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 18px;
+  }
+  & .overview .path {
+    width: 100%;
+  }
+  & .remarks {
+    display: grid;
+    gap: 6px;
+  }
+  & .remarks li {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  & .remarks svg {
+    align-self: center;
+    color: var(--danger);
+  }
+  & .remarks.good svg {
+    color: var(--main);
+  }
+  & .offers {
+    display: grid;
+    gap: 16px;
+  }
+  & .offers > li {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 14px;
+  }
+  & .offers > li > :is(header, table, .values, form) {
+    width: 100%;
+  }
+  & .offers header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  & .values {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px 20px;
+  }
+  & .values dt {
+    color: var(--soft-ink);
+    font-size: 0.9375rem;
+  }
+  & .values dd {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  & .values dd.quiet {
+    font-weight: 400;
+  }
+  & .files {
+    overflow-wrap: anywhere;
+  }
+  & form {
+    max-width: 560px;
+  }
+  & blockquote {
+    margin: 0;
+    padding: 10px 16px;
+    background: var(--hollow);
+    border-radius: 12px;
+    white-space: pre-line;
+  }
+  & .proposal {
+    display: grid;
+    gap: 14px;
+  }
+  & .kicker {
+    color: var(--on-tint);
+    font-weight: 650;
+  }
+  @media (max-width: 900px) {
+    & .overview {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .tag {
+      white-space: normal;
+    }
+  }
+}

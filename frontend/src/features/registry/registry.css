@@ -119,21 +119,6 @@
   & .sheet > nav {
     padding: 14px 28px 0;
   }
-  & .path li {
-    display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-    gap: 12px;
-    align-items: center;
-    min-height: 48px;
-    color: var(--soft-ink);
-  }
-  & .path .done {
-    color: var(--ink);
-  }
-  & .path .here {
-    color: var(--on-tint);
-    font-weight: 650;
-  }
   & dialog .next {
     color: var(--soft-ink);
     font-size: 0.9375rem;

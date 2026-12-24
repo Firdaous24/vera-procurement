@@ -899,6 +899,22 @@ body {
     border-color: var(--mark);
     color: var(--on-mark);
   }
+  & .path li {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    min-height: 48px;
+    color: var(--soft-ink);
+  }
+  & .path .done {
+    color: var(--ink);
+  }
+  & .path .here {
+    color: var(--on-tint);
+    font-weight: 650;
+  }
+
   & .panel {
     background: var(--surface);
     border: 1.5px solid var(--line);

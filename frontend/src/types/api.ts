@@ -669,10 +669,13 @@ export type EVAWorkflowEvent = {
   event_id: string;
   workflow_id: string;
   agent_name: string;
-  event_type: string;
+  stage: string;
   status: string;
-  created_at: string;
-  payload?: Record<string, unknown>;
+  sequence: number;
+  started_at: string;
+  completed_at: string | null;
+  warnings: string[];
+  errors: string[];
 };
 
 export type EVAWorkflowEventsResponse = {

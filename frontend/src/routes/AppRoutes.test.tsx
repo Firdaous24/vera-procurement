@@ -101,8 +101,8 @@ describe("AppRoutes", () => {
     show("/admin/tenders");
     await userEvent.click(await screen.findByRole("button", { name: "Ordinateurs portables" }));
     await userEvent.click(await screen.findByRole("link", { name: "Ouvrir le dossier complet" }));
-    expect(await screen.findByRole("heading", { name: "RFP-2026-DRAFT" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /supplier responses/i })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /^Offres reçues/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ordinateurs portables" })).toBeInTheDocument();
   });
 
   it("keeps the former address of a tender", async () => {

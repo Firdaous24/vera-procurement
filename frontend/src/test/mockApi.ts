@@ -586,20 +586,26 @@ export const workflowEventsFixture: EVAWorkflowEventsResponse = {
     {
       event_id: "WF-EVT-001",
       workflow_id: "EVA-WF-001",
-      agent_name: "evaluation_agent",
-      event_type: "agent_completed",
+      agent_name: "supplier_evaluation_agent",
+      stage: "supplier_evaluation",
       status: "completed",
-      created_at: "2026-07-24T16:12:00+00:00",
-      payload: {}
+      sequence: 1,
+      started_at: "2026-07-24T16:11:00+00:00",
+      completed_at: "2026-07-24T16:12:00+00:00",
+      warnings: [],
+      errors: []
     },
     {
       event_id: "WF-EVT-002",
       workflow_id: "EVA-WF-001",
       agent_name: "human_validation_agent",
-      event_type: "validation_created",
-      status: "blocked",
-      created_at: "2026-07-24T16:17:00+00:00",
-      payload: { validation_id: "VAL-001" }
+      stage: "human_validation",
+      status: "completed",
+      sequence: 2,
+      started_at: "2026-07-24T16:17:00+00:00",
+      completed_at: "2026-07-24T16:17:00+00:00",
+      warnings: [],
+      errors: []
     }
   ]
 };

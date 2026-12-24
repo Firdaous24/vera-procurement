@@ -8,11 +8,11 @@ import { ManagedActionDetailPage } from "../features/managed-actions/ManagedActi
 import { ManagedActionsPage } from "../features/managed-actions/ManagedActionsPage";
 import { RegistryPage } from "../features/registry/RegistryPage";
 import { SLAManagementPage } from "../features/sla/SLAManagementPage";
+import { TenderPage } from "../features/tender/TenderPage";
 import { UsersPage } from "../features/users/UsersPage";
 import { usePermission } from "../auth/AuthContext";
 import { AppLayout, FormerScreen } from "../layouts/AppLayout";
 import { AccountPage } from "../pages/AccountPage";
-import { TenderDetailPage } from "../pages/TenderDetailPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
 export function AppRoutes() {
@@ -25,11 +25,11 @@ export function AppRoutes() {
         <Route path="/assistant" element={canUseAssistant ? <OpenedInterview /> : <Navigate to="/" replace />} />
         <Route index element={<HomePage />} />
         <Route path="/admin/tenders" element={<RegistryPage />} />
+        <Route path="/admin/tenders/:tenderReference" element={<TenderPage />} />
         <Route path="/account" element={<AccountPage />} />
         {isAdmin ? <Route path="/admin/connections" element={<ConnectionsPage />} /> : null}
         <Route path="*" element={<NotFoundPage />} />
         <Route element={<FormerScreen />}>
-        <Route path="/admin/tenders/:tenderReference" element={<TenderDetailPage />} />
         <Route path="/admin/actions" element={<ManagedActionsPage />} />
         <Route path="/admin/actions/:actionId" element={<ManagedActionDetailPage />} />
         <Route path="/admin/sla" element={<SLAManagementPage />} />

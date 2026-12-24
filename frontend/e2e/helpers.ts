@@ -81,6 +81,14 @@ export class Person {
     return { ...document, validationId: run.validation_id };
   }
 
+  /** Save an approved document as a tender. The validator is someone else. */
+  async saveTender(validator: Person): Promise<{ reference: string }> {
+    const { sessionId, generationId, reference, validationId } = await this.submitDocument();
+    await validator.call("POST", `/validation/${validationId}/decision`, { status: "approved", comments: "Texte complet." });
+    await this.call("POST", "/tenders/generated-specification", { session_id: sessionId, generation_id: generationId });
+    return { reference };
+  }
+
   /** Receive one offer, compare it and ask for the choice to be validated. */
   async requestSupplierChoice(reference: string): Promise<{ validationId: string }> {
     const attachment = (kind: string) => ({
