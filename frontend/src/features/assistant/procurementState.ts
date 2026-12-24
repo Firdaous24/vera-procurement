@@ -142,6 +142,7 @@ export type ProcurementConversationMessage = {
 
 const STORAGE_KEY = "eva.procurementAssistant.state.v1";
 export const PROCUREMENT_SYNC_KEY = "eva.procurementAssistant.sync.v1";
+export const PROCUREMENT_STORAGE_KEYS = [STORAGE_KEY, PROCUREMENT_SYNC_KEY];
 
 export function createInitialProcurementState(sessionId: string = crypto.randomUUID()): ProcurementSharedState {
   const now = new Date().toISOString();
@@ -216,8 +217,7 @@ export function loadProcurementState(): ProcurementSharedState | null {
 
 export function clearProcurementState(): void {
   try {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(PROCUREMENT_SYNC_KEY);
+    PROCUREMENT_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
   } catch {
     // Ignore unavailable storage.
   }

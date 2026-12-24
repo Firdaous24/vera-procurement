@@ -5,6 +5,7 @@ import { ApiError, evaApi } from "../api/client";
 import { LoadingState } from "../components/LoadingState";
 import { clearProcurementState } from "../features/assistant/procurementState";
 import { hasUnsavedAnswers } from "../features/assistant/procurementSync";
+import { switchInterviewTo } from "../features/assistant/unsentAnswers";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { LoginPage } from "./LoginPage";
 import { onSessionExpired, setCsrfToken, toAuthenticatedUser } from "./session";
@@ -18,7 +19,6 @@ type AuthContextValue = {
   onSessionChanged: (session: SessionResponse) => void;
 };
 
-const lastUserKey = "workspace.lastUserId";
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 type AuthState =
@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const onSessionChanged = useCallback((session: SessionResponse) => {
     setCsrfToken(session.csrf_token);
-    forgetDraftOfAnotherUser(session.user.user_id);
+    switchInterviewTo(session.user.user_id);
     setState({ status: "signed-in", user: toAuthenticatedUser(session.user) });
   }, []);
 
@@ -162,14 +162,3 @@ export function usePermission(permission: string): boolean {
 async function noop(): Promise<void> {}
 
 function ignoreSession(): void {}
-
-/** Interview drafts live in the browser: never show one user's draft to another. */
-function forgetDraftOfAnotherUser(userId: string): void {
-  try {
-    const previous = localStorage.getItem(lastUserKey);
-    if (previous && previous !== userId) clearProcurementState();
-    localStorage.setItem(lastUserKey, userId);
-  } catch {
-    // Storage can be unavailable; drafts are then not persisted either.
-  }
-}

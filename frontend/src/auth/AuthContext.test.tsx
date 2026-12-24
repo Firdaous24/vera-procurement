@@ -153,10 +153,29 @@ describe("AuthProvider", () => {
     await screen.findByText("Private content");
     await waitFor(() => expect(localStorage.getItem(draftKey)).toBeNull());
   });
+
+  it("gives unsent answers back to the user who wrote them", async () => {
+    const draft = JSON.stringify({
+      sessionId: "LOCAL",
+      answeredQuestions: { project_overview_primary: { value: "Never sent", skipped: false } }
+    });
+    localStorage.setItem("workspace.lastUserId", "someone-else");
+    localStorage.setItem(draftKey, draft);
+    replies["/auth/me"] = session();
+    const first = renderApp();
+    await screen.findByText("Private content");
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    first.unmount();
+
+    replies["/auth/me"] = session({ user_id: "someone-else" });
+    renderApp();
+    await screen.findByText("Private content");
+    expect(localStorage.getItem(draftKey)).toBe(draft);
+  });
 });
 
 function renderApp() {
-  render(
+  return render(
     <AuthProvider>
       <Content />
     </AuthProvider>

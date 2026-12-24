@@ -103,6 +103,13 @@ docker compose ps -a
 docker compose logs eva-app --tail=100
 ```
 
+After changing the code or switching commits, run both commands. The backend only loads new code when it restarts, and the frontend container watches the files by polling, because Windows file changes are not announced to containers:
+
+```bash
+docker compose up -d
+docker compose restart eva-app
+```
+
 ### 4. Run Tests Inside The App Container
 
 ```bash
