@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { evaApi } from "../../api/client";
-import { Icon } from "../../design/Icon";
 import { Failure, Skeleton } from "../../design/ui";
 import { PageHead } from "../../design/Vera";
 import { texts } from "../../texts";
 import type { ConnectionState } from "../../types/api";
 import { errorText, formatMoment } from "../../utils/format";
+import { ConnectionTag } from "./ConnectionLines";
 
 const t = texts.connections;
-const troubled = ["interrupted", "not_configured", "not_connected", "simulated"];
 
 export function ConnectionsPage() {
   const [items, setItems] = useState<ConnectionState[] | null>(null);
@@ -42,10 +41,7 @@ export function ConnectionsPage() {
             {items.map((item) => (
               <li key={item.service} className="panel">
                 <h2 className="title">{t.services[item.service]}</h2>
-                <p className={item.state === "interrupted" ? "tag late" : troubled.includes(item.state) ? "tag" : "tag good"}>
-                  <Icon name={troubled.includes(item.state) ? "alert" : "check"} size={16} />
-                  {t.states[item.state]}
-                </p>
+                <ConnectionTag state={item.state} />
                 <p>{t.purposes[item.service]}</p>
                 <p className="quiet">{t.explain[item.state]}</p>
                 <dl className="facts">

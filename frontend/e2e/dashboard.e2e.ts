@@ -18,7 +18,7 @@ test("home and registry follow a document from its writing to its approval", asy
   expect(home.tasks.find((task) => task.validation_id === validationId)?.due_at).toBeTruthy();
 
   await validator.page.goto("/");
-  await expect(validator.page.getByRole("heading", { name: "Quoi faire maintenant" })).toBeVisible();
+  await expect(validator.page.getByRole("region", { name: "Quoi faire maintenant" })).toBeVisible();
   await validator.call("POST", `/validation/${validationId}/decision`, { status: "approved" });
   await buyer.page.goto(`/admin/tenders?search=${submitted}`);
   await expect(buyer.page.getByRole("row", { name: new RegExp(submitted) })).toContainText("Offres attendues");

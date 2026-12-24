@@ -77,6 +77,11 @@ class HomeService:
             "done", lambda: self._facts.done_since(reader.user_id, _iso(day_start))
         )
 
+        # A supplier choice carries no title of its own: the dossier gives it.
+        titles = {row.item.tender_reference: row.item.title for row in rows or []}
+        for item in done or []:
+            item["title"] = item["title"] or titles.get(item["tender_reference"])
+
         tasks: list[dict[str, Any]] = []
         if reader.is_admin:
             tasks += _connection_tasks(connections or [])

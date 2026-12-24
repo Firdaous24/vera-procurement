@@ -1,0 +1,131 @@
+/* Home: what to do now on the left, the day on the right */
+.v.home {
+  & .talk > .notice {
+    margin-top: 12px;
+  }
+  & .now {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+    margin: 14px 0 22px;
+  }
+  & .now .big {
+    max-width: 22ch;
+  }
+  & .kicker {
+    color: var(--on-tint);
+    font-weight: 650;
+  }
+  & .forward {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    margin-top: 8px;
+  }
+  & .next {
+    color: var(--soft-ink);
+    font-size: 0.9375rem;
+    max-width: 34ch;
+  }
+  & .next strong {
+    display: block;
+    color: var(--ink);
+  }
+  & .stats {
+    margin-top: auto;
+  }
+  & .panel {
+    padding: 12px 20px;
+  }
+  & .panel > header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  & .sheet .panel {
+    margin-top: 24px;
+  }
+  & .stage-bars a {
+    display: grid;
+    grid-template-columns: 136px minmax(0, 1fr) 32px;
+    gap: 14px;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+    margin: 0 -10px;
+    border-radius: 12px;
+    color: inherit;
+    text-decoration: none;
+    transition: background var(--fast);
+  }
+  & .stage-bars a:hover {
+    background: var(--hollow);
+  }
+  & .stage-bars a:hover span {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & .stage-bars i {
+    height: 12px;
+  }
+  & .stage-bars b {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: var(--main);
+    transform-origin: left;
+    transition: width var(--slow) var(--settle);
+    animation: grow var(--slow) var(--settle) backwards;
+  }
+  & .stage-bars strong {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  & .sheet-head .track {
+    margin-top: 14px;
+  }
+  & .missing {
+    font: 600 0.9375rem/1.6 var(--text-font);
+    color: var(--soft-ink);
+  }
+  & .sheet .title {
+    margin: 24px 0 6px;
+  }
+  & .panel .title {
+    margin: 0;
+  }
+  & .sheet > .quiet {
+    margin-top: 12px;
+  }
+  @media (min-width: 901px) and (max-height: 820px) {
+    & .now {
+      margin-top: 4px;
+      gap: 6px;
+    }
+    & .now .big {
+      font-size: 1.75rem;
+    }
+    & .stage-bars a {
+      min-height: 36px;
+    }
+  }
+  @media (max-width: 900px) {
+    & .now .big {
+      font-size: 1.625rem;
+    }
+    & .stage-bars a {
+      grid-template-columns: 120px minmax(0, 1fr) 28px;
+    }
+    & .row > .actions {
+      grid-column: 2/-1;
+      grid-row: 3;
+    }
+    & .row > .tag {
+      grid-column: 2/-1;
+    }
+  }
+}

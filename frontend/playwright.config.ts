@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const api = "http://localhost:8031";
 const screen = "http://localhost:5193";
+const built = "node_modules/.eva-browser-tests";
 
 /** Browser tests, on a disposable database. They never touch the application's data. */
 export default defineConfig({
@@ -28,10 +29,11 @@ export default defineConfig({
       timeout: 90_000
     },
     {
-      command: "npx vite --port 5193 --strictPort",
+      // The built application: what people really receive, and quick to open.
+      command: `npx vite build --outDir ${built} --logLevel error && npx vite preview --outDir ${built} --port 5193 --strictPort`,
       url: screen,
       env: { VITE_EVA_API_BASE_URL: api },
-      timeout: 60_000
+      timeout: 120_000
     }
   ]
 });

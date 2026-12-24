@@ -3,6 +3,8 @@ import { Person } from "./helpers";
 
 /** Every redesigned screen, with someone who may open it. */
 const screens: Array<[login: string, address: string, heading: string | RegExp]> = [
+  ["cumul", "/", "Accueil"],
+  ["admin", "/", "Accueil"],
   ["cumul", "/assistant", "Que voulez-vous acheter, et pour qui ?"],
   ["cumul", "/account", "Mon compte"],
   ["cumul", "/admin/connections", "Connexions"],

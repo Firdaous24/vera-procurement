@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,12 +40,12 @@ describe("HomePage", () => {
       "href",
       "/assistant?dossier=S1"
     );
-    expect(screen.getByRole("link", { name: /vérifier un traitement en échec/i })).toHaveAttribute(
-      "href",
-      "/admin/tenders/AO-2"
-    );
+    expect(screen.getByText("Vérifier un traitement en échec, Serveurs")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Choisir : Vérifier un traitement en échec/ }));
+    expect(await screen.findByRole("link", { name: "Voir le dossier" })).toHaveAttribute("href", "/admin/tenders/AO-2");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Vérifier un traitement en échec" })).toHaveFocus());
     expect(screen.getByText("1 terminée sur 3")).toBeInTheDocument();
-    expect(screen.getByText(/validation demandée : mobilier/i)).toBeInTheDocument();
+    expect(screen.getByText("Mobilier").closest("li")).toHaveTextContent("Validation demandée");
   });
 
   it("leads a validator to the decision itself", async () => {
@@ -57,8 +57,8 @@ describe("HomePage", () => {
       validator
     );
     expect(await screen.findByRole("link", { name: "Voir les offres" })).toHaveAttribute("href", "/approvals?id=V1");
-    expect(screen.getByText(/en retard/i)).toBeInTheDocument();
-    expect(screen.getByText(/MAD à valider/)).toHaveTextContent(/412\s000/);
+    expect(screen.getAllByText(/en retard/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/MAD à valider/).nextSibling).toHaveTextContent(/412\s000/);
     expect(screen.queryByRole("button", { name: "Les miens" })).not.toBeInTheDocument();
   });
 
@@ -83,8 +83,9 @@ describe("HomePage", () => {
       },
       admin
     );
-    expect(await screen.findByText(/Gmail : Interrompue/)).toBeInTheDocument();
+    expect(await screen.findByText("Interrompue")).toBeInTheDocument();
     expect(screen.getByText(/Simulé, sans IA/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Dossiers par étape" })).not.toBeInTheDocument();
   });
 
   it("says that a figure is unavailable instead of showing zero", async () => {
@@ -102,6 +103,36 @@ describe("HomePage", () => {
     });
     expect(await screen.findByText("Tout est à jour")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ordinateurs portables" })).toBeInTheDocument();
+  });
+
+  it("shows a new buyer how it works", async () => {
+    const none = { drafting: 0, offers_expected: 0, evaluation: 0, validation: 0, awarded: 0, cancelled: 0 };
+    show({ tasks: [], task_total: 0, stages: { team: { ...none, evaluation: 3 }, mine: none } });
+    expect(await screen.findByRole("link", { name: "Commencer avec VERA" })).toHaveAttribute("href", "/assistant");
+    expect(screen.getByText("Un validateur donne sa décision")).toBeInTheDocument();
+    expect(screen.queryByText("Tout est à jour")).not.toBeInTheDocument();
+  });
+
+  it("joins the tasks and the figures of several roles", async () => {
+    show(
+      {
+        tasks: [
+          homeTask(),
+          homeTask({ id: "d", kind: "decide_specification", validation_id: "V1", title: "Serveurs" }),
+          homeTask({ id: "g", kind: "reconnect:gmail", title: null })
+        ],
+        task_total: 9,
+        connections: [{ service: "gmail", state: "interrupted", account: null, last_activity_at: null, since: null, missing: [] }],
+        accounts: { active: 4, waiting_first_login: 0 }
+      },
+      { ...testUser, roles: ["buyer", "validator", "admin"], permissions: ["assistant.use", "validation.decide", "admin.access"] }
+    );
+    const day = await screen.findByRole("region", { name: "Ma journée" });
+    expect(within(day).getByText("décisions en attente")).toBeInTheDocument();
+    expect(within(day).getByText("dossiers en cours")).toBeInTheDocument();
+    expect(within(day).getByText("Et 6 autres à la suite.")).toBeInTheDocument();
+    expect(within(day).getByText("Interrompue")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dossiers par étape" })).toBeInTheDocument();
   });
 
   it("offers to try again when the server does not answer", async () => {

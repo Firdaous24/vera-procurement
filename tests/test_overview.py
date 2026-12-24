@@ -458,6 +458,19 @@ class HomeTests(OverviewTestCase):
         earlier = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         self.assertEqual(len(self.home_of(self.buyer, day_start=earlier)["done_today"]), 1)
 
+    def test_a_decided_supplier_choice_shows_the_dossier_and_no_internal_text(self) -> None:
+        validation_id = self.submit()
+        self.decide(validation_id, "approved")
+        connection = self.database.connect()
+        connection.execute(
+            "UPDATE validation_records SET request_json = json_set(request_json, "
+            "'$.validation_type', 'award_recommendation', '$.summary', 'Internal text.')"
+        )
+        connection.commit()
+        connection.close()
+        [done] = self.home_of(self.validator)["done_today"]
+        self.assertEqual(done["title"], self.row()["title"])
+
     def test_a_failure_is_said_and_never_shown_as_zero(self) -> None:
         with patch.object(self.overview, "rows", side_effect=RuntimeError("disk")), self.assertLogs(
             "src.tender.home_service", "ERROR"

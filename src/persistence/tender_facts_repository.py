@@ -160,7 +160,9 @@ _DONE = """
       AND created_at >= :since
     UNION ALL
     SELECT 'decided', validation_id, updated_at,
-           json_extract(request_json, '$.summary'),
+           CASE json_extract(request_json, '$.validation_type')
+               WHEN 'specification_approval' THEN json_extract(request_json, '$.summary')
+           END,
            json_extract(request_json, '$.metadata.tender_reference')
     FROM validation_records
     WHERE json_extract(decision_json, '$.decided_by_user_id') = :user_id
