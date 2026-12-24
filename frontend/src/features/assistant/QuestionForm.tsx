@@ -131,15 +131,14 @@ function Content({ question, fields, change }: { question: Question; fields: unk
       return <ScopeFields fields={fields as Fields["scope"]} change={change} />;
     case "uses":
       return (
-        <>
-          <Choices fields={fields as Fields["uses"]} change={change} options={t.useChoices} legend={t.questions.uses[1]} />
+        <Choices fields={fields as Fields["uses"]} change={change} options={t.useChoices} legend={t.questions.uses[1]}>
           <Text
             label={f.constraints}
             hint={f.constraintsHint}
             value={(fields as Fields["uses"]).constraints}
             onChange={(constraints) => change({ constraints })}
           />
-        </>
+        </Choices>
       );
     case "security":
       return (
@@ -206,19 +205,23 @@ function ScopeFields({ fields, change }: Props<"scope">) {
     setSite(index, { quantity: String(Math.max(0, (Number(sites[index].quantity.replace(/\s/g, "")) || 0) + by)) });
   return (
     <>
-      <Options
-        legend={f.kind}
-        name="kind"
-        options={[
-          ["counted", f.counted],
-          ["service", f.service]
-        ]}
-        value={fields.counted ? "counted" : "service"}
-        onChange={(kind) => change({ counted: kind === "counted" })}
-      />
+      <div className="kind">
+        <Options
+          legend={f.kind}
+          name="kind"
+          options={[
+            ["counted", f.counted],
+            ["service", f.service]
+          ]}
+          value={fields.counted ? "counted" : "service"}
+          onChange={(kind) => change({ counted: kind === "counted" })}
+        />
+        {fields.counted ? (
+          <Text short label={f.unit} hint={f.unitHint} value={fields.unit} onChange={(unit) => change({ unit })} />
+        ) : null}
+      </div>
       {fields.counted ? (
         <>
-          <Text short label={f.unit} hint={f.unitHint} value={fields.unit} onChange={(unit) => change({ unit })} />
           <ul className="sites">
             {sites.map((site, index) => (
               <li key={index} className="panel">
@@ -378,12 +381,15 @@ function Choices({
   fields,
   change,
   options,
-  legend
+  legend,
+  children
 }: {
   fields: { choices: string[]; other: string };
   change: (part: object) => void;
   options: string[];
   legend: string;
+  /** Another field, beside the free one. */
+  children?: ReactNode;
 }) {
   return (
     <>
@@ -407,7 +413,10 @@ function Choices({
           ))}
         </div>
       </fieldset>
-      <Text label={f.other} value={fields.other} onChange={(other) => change({ other })} />
+      <div className="pair">
+        <Text label={f.other} value={fields.other} onChange={(other) => change({ other })} />
+        {children}
+      </div>
     </>
   );
 }

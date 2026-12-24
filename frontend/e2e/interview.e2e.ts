@@ -120,3 +120,36 @@ test("an outage while typing loses nothing", async ({ browser }) => {
   await expect(page.getByLabel("Que comptez-vous ?")).toHaveValue("imprimantes");
   await expect(page.getByText(/^AO-\d{4}-\d{3}$/).first()).toBeVisible();
 });
+
+for (const height of [820, 950]) {
+  test(`no question brings a scroll bar in a window of 1920x${height}`, async ({ browser }) => {
+    const { page } = await Person.signIn(browser, "collegue");
+    await page.setViewportSize({ width: 1920, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/assistant");
+    const questions = [
+      "Que voulez-vous acheter, et pour qui ?",
+      "Combien, et pour quels sites ?",
+      "À quoi servira cet achat au quotidien ?",
+      "Quelles protections faut-il exiger ?",
+      "Quel est votre budget maximal ?",
+      "Pour quand en avez-vous besoin ?",
+      "Qu'est-ce qui compte le plus pour vous ?",
+      "Qu'est-ce qui vous inquiète le plus ?"
+    ];
+    for (const [index, question] of questions.entries()) {
+      await ask(page, question);
+      const bars = await page.locator(".talk, .answer").evaluateAll((areas) =>
+        areas.flatMap((area) => [
+          ...(area.scrollWidth > area.clientWidth ? [`${area.className}: horizontal`] : []),
+          ...(area.scrollHeight > area.clientHeight ? [`${area.className}: vertical`] : [])
+        ])
+      );
+      expect(bars, question).toEqual([]);
+      if (index === 0) {
+        await page.getByLabel("Objet du marché").fill("Remplacer les écrans");
+        await confirm(page);
+      } else await page.getByRole("button", { name: "Je ne sais pas encore" }).click();
+    }
+  });
+}

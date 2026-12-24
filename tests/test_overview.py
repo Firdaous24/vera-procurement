@@ -519,6 +519,18 @@ class HomeTests(OverviewTestCase):
         self.assertEqual(home["stages"]["team"], registry["stage_counts"])
         self.assertEqual(home["stages"]["mine"], self.listed(owner="me")["stage_counts"])
 
+    def test_a_late_tender_without_owner_is_counted_for_every_role(self) -> None:
+        """An old run nobody owns is nobody's task, but the page must know it is late."""
+
+        self.pipeline_run("RFP-OLD", status=SupplierPipelineRunStatus.STARTED)
+        self.actions.sync_generated_actions()
+        self.now += timedelta(days=30)
+        self.assertEqual(self.listed(due="late")["pagination"]["total"], 1)
+        for client in (self.buyer, self.validator, self.admin):
+            home = self.home_of(client)
+            self.assertEqual(home["late"], {"team": 1, "mine": 0})
+            self.assertNotIn("RFP-OLD", [task["tender_reference"] for task in home["tasks"]])
+
     def test_done_today_starts_at_the_reader_midnight(self) -> None:
         self.submit()
         later = (datetime.now(UTC) + timedelta(seconds=0)).isoformat()

@@ -43,6 +43,7 @@ export function HomePage() {
   const task = tasks.find((item) => item.id === chosen) ?? tasks[0];
   const done = home?.done_today ?? [];
   const first = Boolean(home && canBuy && !tasks.length && !done.length && isEmpty(home));
+  const delay = home ? delayOf(home, canBuy) : null;
   const name = display_name.split(" ")[0];
   const dots = home && done.length + tasks.length ? [...done.map(() => true), ...tasks.map(() => false)] : [false, false, false];
 
@@ -80,6 +81,10 @@ export function HomePage() {
         ) : first ? (
           <Now title={t.first} detail={t.firstDetail}>
             <ButtonLink to="/assistant">{t.startWithVera}</ButtonLink>
+          </Now>
+        ) : delay ? (
+          <Now title={t.nothingForYou} detail={delay.mine ? t.lateMineDetail : t.lateTeamDetail}>
+            <ButtonLink to={`/admin/tenders?due=late${delay.mine ? "&owner=me" : ""}`}>{t.seeLate}</ButtonLink>
           </Now>
         ) : (
           <Now
@@ -128,10 +133,20 @@ function isEmpty(home: Home): boolean {
   return home.stages !== null && chartStages.every((stage) => home.stages!.mine[stage] === 0) && !home.unavailable.length;
 }
 
+/** What is late although this person has no task: their own files first, then the team's. */
+function delayOf(home: Home, canBuy: boolean): { count: number; mine: boolean } | null {
+  if (canBuy && home.late?.mine) return { count: home.late.mine, mine: true };
+  return home.late?.team ? { count: home.late.team, mine: false } : null;
+}
+
 /** One sentence that says how the day looks. */
 function situation(home: Home, permissions: string[]): string {
   const count = home.task_total;
-  if (!count) return home.done_today?.length ? t.upToDate : t.calm;
+  if (!count) {
+    const delay = delayOf(home, permissions.includes("assistant.use"));
+    if (delay) return (delay.mine ? t.lateMine : t.lateTeam)(delay.count);
+    return home.done_today?.length ? t.upToDate : t.calm;
+  }
   const only = permissions.includes("assistant.use")
     ? t.waitingDossiers
     : permissions.includes("validation.decide") && home.tasks.every((task) => task.validation_id)
@@ -343,7 +358,7 @@ function Day({
               .reverse()}
           </ol>
         ) : (
-          <Blank title={t.calmDay}>{isAdmin && !canBuy ? t.nothingAdmin : t.calmDayDetail}</Blank>
+          <Blank title={delayOf(home, canBuy) ? t.noTask : t.calmDay}>{isAdmin && !canBuy ? t.nothingAdmin : t.calmDayDetail}</Blank>
         ))}
       {home.task_total > home.tasks.length ? <p className="quiet">{t.more(home.task_total - home.tasks.length)}</p> : null}
       {children || (isAdmin && roles.length === 1) ? null : (
@@ -378,7 +393,7 @@ function figures(home: Home, permissions: string[], isAdmin: boolean): Array<[la
   const canDecide = permissions.includes("validation.decide");
   if (canDecide) add(t.decisions, home.decisions?.count);
   if (canBuy) add(t.inProgress, home.stages && openStages.reduce((sum, stage) => sum + home.stages!.mine[stage], 0));
-  if (canBuy || canDecide) add(t.late, home.late?.[canBuy ? "mine" : "team"]);
+  if (canBuy || canDecide) add(canBuy ? t.late : t.lateInTeam, home.late?.[canBuy ? "mine" : "team"]);
   if (canDecide && home.decisions?.amount) add(t.toApprove(home.decisions.amount.currency), home.decisions.amount.total);
   if (isAdmin && list.length < 3) {
     if (!list.length) add(t.fixes, home.unavailable.length ? null : home.task_total);

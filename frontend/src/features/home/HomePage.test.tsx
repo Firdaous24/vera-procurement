@@ -99,10 +99,29 @@ describe("HomePage", () => {
     show({
       tasks: [],
       task_total: 0,
-      upcoming: { team: [], mine: [dossier({ due_at: "2020-01-01T00:00:00Z", late: true })] }
+      upcoming: { team: [], mine: [dossier({ due_at: "2999-01-01T00:00:00Z", late: false })] }
     });
     expect(await screen.findByText("Tout est à jour")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ordinateurs portables" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a validator", validator, { team: 2, mine: 0 }, "2 dossiers de l'équipe sont en retard.", "/admin/tenders?due=late"],
+    ["an administrator", admin, { team: 1, mine: 0 }, "Un dossier de l'équipe est en retard.", "/admin/tenders?due=late"],
+    ["a buyer, for the team", buyer, { team: 2, mine: 0 }, "2 dossiers de l'équipe sont en retard.", "/admin/tenders?due=late"],
+    ["a buyer, for their own files", buyer, { team: 3, mine: 1 }, "Un de vos dossiers est en retard.", "/admin/tenders?due=late&owner=me"]
+  ])("never says that all is well to %s when something is late", async (_who, user, late, sentence, path) => {
+    show({ tasks: [], task_total: 0, late }, user);
+    expect(await screen.findByRole("heading", { name: "Rien à faire de votre côté" })).toBeInTheDocument();
+    expect(screen.getByText(sentence, { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voir les retards" })).toHaveAttribute("href", path);
+    expect(screen.getByText("Aucune tâche pour vous")).toBeInTheDocument();
+    expect(screen.queryByText(/Tout est à jour|Rien d'urgent|Votre journée est à jour/)).not.toBeInTheDocument();
+  });
+
+  it("names whose delays the figure counts", async () => {
+    show({ tasks: [], task_total: 0, late: { team: 2, mine: 0 } }, validator);
+    expect((await screen.findByText("en retard (équipe)")).nextSibling).toHaveTextContent("2");
   });
 
   it("shows a new buyer how it works", async () => {

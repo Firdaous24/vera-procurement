@@ -120,7 +120,7 @@ export const texts = {
     title: "Accueil",
     now: "Quoi faire maintenant",
     next: "Ensuite",
-    nothingAfter: "Plus rien d'urgent",
+    nothingAfter: "Rien d'autre pour vous",
     greeting: (name: string, sentence: string) => `Bonjour ${name}. ${sentence}`,
     gathering: "Je rassemble vos dossiers.",
     unreachable: "Je n'arrive pas à joindre le serveur.",
@@ -134,6 +134,16 @@ export const texts = {
       count > 1 ? `${count} points ont besoin de vous, je les ai mis dans l'ordre.` : "Un seul point a besoin de vous.",
     waitingDecisions: (count: number) => (count > 1 ? `${count} décisions vous attendent.` : "Une décision vous attend."),
     waitingPoints: (count: number) => (count > 1 ? `${count} points à régler.` : "Un point à régler."),
+    /** Nothing to do oneself, but something is late: never say that all is well. */
+    lateMine: (count: number) =>
+      count > 1 ? `${count} de vos dossiers sont en retard.` : "Un de vos dossiers est en retard.",
+    lateTeam: (count: number) =>
+      count > 1 ? `${count} dossiers de l'équipe sont en retard.` : "Un dossier de l'équipe est en retard.",
+    nothingForYou: "Rien à faire de votre côté",
+    lateMineDetail: "La suite ne dépend pas de vous. Vous pouvez relancer la personne qui doit agir.",
+    lateTeamDetail: "Ces retards concernent des dossiers suivis par d'autres personnes, ou sans responsable.",
+    seeLate: "Voir les retards",
+    noTask: "Aucune tâche pour vous",
     startWithVera: "Commencer avec VERA",
     seeConnections: "Voir les connexions",
     activeConnections: "connexions actives",
@@ -172,6 +182,7 @@ export const texts = {
     connections: "Connexions",
     inProgress: "dossiers en cours",
     late: "en retard",
+    lateInTeam: "en retard (équipe)",
     decisions: "décisions en attente",
     toApprove: (currency: string) => `${currency} à valider`,
     fixes: "à régler",
