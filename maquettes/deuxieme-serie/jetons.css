@@ -1,0 +1,24 @@
+/* Identité VERA : jetons, visage et barre de maquette, communs aux trois écrans. */
+@font-face{font-family:Hanken;src:url(../polices/hanken-grotesk-latin-wght-normal.woff2);font-weight:100 900}
+@font-face{font-family:Serif4;src:url(../polices/source-serif-4-latin-wght-normal.woff2);font-weight:200 900}
+:root{--ui:Hanken,system-ui,sans-serif;--serif:Serif4,Georgia,serif;--fond:#E8F2F4;--surface:#FFF;--creux:#EAF1F2;--encre:#10262E;--muet:#48606A;--trait:#D5E0E3;--bord:#6F8890;--prim:#0B5C66;--prim-fort:#084750;--sur-prim:#FFF;--prim-doux:#D9EFF1;--sur-doux:#0B5C66;--fort:#0B5C66;--sur-fort:#FFF;--ok:#1C5F3C;--ok-f:#DFF3E6;--al:#8A3F00;--al-f:#FFE8D2;--dg:#A3221B;--dg-f:#FDE7E5;--mq:#FFE9A3;--mq-t:#3D2E00;--barre:#0B5C66;--rb:99px;--rc:14px;--papier:#FFFEFA;--soleil:#FFC93C;--sur-soleil:#3A2400;--v-corps:#FFC93C;--v-trait:#4A2C00;--ray:#FFB11F;--h1:#8FC7B4;--h2:#5FA78F;--h3:#3B8573;
+--a0:#FFD3C2;--b0:#FFF1DC;--a1:#A9DDF5;--b1:#EAF8FB;--a2:#FFD08A;--b2:#FFF2D2;--a3:#D6B9EA;--b3:#FFD9C6;
+--f-question:650 1.75rem/1.2 var(--ui);--f-chiffre:700 1.5rem/1 var(--ui);--f-doc:650 1.875rem/1.15 var(--serif);--f-sec:650 1.25rem/1.3 var(--serif);color-scheme:light}
+[data-theme=sombre]{--fond:#0D1826;--surface:#14212B;--creux:#22333F;--encre:#E9F2F3;--muet:#B2C4CA;--trait:#2D414D;--bord:#7590A0;--prim:#7FD6DC;--prim-fort:#A5E8EC;--sur-prim:#06252A;--prim-doux:#1B444B;--sur-doux:#A5E8EC;--fort:#11424B;--sur-fort:#F0F8F9;--ok:#93E0B4;--ok-f:#173D2B;--al:#FFC38F;--al-f:#48290F;--dg:#FFB4AD;--dg-f:#4A1F1F;--mq:#574711;--mq-t:#FFF0BB;--barre:#7FD6DC;--papier:#1A2833;--soleil:#F3D67A;--sur-soleil:#2B2000;--v-corps:#F3EBD0;--v-trait:#2A2440;--ray:#F3EBD0;--h1:#23415A;--h2:#1A3148;--h3:#122438;--a0:#0B1730;--b0:#33305A;--a1:#0B1730;--b1:#1E3A5C;--a2:#120F2E;--b2:#3E2C52;--a3:#070D20;--b3:#1B2B4D;color-scheme:dark}
+[hidden]{display:none!important}
+/* Barre de maquette : n'existera pas dans l'application */
+.banc{position:relative;z-index:50;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:4px 20px;background:#15171C;color:#F2F3F5;font:500 .875rem/1.3 system-ui,sans-serif}
+.banc nav{display:flex;flex-wrap:wrap;gap:4px;margin-right:auto}.banc a{color:inherit;padding:10px;border-radius:6px;text-decoration:none}.banc a:hover{background:#2C3038}.banc a[aria-current]{background:#F2F3F5;color:#15171C}
+.banc label{display:flex;gap:6px;align-items:center}.banc select{background:#2C3038;color:#F2F3F5;border:1px solid #7D838F;border-radius:6px;min-height:36px;padding:0 6px}.banc :focus-visible{outline-color:#9CC2FF}
+@media(max-width:900px){.banc{padding:4px 10px}}
+/* VERA : le soleil, ou la lune en thème sombre. Son sourire est une coche. */
+.v-svg{display:block;width:100%;height:100%;overflow:visible}.v-tete{transform-box:view-box;transform-origin:60px 70px;transition:transform .4s cubic-bezier(.3,1.5,.5,1)}.v-ouverts{fill:var(--v-trait);transition:transform .12s linear;transform:translate(var(--rx,0),var(--ry,0))}
+.v-ouverts ellipse{transform-box:fill-box;transform-origin:center;animation:cligne 5.2s infinite}@keyframes cligne{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.08)}}
+.v-plisses,.v-coche,.v-ligne{fill:none;stroke:var(--v-trait);stroke-width:5.5;stroke-linecap:round;stroke-linejoin:round}.v-plisses,.v-ligne{opacity:0}
+[data-humeur=ecoute] .v-tete{transform:rotate(-5deg)}[data-humeur=pense] .v-ouverts{transform:translate(3px,-4px)}[data-humeur=pense] .v-coche{opacity:0}[data-humeur=pense] .v-ligne{opacity:1}[data-humeur=pense] .v-tete{animation:hoche 1.3s ease-in-out infinite}@keyframes hoche{50%{transform:rotate(5deg)}}
+[data-humeur=contente] .v-ouverts{opacity:0}[data-humeur=contente] .v-plisses{opacity:1}[data-humeur=contente] .v-tete{animation:saute .55s cubic-bezier(.3,.7,.4,1) 2}@keyframes saute{40%{transform:translateY(-9px) scale(1.04,.98)}80%{transform:scale(1.03,.96)}}
+.v-astre{fill:var(--v-corps)}.v-rayons{stroke:var(--ray);stroke-width:6;stroke-linecap:round;transform-box:view-box;transform-origin:60px 60px}.v-halo,.v-crat{display:none}[data-theme=sombre] .v-rayons{display:none}[data-theme=sombre] :is(.v-halo,.v-crat){display:block}.v-halo{fill:#F3EBD0;opacity:.13}.v-crat{fill:#D6CBA4}
+.logo{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:var(--encre);text-decoration:none;font:800 1.3rem/1 var(--ui);letter-spacing:.01em}.logo>span{width:34px;height:34px;flex:none}.logo .v-ouverts ellipse{animation:none}
+/* Moins de mouvement */
+html[data-calme] *,html[data-calme] *::before,html[data-calme] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
