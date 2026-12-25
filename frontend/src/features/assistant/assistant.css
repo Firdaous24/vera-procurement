@@ -506,3 +506,28 @@
     color: var(--main);
   }
 }
+
+/* Points a supplier could misunderstand: in the interview and for the validator. */
+.v .doubts {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+    overflow-wrap: anywhere;
+  }
+  & svg {
+    margin-top: 3px;
+    color: var(--danger);
+  }
+  & q {
+    display: block;
+    quotes: none;
+  }
+}

@@ -68,6 +68,11 @@ test("the whole file is written with the keyboard, for a service without quantit
 
   await ask(page, "Vos réponses sont complètes");
   await expect(page.getByText(/Une section reste à préciser/)).toBeVisible();
+  // No warranty and no support were given: the page says so, and lets the buyer go on.
+  await expect(page.getByText(/points peuvent être mal compris/)).toBeVisible();
+  await tabTo(page, "Voir ces points");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Aucune garantie demandée/)).toBeVisible();
   await tabTo(page, "Rédiger le document");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("article", { name: "Cahier des charges" })).toContainText("Entretien des bureaux de Rabat", {

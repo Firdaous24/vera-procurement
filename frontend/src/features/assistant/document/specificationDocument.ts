@@ -54,6 +54,9 @@ function reviewNote(paragraph: AISpecificationParagraph): string | null {
     return "À vérifier : texte repris des réponses de l'acheteur, non rédigé par l'IA.";
   }
   if (paragraph.origin === "missing") return "À compléter : aucune information fournie.";
+  if (paragraph.vague_terms?.length) {
+    return `À vérifier : formulation imprécise (« ${paragraph.vague_terms.join(" », « ")} »).`;
+  }
   return "À vérifier : une information reste à préciser.";
 }
 

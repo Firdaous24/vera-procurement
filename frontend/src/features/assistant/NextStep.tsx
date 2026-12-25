@@ -20,6 +20,8 @@ export function NextStep({
   isLatest,
   outdated,
   focus,
+  doubts,
+  onShowDoubts,
   onWrite,
   onReview
 }: {
@@ -29,6 +31,9 @@ export function NextStep({
   /** The answers changed after this version was written. */
   outdated: boolean;
   focus: boolean;
+  /** How many points could be misunderstood, or null when they could not be read. */
+  doubts: number | null;
+  onShowDoubts: () => void;
   onWrite: (note: string) => Promise<void>;
   onReview: () => void;
 }) {
@@ -103,6 +108,20 @@ export function NextStep({
       <Step title={t.write.title} focus={focus} next={t.write.next}>
         <p className="lead">{run ? t.write.again : t.write.ready}</p>
         {open ? <p className="notice">{t.write.open(open)}</p> : null}
+        {doubts ? (
+          <div className="notice">
+            <div>
+              <p>
+                <strong>{t.doubts.count(doubts)}</strong> {t.doubts.detail}
+              </p>
+              <button type="button" className="chip" onClick={onShowDoubts}>
+                {t.doubts.show}
+              </button>
+            </div>
+          </div>
+        ) : doubts === null ? (
+          <p className="notice">{t.doubts.failed}</p>
+        ) : null}
         <label className="field">
           {t.write.note}
           <textarea

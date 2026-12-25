@@ -27,6 +27,7 @@ import { SaveNotice } from "./SaveNotice";
 import { Downloads, SpecificationSheet, WritingList } from "./SpecificationSheet";
 import { NextStep } from "./NextStep";
 import { useProcurementSync } from "./useProcurementSync";
+import { useRequirementRemarks } from "./useRequirementRemarks";
 import { useSpecification } from "./useSpecification";
 import "./assistant.css";
 
@@ -73,6 +74,8 @@ export function AssistantPage({ openSessionId = null }: { openSessionId?: string
   const reached = nextQuestion(answers);
   const current = readOnly ? ALL : (editing ?? reached);
   const asking = current < ALL && !active;
+  // Only once every question was seen: before that, a gap is not an oversight.
+  const remarks = useRequirementRemarks(reached >= ALL ? session : null);
   const started = Object.keys(answers).length > 0;
   const title = answers.project_overview_primary?.value.split("\n")[0].slice(0, 120) || t.untitled;
   usePageTitle(t.title);
@@ -193,6 +196,15 @@ export function AssistantPage({ openSessionId = null }: { openSessionId?: string
     });
   }
 
+  function showDoubts() {
+    setView("answers");
+    window.requestAnimationFrame(() => {
+      const first = sheet.current?.querySelector<HTMLElement>(".doubts");
+      first?.scrollIntoView?.({ block: "center" });
+      first?.focus({ preventScroll: true });
+    });
+  }
+
   const showDocument = Boolean(run?.specification) && (view === "document" || !asking) && !(view === "answers");
   const isLatest = Boolean(run) && versions[0]?.generation_id === run?.generation_id;
   const editable = !readOnly && isLatest && !active && run?.status !== "submitted";
@@ -295,6 +307,8 @@ export function AssistantPage({ openSessionId = null }: { openSessionId?: string
               onWrite={write}
               onReview={showNextPassage}
               focus={moved}
+              doubts={remarks && remarks.length}
+              onShowDoubts={showDoubts}
             />
           )}
         </section>
@@ -362,6 +376,7 @@ export function AssistantPage({ openSessionId = null }: { openSessionId?: string
               answers={answers}
               current={asking ? current : -1}
               fresh={fresh}
+              remarks={remarks ?? []}
               onEdit={readOnly || run?.status === "submitted" ? null : edit}
             />
           )}

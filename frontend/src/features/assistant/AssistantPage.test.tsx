@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiGenerationJobFixture, specificationFixture, specificationRunFixture } from "../../test/mockApi";
 import { render } from "../../test/render";
-import type { AIGenerationJob, AISpecificationRun } from "../../types/api";
+import type { AIGenerationJob, AISpecificationRun, RequirementRemark } from "../../types/api";
 import { AssistantPage } from "./AssistantPage";
 import { clearProcurementState, saveProcurementState, type Answers } from "./procurementState";
 import { questions } from "./questions";
@@ -22,6 +22,7 @@ type Server = {
   staleRevision: boolean;
   validation: unknown;
   requests: string[];
+  remarks: RequirementRemark[] | null;
 };
 let server: Server;
 
@@ -86,7 +87,8 @@ beforeEach(() => {
     versions: [],
     staleRevision: false,
     validation: { validation_id: "V-1", status: "pending", decision: null },
-    requests: []
+    requests: [],
+    remarks: []
   };
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^.*\/procurement\//, "").replace(/^sessions\/SESSION-BACKEND\/ai\//, "");
@@ -104,6 +106,8 @@ beforeEach(() => {
       return reply({ session: session() });
     }
     if (path === "sessions") return reply({ session: session() });
+    if (path === "sessions/SESSION-BACKEND/remarks")
+      return server.remarks ? reply({ remarks: server.remarks }) : refuse(500, "down");
     if (path === "sessions/SESSION-BACKEND") return reply(session());
     if (path === "generations" && method === "POST") {
       if (server.refusal) return refuse(409, server.refusal);
@@ -159,6 +163,45 @@ const describeNeed = () => {
   fireEvent.change(screen.getByLabelText("Objet du marché"), { target: { value: saved.value } });
   fireEvent.click(button("Valider ma réponse"));
 };
+
+describe("the points a supplier could misunderstand", () => {
+  const vague: RequirementRemark = {
+    code: "vague_words",
+    kind: "vague",
+    question_id: "technical_requirements_primary",
+    quote: "Des postes performants.",
+    other_question_id: null,
+    other_quote: "",
+    terms: ["performants"]
+  };
+
+  it("shows them under the answer concerned, without preventing the writing", async () => {
+    server.remarks = [vague];
+    open();
+    await heading("Vos réponses sont complètes");
+    expect(await screen.findByText(/Un point peut être mal compris/)).toBeInTheDocument();
+    fireEvent.click(button("Voir ces points"));
+    const uses = document.querySelector<HTMLElement>('[data-section="uses"]')!;
+    expect(uses).toHaveTextContent("Trop vague (performants)");
+    expect(uses).toHaveTextContent("« Des postes performants. »");
+    fireEvent.click(button("Rédiger le document"));
+    await waitFor(() => expect(server.requests).toContain("POST generations"));
+  });
+
+  it("does not ask for them before the last question", async () => {
+    server.remarks = [vague];
+    open(begun);
+    await heading("Combien, et pour quels sites ?");
+    expect(server.requests.some((request) => request.endsWith("/remarks"))).toBe(false);
+  });
+
+  it("says when the answers could not be read again", async () => {
+    server.remarks = null;
+    open();
+    expect(await screen.findByText(/Je n'ai pas pu relire vos réponses/)).toBeInTheDocument();
+    expect(button("Rédiger le document")).toBeEnabled();
+  });
+});
 
 describe("the interview", () => {
   it("saves an answer, shows it with the reference given by the server, and asks the next question", async () => {

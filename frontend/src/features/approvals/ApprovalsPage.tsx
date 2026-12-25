@@ -10,6 +10,7 @@ import { errorText, formatDay, formatMoney } from "../../utils/format";
 import { texts } from "../../texts";
 import type { AISpecificationRun, Approval, ApprovalGroup, ApprovalList } from "../../types/api";
 import { buildSpecificationDocument } from "../assistant/document";
+import { DoubtList } from "../assistant/Doubts";
 import { DocumentBlocks } from "../assistant/document/DocumentBlocks";
 import { Remarks } from "../tender/Remarks";
 import { SentScoring } from "../tender/ScoringViews";
@@ -222,6 +223,7 @@ function Detail({
       ) : null}
       {approval.is_own_request && approval.step ? <p className="notice">{t.ownRequest}</p> : null}
       {approval.document ? <SubmittedText document={approval.document} onRead={() => setReadable(true)} /> : null}
+      {approval.document && approval.step === "decide" ? <DoubtList sessionId={approval.document.session_id} /> : null}
       {approval.kind === "supplier_choice" ? <Offers approval={approval} /> : null}
       {!approval.is_own_request && approval.step === "decide" && readable ? (
         <DecisionForm approval={approval} onRecorded={onRecorded} onRefused={onRefused} />

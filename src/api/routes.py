@@ -210,6 +210,7 @@ from src.supplier_pipeline import (
 )
 from src.supplier_response import SupplierResponseExtractionService
 from src.persistence.offer_score_repository import SQLiteOfferScoreRepository
+from src.procurement.requirement_checks import check_requirements
 from src.tender import (
     InvalidTenderReferenceError,
     TenderActionPriority,
@@ -1615,6 +1616,23 @@ def get_procurement_session(
     except ProcurementSessionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
     return EVAAPIResponse(status="ok", data=procurement_session_to_dict(session))
+
+
+@router.get("/procurement/sessions/{session_id}/remarks", response_model=EVAAPIResponse)
+def get_requirement_remarks(
+    session_id: str,
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
+) -> EVAAPIResponse:
+    """Name the vague, missing or contradictory points of the answers. Nothing is changed."""
+
+    try:
+        session = service.get_session(session_id)
+    except ProcurementSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
+    remarks = check_requirements(session.answered_questions)
+    return EVAAPIResponse(
+        status="ok", data={"remarks": [item.model_dump(mode="json") for item in remarks]}
+    )
 
 
 @router.patch(

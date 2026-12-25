@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { specificationRunFixture } from "../../test/mockApi";
 import { render } from "../../test/render";
-import type { Approval } from "../../types/api";
+import type { Approval, RequirementRemark } from "../../types/api";
 import { ApprovalsPage } from "./ApprovalsPage";
 
 const documentApproval: Approval = {
@@ -49,19 +49,21 @@ const choiceApproval: Approval = {
 };
 
 let approvals: Approval[];
+let remarks: RequirementRemark[];
 let failures: Record<string, { status: number; detail: string }>;
 let sent: Array<{ path: string; body: Record<string, unknown> }>;
 
 beforeEach(() => {
   approvals = [documentApproval];
   failures = {};
+  remarks = [];
   sent = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), "http://localhost").pathname;
     if (init?.method === "POST") sent.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> });
     const failure = failures[path];
     if (failure) return { ok: false, status: failure.status, json: async () => ({ detail: failure.detail }) } as Response;
-    const data = path === "/validations" ? page() : path.includes("/specifications/") ? specificationRunFixture : {};
+    const data = path === "/validations" ? page() : path.includes("/specifications/") ? specificationRunFixture : path.endsWith("/remarks") ? { remarks } : {};
     return { ok: true, status: 200, json: async () => ({ status: "ok", data }) } as Response;
   }) as typeof fetch;
 });
@@ -79,6 +81,24 @@ function open(path = "/approvals") {
 }
 
 describe("ApprovalsPage", () => {
+  it("shows the validator what the answers leave unclear", async () => {
+    remarks = [
+      {
+        code: "different_warranties",
+        kind: "conflict",
+        question_id: "commercial_primary",
+        quote: "Garantie demandée : 36 mois.",
+        other_question_id: "operations_primary",
+        other_quote: "Garantie de 24 mois.",
+        terms: []
+      }
+    ];
+    open();
+    const doubts = await screen.findByRole("region", { name: "Points à surveiller dans les réponses de l'acheteur" });
+    expect(doubts).toHaveTextContent("Budget et garantie. Deux durées de garantie différentes");
+    expect(doubts).toHaveTextContent("« Garantie demandée : 36 mois. » et « Garantie de 24 mois. »");
+  });
+
   it("shows the submitted text and chooses nothing in advance", async () => {
     open();
     expect(await screen.findByRole("article", { name: "Texte soumis" })).toBeInTheDocument();

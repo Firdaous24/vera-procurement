@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { reducedMotion } from "../../design/celebrate";
 import { Icon } from "../../design/Icon";
 import { texts } from "../../texts";
+import type { RequirementRemark } from "../../types/api";
+import { Doubts } from "./Doubts";
 import { formatNumber, bars, isDone, isOpen, questions, sayings, type Figure, type QuestionId } from "./questions";
 import type { Answers } from "./procurementState";
 
@@ -12,12 +14,15 @@ export function AnswersSheet({
   answers,
   current,
   fresh,
+  remarks = [],
   onEdit
 }: {
   answers: Answers;
   current: number;
   /** The section just confirmed: it is brought into view and written word by word. */
   fresh: QuestionId | null;
+  /** What a supplier could misunderstand, shown under the answer concerned. */
+  remarks?: RequirementRemark[];
   onEdit: ((index: number) => void) | null;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -81,6 +86,7 @@ export function AnswersSheet({
                     )
                   )}
                   <Bars figures={bars(question, answers)} />
+                  <Doubts remarks={remarks.filter((remark) => question.subjects.includes(remark.question_id))} />
                 </div>
               ) : null}
             </section>

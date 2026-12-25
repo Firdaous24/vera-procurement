@@ -394,6 +394,33 @@ export const texts = {
     sendLocal: "Les enregistrer sur le serveur",
     kept: "Vos réponses sont gardées dans ce navigateur.",
     passed: "Question laissée pour plus tard",
+    doubts: {
+      count: (count: number) =>
+        count > 1 ? `${count} points peuvent être mal compris par un fournisseur.` : "Un point peut être mal compris par un fournisseur.",
+      detail: "Vous pouvez les corriger, ou continuer : rien n'est bloqué.",
+      show: "Voir ces points",
+      failed: "Je n'ai pas pu relire vos réponses. La rédaction reste possible.",
+      title: "Points à surveiller dans les réponses de l'acheteur",
+      titleDetail: "Repérés par des règles simples. À vous de juger si le document les règle.",
+      quoted: (first: string, second: string) => (second ? `« ${first} » et « ${second} »` : `« ${first} »`),
+      advice: {
+        no_quantity: "Aucune quantité : indiquez un nombre, une surface ou une fréquence.",
+        no_tax_basis: "Précisez si le budget est hors taxes ou toutes taxes comprises.",
+        no_warranty: "Aucune garantie demandée : indiquez une durée, ou dites qu'elle n'est pas exigée.",
+        warranty_without_duration: "Garantie sans durée : indiquez un nombre de mois.",
+        support_without_delay: "Support sans délai : indiquez en combien de temps le fournisseur doit intervenir.",
+        no_support: "Aucun support décrit : dites ce que vous attendez en cas de panne ou de question.",
+        unnamed_standard: "Nommez la norme ou la certification exigée.",
+        no_deadline: "Aucune échéance lisible : indiquez une date ou un nombre de jours.",
+        no_points: "Donnez des points à chaque critère pour pouvoir noter les offres.",
+        past_deadline: "Cette échéance est déjà passée.",
+        different_warranties: "Deux durées de garantie différentes : gardez-en une seule.",
+        different_delays: "Deux délais de livraison différents : gardez-en un seul.",
+        different_quantities: "Une quantité dépasse celle qui est demandée au départ."
+      } as Record<string, string>,
+      vague: (terms: string) => `Trop vague (${terms}) : remplacez par une mesure ou une exigence vérifiable.`,
+      unknown: "Point à vérifier."
+    },
     write: {
       title: "Vos réponses sont complètes",
       open: (count: number) =>

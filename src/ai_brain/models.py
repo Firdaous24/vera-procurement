@@ -53,6 +53,8 @@ class EvidenceAwareParagraph(BaseModel):
     # could not write the passage. missing: no information. user: corrected by hand.
     origin: Literal["ai", "answers", "missing", "user"] = "ai"
     needs_review: bool = False
+    # The words of an AI passage that commit to nothing, such as "etc.".
+    vague_terms: list[str] = Field(default_factory=list)
 
 
 class DynamicPrompt(BaseModel):

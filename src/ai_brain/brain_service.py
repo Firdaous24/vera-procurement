@@ -48,6 +48,7 @@ from src.llm.llm_client import LLMClient
 from src.procurement.models import GenerationGate, ProcurementSession
 from src.prompts.templates import UNTRUSTED_TEXT_RULE
 from src.rag.models import PromptMetadata, PromptPackage, RetrievalResult
+from src.procurement.requirement_checks import vague_terms
 from src.procurement.session_service import evaluate_generation_gate
 
 logger = logging.getLogger(__name__)
@@ -335,6 +336,7 @@ class EnterpriseAIBrainService:
                                 "text": change.text.strip(),
                                 "origin": "user",
                                 "needs_review": False,
+                                "vague_terms": [],
                                 "evidence_ids": [],
                                 "evidence_source_ids": [],
                                 "confidence": 1.0,
@@ -764,7 +766,7 @@ class EnterpriseAIBrainService:
         critic_issues: list[CriticIssue] = []
         if len(text) < 80:
             critic_issues.append(CriticIssue(code="SECTION_TOO_SHORT", severity="high", message="Section is too short for enterprise procurement use.", recommended_fix="Add measurable procurement obligations and acceptance evidence."))
-        if any(term in text.lower() for term in ["etc.", "to be defined", "tbd"]):
+        if _vague_terms(text):
             critic_issues.append(CriticIssue(code="VAGUE_REQUIREMENT", severity="high", message="Section contains vague or unresolved terms.", recommended_fix="Replace vague language with measurable commitments."))
         if section.section_type == SpecificationSectionType.EVALUATION and "100" not in text:
             critic_issues.append(CriticIssue(code="EVALUATION_WEIGHTS_UNCLEAR", severity="medium", message="Evaluation section should confirm total weighting equals 100%.", recommended_fix="State the evaluation weighting total explicitly."))
@@ -1157,6 +1159,12 @@ def _extract_json(value: str) -> str:
     return text[start : end + 1]
 
 
+def _vague_terms(text: str) -> list[str]:
+    """Return the words that commit to nothing. "À préciser" names a known gap instead."""
+
+    return [term for term in vague_terms(text, strict=True) if not term.endswith("préciser")]
+
+
 def _section_from_payload(
     payload: GeneratedSectionPayload,
     evidence: list[EvidenceReference],
@@ -1175,7 +1183,9 @@ def _section_from_payload(
             evidence_source_ids=paragraph.evidence_source_ids
             or [item.source_id for item in evidence[:5]],
             confidence=paragraph.confidence,
-            needs_review="à préciser" in paragraph.text.lower(),
+            needs_review="à préciser" in paragraph.text.lower()
+            or bool(_vague_terms(paragraph.text)),
+            vague_terms=_vague_terms(paragraph.text),
         )
         for paragraph in payload.paragraphs
         if paragraph.text.strip()

@@ -81,6 +81,19 @@ export type AISpecificationParagraph = {
   /** Who wrote it: the AI, the buyer's answers copied as they are, nobody yet, or a correction. */
   origin: "ai" | "answers" | "missing" | "user";
   needs_review: boolean;
+  /** Words of an AI passage that commit to nothing. */
+  vague_terms?: string[];
+};
+
+/** A point of the answers a supplier could misunderstand. It never blocks. */
+export type RequirementRemark = {
+  code: string;
+  kind: "vague" | "missing" | "conflict";
+  question_id: string;
+  quote: string;
+  other_question_id: string | null;
+  other_quote: string;
+  terms: string[];
 };
 
 export type AISpecificationSection = {

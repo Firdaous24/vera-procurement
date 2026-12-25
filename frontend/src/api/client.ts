@@ -27,6 +27,7 @@ import type {
   QueryValue,
   ProcurementDraft,
   ProcurementSessionResult,
+  RequirementRemark,
   TenderActionAcknowledgeRequest,
   TenderActionAuditTimeline,
   TenderActionAssignRequest,
@@ -149,6 +150,8 @@ export const evaApi = {
   getProcurementDrafts: () => get<{ drafts: ProcurementDraft[] }>("/procurement/drafts"),
   getProcurementSession: (sessionId: string) =>
     get<ProcurementSessionResult["session"]>(`/procurement/sessions/${encodeURIComponent(sessionId)}`),
+  getRequirementRemarks: (sessionId: string) =>
+    get<{ remarks: RequirementRemark[] }>(`/procurement/sessions/${encodeURIComponent(sessionId)}/remarks`),
   updateProcurementAnswers: (
     sessionId: string,
     body: {
