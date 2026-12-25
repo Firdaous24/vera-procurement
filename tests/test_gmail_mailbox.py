@@ -3034,7 +3034,7 @@ class GmailMailboxTests(unittest.TestCase):
             "Supplier response evaluation and scoring are not implemented",
             "technical completeness evidence",
         ]
-        for path in (Path("README.md"), Path("docs/gmail_oauth_integration.md")):
+        for path in (Path("docs/technical_reference.md"), Path("docs/gmail_oauth_integration.md")):
             text = path.read_text(encoding="utf-8")
             lowered = text.lower()
             with self.subTest(path=str(path)):
@@ -4082,7 +4082,7 @@ class GmailMailboxTests(unittest.TestCase):
         app.dependency_overrides.clear()
 
     def test_gmail_supplier_comparison_documentation_is_current(self) -> None:
-        readme = Path("README.md").read_text(encoding="utf-8")
+        readme = Path("docs/technical_reference.md").read_text(encoding="utf-8")
         gmail_doc = Path("docs/gmail_oauth_integration.md").read_text(encoding="utf-8")
 
         self.assertNotIn("Supplier comparison is not implemented for Gmail evaluations.", readme)
@@ -4692,7 +4692,7 @@ class GmailMailboxTests(unittest.TestCase):
         app.dependency_overrides.clear()
 
     def test_gmail_award_recommendation_documentation_is_current(self) -> None:
-        readme = Path("README.md").read_text(encoding="utf-8")
+        readme = Path("docs/technical_reference.md").read_text(encoding="utf-8")
         gmail_doc = Path("docs/gmail_oauth_integration.md").read_text(encoding="utf-8")
 
         self.assertNotIn("Award recommendation is not implemented for Gmail evaluations.", readme)
@@ -5743,7 +5743,7 @@ class GmailMailboxTests(unittest.TestCase):
         app.dependency_overrides.clear()
 
     def test_gmail_inbox_processing_documentation_is_current(self) -> None:
-        readme = Path("README.md").read_text(encoding="utf-8")
+        readme = Path("docs/technical_reference.md").read_text(encoding="utf-8")
         gmail_doc = Path("docs/gmail_oauth_integration.md").read_text(encoding="utf-8")
 
         self.assertIn("manual deterministic Gmail inbox processing", readme)
