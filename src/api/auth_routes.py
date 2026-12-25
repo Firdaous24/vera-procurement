@@ -29,6 +29,7 @@ from src.auth.models import AuthenticatedPrincipal, UserAccount
 from src.auth.permissions import Permission
 from src.auth.repository import DuplicateUserError, LastAdministratorError
 
+from .routes import ALIGN_ACTIONS
 from .schemas import EVAAPIResponse
 
 
@@ -148,7 +149,10 @@ def list_users(
     )
 
 
-@auth_router.post("/users", response_model=EVAAPIResponse)
+# An account opened or closed changes who can be given the waiting actions.
+@auth_router.post(
+    "/users", response_model=EVAAPIResponse, dependencies=[ALIGN_ACTIONS]
+)
 def create_user(
     payload: UserCreatePayload,
     principal: AuthenticatedPrincipal = Depends(_admin),
@@ -172,7 +176,11 @@ def create_user(
     )
 
 
-@auth_router.post("/users/{user_id}", response_model=EVAAPIResponse)
+@auth_router.post(
+    "/users/{user_id}",
+    response_model=EVAAPIResponse,
+    dependencies=[ALIGN_ACTIONS],
+)
 def update_user(
     user_id: str,
     payload: UserUpdatePayload,

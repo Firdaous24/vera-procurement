@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from .models import TenderActionPriority, TenderActionRecord, TenderActionType
+from .action_assignment import AUTOMATIC, VALIDATOR_ACTIONS
+from .models import TenderActionPriority, TenderActionRecord
 from .overview_service import OPEN_STATES, ActionRepository, parse_moment, plain_text
 from .registry_service import TenderRegistryService
 from .sla_service import TenderSLAService
@@ -16,10 +17,8 @@ ActionScope = Literal["mine", "team"]
 ActionView = Literal["todo", "done", "all"]
 ActionDue = Literal["late", "week"]
 
-# Actions a validator handles. The others belong to the buyer who follows the tender.
-VALIDATOR_ACTIONS = frozenset(
-    {TenderActionType.REVIEW_VALIDATION, TenderActionType.RECORD_FINAL_DECISION}
-)
+# A reminder comes the day before the due date, and stays until the action is done.
+REMINDER_WINDOW = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -94,6 +93,35 @@ class TenderActionOverviewService:
             },
         }
 
+    def reminders(self, reader: ActionReader) -> dict[str, Any]:
+        """Return what this person must do within a day or is late, the oldest first.
+
+        Calculated at each reading: a reminder is never missing nor out of date.
+        """
+
+        limit = self._clock() + REMINDER_WINDOW
+        found = [
+            row
+            for row in self._rows(reader, self._accounts())
+            if row["mine"]
+            and row["open"]
+            and row["due_at"] is not None
+            and parse_moment(row["due_at"]) <= limit
+        ]
+        return {
+            "reminders": [
+                {
+                    key: row[key]
+                    for key in (
+                        "action_id", "action_type", "tender_reference", "title",
+                        "validation_id", "due_at", "late",
+                    )
+                }
+                for row in found
+            ],
+            "late_count": sum(row["late"] for row in found),
+        }  # fmt: skip
+
     def _rows(self, reader: ActionReader, accounts: list[Any]) -> list[dict[str, Any]]:
         now = self._clock()
         records = self._actions.list(limit=self._actions.count(), offset=0)
@@ -126,6 +154,7 @@ class TenderActionOverviewService:
                     if record.assigned_to
                     else None,
                     "assigned_role": record.assigned_role,
+                    "assigned_automatically": bool(record.metadata.get(AUTOMATIC)),
                     "validation_id": record.validation_id,
                     "resolution_note": record.resolution_note,
                     "created_at": record.created_at,

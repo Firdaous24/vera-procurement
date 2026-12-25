@@ -263,6 +263,7 @@ def _action(
         reason=reason,
         created_at=item.created_at,
         updated_at=item.updated_at,
+        owner_user_id=item.owner_user_id,
     )
 
 

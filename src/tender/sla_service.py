@@ -12,7 +12,6 @@ from .action_due_dates import (
     is_closed_action,
     normalize_datetime,
     parse_due_at,
-    record_due_at,
 )
 from .models import (
     TenderActionPriority,
@@ -499,7 +498,8 @@ def _status(
 
 
 def _action_due_at(action: TenderActionRecord, policy: TenderSLAPolicy) -> datetime:
-    explicit_due_at = record_due_at(action)
+    # Only a date given by hand: the calculated one is kept beside it for reading.
+    explicit_due_at = parse_due_at(action.metadata.get("due_at"))
     if explicit_due_at is not None:
         return explicit_due_at
     return _opened_at(action) + timedelta(hours=policy.target_hours)

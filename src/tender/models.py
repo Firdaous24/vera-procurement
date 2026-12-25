@@ -204,6 +204,8 @@ class TenderActionItem:
     reason: str
     created_at: str | None
     updated_at: str | None
+    # The buyer who follows the tender.
+    owner_user_id: str | None = None
 
 
 @dataclass(frozen=True)

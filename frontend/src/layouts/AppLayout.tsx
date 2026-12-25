@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuthSession } from "../auth/AuthContext";
 import { HeaderSlot } from "../design/headerSlot";
@@ -9,6 +9,8 @@ import { Toast } from "../design/Toast";
 import { showMessage } from "../design/toastStore";
 import { texts } from "../texts";
 import { menuFor } from "./menu";
+import { Popover } from "./Popover";
+import { Reminders } from "./Reminders";
 
 const t = texts.menu;
 
@@ -86,6 +88,7 @@ export function AppLayout() {
             ) : null}
           </nav>
           <div ref={setSlot} className="slot" />
+          <Reminders />
           <button
             type="button"
             className="round"
@@ -122,63 +125,5 @@ export function AppLayout() {
         <Toast />
       </div>
     </HeaderSlot.Provider>
-  );
-}
-
-/** A button that unfolds a short list. Escape, a choice or a click elsewhere closes it. */
-function Popover({
-  label,
-  className,
-  here = false,
-  children
-}: {
-  label: ReactNode;
-  className: string;
-  here?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPress = (event: MouseEvent) => {
-      if (event.target instanceof Node && !box.current?.contains(event.target)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("mousedown", onPress);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPress);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div
-      className="pop"
-      ref={box}
-      onBlur={(event) => {
-        if (event.relatedTarget && !box.current?.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
-      <button
-        ref={button}
-        type="button"
-        className={here ? `${className} here` : className}
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {label}
-      </button>
-      <div className={open ? "popover open" : "popover"} onClick={() => setOpen(false)}>
-        {children}
-      </div>
-    </div>
   );
 }

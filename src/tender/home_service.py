@@ -72,7 +72,9 @@ class HomeService:
             else None
         )
         connections = read("connections", self._connections) if reader.is_admin else None
-        accounts = read("accounts", self._accounts) if reader.is_admin else None
+        accounts = (
+            read("accounts", self._accounts) if reader.is_admin or decisions is not None else None
+        )
         done = read(
             "done", lambda: self._facts.done_since(reader.user_id, _iso(day_start))
         )
@@ -87,7 +89,7 @@ class HomeService:
             tasks += _connection_tasks(connections or [])
             tasks += self._access_tasks(accounts or [])
         if decisions is not None:
-            tasks += _decision_tasks(decisions, rows or [])
+            tasks += _decision_tasks(decisions, rows or [], reader, accounts or [])
         if reader.can_buy:
             tasks += _buyer_tasks(rows or [], reader)
         tasks.sort(key=_task_order)
@@ -171,6 +173,7 @@ def _task(kind: str, identifier: str, **values: Any) -> dict[str, Any]:
         "due_at": None,
         "late": False,
         "since": None,
+        "given_to": None,
         **values,
     }
 
@@ -184,8 +187,16 @@ def _connection_tasks(connections: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def _decision_tasks(
-    decisions: list[dict[str, Any]], rows: list[DossierRow]
+    decisions: list[dict[str, Any]],
+    rows: list[DossierRow],
+    reader: HomeReader,
+    accounts: list[Any],
 ) -> list[dict[str, Any]]:
+    people = {
+        name: account.display_name
+        for account in accounts
+        for name in (account.user_id, account.email)
+    }
     by_reference = {row.item.tender_reference: row for row in rows}
     tasks = []
     for item in decisions:
@@ -196,6 +207,7 @@ def _decision_tasks(
             if row and row.action and row.action.validation_id == item["validation_id"]
             else None
         )
+        given_to = timed.action.assigned_to if timed and timed.action else None
         kind = "record_award" if item["step"] == "award" else f"decide_{item['kind']}"
         tasks.append(
             _task(
@@ -207,6 +219,8 @@ def _decision_tasks(
                 due_at=timed.due_at if timed else None,
                 late=timed.late if timed else False,
                 since=item["requested_at"],
+                # Any validator may still decide: the person named could be away.
+                given_to=None if given_to in reader.names else people.get(given_to or ""),
             )
         )
     return tasks
@@ -236,10 +250,10 @@ def _is_mine(row: DossierRow, reader: HomeReader) -> bool:
     return row.action is not None and row.action.assigned_to in reader.names
 
 
-def _task_order(task: dict[str, Any]) -> tuple[bool, str, str]:
-    """Nearest due date first. Without one, what has waited the longest."""
+def _task_order(task: dict[str, Any]) -> tuple[bool, bool, str, str]:
+    """What is given to this person, nearest due date first, then what waited the longest."""
 
-    return (task["due_at"] is None, task["due_at"] or "", task["since"] or "")
+    return (task["given_to"] is not None, task["due_at"] is None, task["due_at"] or "", task["since"] or "")
 
 
 def _upcoming(rows: list[DossierRow]) -> list[dict[str, Any]]:

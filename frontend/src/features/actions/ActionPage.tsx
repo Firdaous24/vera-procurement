@@ -166,7 +166,10 @@ function Detail({ action, data, onDone }: { action: ActionItem; data: Data; onDo
               {action.title ?? texts.registry.untitled}, {action.tender_reference}
             </dd>
             <dt>{t.facts.assignee}</dt>
-            <dd>{assigneeOf(action)}</dd>
+            <dd>
+              {assigneeOf(action)}
+              {action.assigned_automatically ? <div className="quiet">{t.automatic}</div> : null}
+            </dd>
             <dt>{t.facts.priority}</dt>
             <dd>{t.priorities[action.priority]}</dd>
             <dt>{t.facts.due}</dt>

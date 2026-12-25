@@ -270,6 +270,7 @@ export type ActionItem = {
   assigned_to: string | null;
   assigned_name: string | null;
   assigned_role: string | null;
+  assigned_automatically?: boolean;
   validation_id: string | null;
   resolution_note: string;
   created_at: string;
@@ -280,6 +281,12 @@ export type ActionItem = {
   escalation_level: number;
   mine: boolean;
 };
+
+/** An action of the reader, late or due within a day. */
+export type Reminder = Pick<
+  ActionItem,
+  "action_id" | "action_type" | "tender_reference" | "title" | "validation_id" | "late"
+> & { due_at: string };
 
 export type ActionList = {
   actions: ActionItem[];
@@ -737,6 +744,8 @@ export type HomeTask = {
   due_at: string | null;
   late: boolean;
   since: string | null;
+  /** The other person this decision was given to. The reader may still decide. */
+  given_to?: string | null;
 };
 
 export type ConnectionState = {

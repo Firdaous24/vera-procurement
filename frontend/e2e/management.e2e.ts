@@ -22,6 +22,16 @@ test("une action est prise en charge, attribuée, puis racontée dans le journal
   await page.getByRole("link", { name: "Toutes les actions" }).click();
   await expect(page).toHaveURL(new RegExp(`recherche=${reference}`));
 
+  // The colleague is reminded on every page: a decision is expected within a day.
+  const colleague = await Person.signIn(browser, "collegue");
+  await colleague.page.goto("/admin/tenders");
+  await colleague.page.getByRole("button", { name: /^Rappels : \d/ }).click();
+  await colleague.page.setViewportSize({ width: 390, height: 844 });
+  const list = (await colleague.page.locator(".popover.open").boundingBox())!;
+  expect([list.x >= 0, list.x + list.width <= 390]).toEqual([true, true]);
+  await colleague.page.locator(".reminders").getByRole("link").first().click();
+  await expect(colleague.page.getByRole("heading", { name: "Donner une décision" })).toBeVisible();
+
   await page.goto(`/admin/audit?dossier=${reference}`);
   await expect(page.getByRole("heading", { name: "Journal" })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: /acheteur/i }).first()).toBeVisible();

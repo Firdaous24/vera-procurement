@@ -27,6 +27,7 @@ import type {
   QueryValue,
   ProcurementDraft,
   ProcurementSessionResult,
+  Reminder,
   RequirementRemark,
   TenderActionAcknowledgeRequest,
   TenderActionAuditTimeline,
@@ -140,6 +141,7 @@ export const evaApi = {
   },
   getDossiers: (params: Record<string, QueryValue>) => get<DossierList>("/tenders/overview", params),
   exportDossiers: (params: Record<string, QueryValue>) => getFile("/tenders/export.csv", params),
+  getReminders: () => get<{ reminders: Reminder[]; late_count: number }>("/tenders/actions/reminders"),
   getActions: (params: Record<string, QueryValue>) => get<ActionList>("/tenders/actions/overview", params),
   /** The browser goes there by itself: Google needs a real page. */
   gmailConsentAddress: `${baseUrl}/integrations/gmail/oauth/authorize`,

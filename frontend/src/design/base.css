@@ -236,6 +236,42 @@ body {
   & .popover :is(a, button):hover {
     background: var(--hollow);
   }
+  & .reminders-button {
+    position: relative;
+  }
+  & .reminders-button b {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 22px;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: var(--mark);
+    color: var(--on-mark);
+    font-size: 0.8125rem;
+    line-height: 22px;
+    text-align: center;
+  }
+  & .reminders {
+    display: grid;
+    width: min(400px, calc(100vw - 48px));
+    max-height: min(70vh, 520px);
+    overflow: auto;
+  }
+  & .reminders a {
+    justify-content: space-between;
+    padding: 8px 16px;
+    white-space: normal;
+  }
+  & .reminders a .tag {
+    flex: none;
+  }
+  & .reminders small {
+    display: block;
+    color: var(--soft-ink);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
   & .popover p {
     padding: 8px 16px;
     color: var(--soft-ink);
@@ -1240,6 +1276,16 @@ body {
     }
   }
   @media (max-width: 900px) {
+    /* The bell is not at the edge: its list takes the width of the header instead. */
+    & .pop:has(.reminders-button) {
+      position: static;
+    }
+    & .pop:has(.reminders-button) .popover {
+      inset-inline: 16px;
+    }
+    & .reminders {
+      width: auto;
+    }
     &.top {
       padding: 6px 16px 0;
       gap: 8px;

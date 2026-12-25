@@ -34,6 +34,16 @@ export const texts = {
     connections: "Connexions",
     journal: "Journal"
   },
+  reminders: {
+    button: (count: number, late: number) =>
+      count ? `Rappels : ${count}${late ? `, dont ${late} en retard` : ""}` : "Rappels : aucun",
+    unavailable: "Rappels indisponibles",
+    title: "Vos rappels",
+    none: "Rien n'arrive à échéance dans les 24 heures.",
+    unreachable: "Je n'arrive pas à lire vos rappels. Je réessaie dans quelques minutes.",
+    more: (count: number) => (count > 1 ? `Et ${count} autres, dans vos actions` : "Et un autre, dans vos actions"),
+    added: (label: string, reference: string) => `Nouveau rappel : ${label.toLowerCase()}, ${reference}`
+  },
   roles: { buyer: "Acheteur", validator: "Validateur", admin: "Administrateur" },
   save: { saving: "Enregistrement…", saved: "Enregistré", failed: "Enregistrement impossible", refused: (status: number) => `Le serveur a refusé la demande (${status}).` },
   login: {
@@ -194,7 +204,8 @@ export const texts = {
   },
   task: {
     untitled: "Dossier sans titre",
-    waitingSince: (date: string) => `En attente depuis le ${date}.`
+    waitingSince: (date: string) => `En attente depuis le ${date}.`,
+    givenTo: (name: string) => `Confiée à ${name}.`
   },
   /** For each kind of task: what to do, why, and the button. */
   tasks: {
@@ -709,6 +720,7 @@ export const texts = {
     steps: ["Créée", "Prise en compte", "Commencée", "Terminée"],
     stepsLabel: "Étapes de l'action",
     nobody: "Personne en particulier",
+    automatic: "Attribuée automatiquement",
     role: (name: string) => `Tous : ${name.toLowerCase()}s`,
     clear: "Effacer les filtres",
     noMatch: "Aucune action ne correspond",

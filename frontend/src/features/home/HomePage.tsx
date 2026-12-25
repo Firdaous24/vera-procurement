@@ -172,6 +172,7 @@ function TaskNow({
       detail={
         <>
           <strong>{view.subject}.</strong> {view.reason}
+          {task.given_to ? ` ${texts.task.givenTo(task.given_to)}` : null}
         </>
       }
       tag={task.due_at ? <DueTag {...task} /> : null}
@@ -340,6 +341,7 @@ function Day({
                   <p className="body quiet">
                     <span>
                       {view.title} {task.tender_reference ? <small>{task.tender_reference}</small> : null}
+                      {task.given_to ? <> {texts.task.givenTo(task.given_to)}</> : null}
                     </span>
                   </p>
                 </li>

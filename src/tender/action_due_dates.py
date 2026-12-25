@@ -25,9 +25,11 @@ def parse_due_at(value: Any) -> datetime | None:
 
 
 def record_due_at(record: TenderActionRecord) -> datetime | None:
-    """Return the parsed due date from action metadata when present."""
+    """Return the date given by hand, or else the one its priority gives."""
 
-    return parse_due_at(record.metadata.get("due_at"))
+    return parse_due_at(record.metadata.get("due_at")) or parse_due_at(
+        record.metadata.get("sla_due_at")
+    )
 
 
 def normalize_datetime(value: datetime) -> datetime:

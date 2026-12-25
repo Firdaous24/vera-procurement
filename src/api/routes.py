@@ -6,6 +6,7 @@ import logging
 import os
 import uuid
 import base64
+import inspect
 import urllib.parse
 from urllib.parse import urlsplit
 from collections.abc import Iterable, Iterator
@@ -211,6 +212,7 @@ from src.supplier_pipeline import (
 from src.supplier_response import SupplierResponseExtractionService
 from src.persistence.offer_score_repository import SQLiteOfferScoreRepository
 from src.procurement.requirement_checks import check_requirements
+from src.tender.action_assignment import ActionAssigner
 from src.tender import (
     InvalidTenderReferenceError,
     TenderActionPriority,
@@ -1017,6 +1019,7 @@ def get_tender_action_management_service() -> TenderActionManagementService:
         SQLiteTenderActionRepository(get_eva_database()),
         get_tender_action_audit_service(),
         get_tender_sla_service(),
+        ActionAssigner(lambda: get_account_service().list_users()),
     )
 
 
@@ -1028,6 +1031,14 @@ def align_actions_after(
 
     yield
     _align_actions(service, principal)
+
+
+# Before the answer leaves: the next page must already find the actions up to date.
+# Recent versions of FastAPI would otherwise do it afterwards; older ones have no choice to make.
+ALIGN_ACTIONS = Depends(
+    align_actions_after,
+    **({"scope": "function"} if "scope" in inspect.signature(Depends).parameters else {}),
+)
 
 
 @lru_cache(maxsize=1)
@@ -1397,7 +1408,7 @@ def run_eva(
 @router.post(
     "/eva/workflows",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(align_actions_after)],
+    dependencies=[ALIGN_ACTIONS],
 )
 def start_central_eva_workflow(
     request: EVACentralWorkflowStartRequest,
@@ -1440,7 +1451,7 @@ def get_central_eva_workflow(
 @router.post(
     "/eva/workflows/{workflow_id}/resume",
     response_model=EVAAPIResponse,
-    dependencies=[Depends(align_actions_after)],
+    dependencies=[ALIGN_ACTIONS],
 )
 def resume_central_eva_workflow(
     workflow_id: str,
@@ -1878,7 +1889,7 @@ def generate_procurement_session_ai_specification(
     dependencies=[
         Depends(require_permission(Permission.ASSISTANT_USE)),
         Depends(require_session_owner),
-        Depends(align_actions_after),
+        ALIGN_ACTIONS,
     ],
 )
 def start_procurement_session_ai_generation_job(
@@ -2073,7 +2084,7 @@ def get_procurement_session_ai_specification(
     dependencies=[
         Depends(require_permission(Permission.ASSISTANT_USE)),
         Depends(require_session_owner),
-        Depends(align_actions_after),
+        ALIGN_ACTIONS,
     ],
 )
 def revise_procurement_session_ai_specification(
@@ -2111,7 +2122,7 @@ def revise_procurement_session_ai_specification(
     response_model=EVAAPIResponse,
     dependencies=[
         Depends(require_permission(Permission.VALIDATION_REQUEST)),
-        Depends(align_actions_after),
+        ALIGN_ACTIONS,
     ],
 )
 def submit_procurement_session_ai_specification(
@@ -2162,7 +2173,7 @@ def submit_procurement_session_ai_specification(
     response_model=EVAAPIResponse,
     dependencies=[
         Depends(require_permission(Permission.VALIDATION_DECIDE)),
-        Depends(align_actions_after),
+        ALIGN_ACTIONS,
     ],
 )
 def approve_procurement_session_ai_specification(
@@ -5165,6 +5176,26 @@ def list_dossiers(
     )
 
 
+def _action_reader(principal: AuthenticatedPrincipal) -> ActionReader:
+    return ActionReader(
+        user_id=principal.user_id,
+        names=frozenset(
+            name for name in (principal.user_id, principal.email, principal.username) if name
+        ),
+        roles=frozenset(role.value for role in principal.roles),
+    )
+
+
+@router.get("/tenders/actions/reminders", response_model=EVAAPIResponse)
+def list_my_reminders(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    actions: TenderActionOverviewService = Depends(get_tender_action_overview_service),
+) -> EVAAPIResponse:
+    """Remind the signed-in person of what is due within a day, or late. Nothing is sent."""
+
+    return EVAAPIResponse(status="ok", data=actions.reminders(_action_reader(principal)))
+
+
 @router.get("/tenders/actions/overview", response_model=EVAAPIResponse)
 def list_actions_overview(
     scope: ActionScope = Query(default="mine"),
@@ -5180,13 +5211,7 @@ def list_actions_overview(
 ) -> EVAAPIResponse:
     """List the actions of the signed-in person, or of the team."""
 
-    reader = ActionReader(
-        user_id=principal.user_id,
-        names=frozenset(
-            name for name in (principal.user_id, principal.email, principal.username) if name
-        ),
-        roles=frozenset(role.value for role in principal.roles),
-    )
+    reader = _action_reader(principal)
     filters = ActionFilters(scope, view, search, priority, due, action_id)
     return EVAAPIResponse(
         status="ok", data=actions.list_page(reader, filters, limit=limit, offset=offset)
