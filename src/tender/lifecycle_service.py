@@ -251,6 +251,12 @@ def _resolve_status(
     warnings: list[str],
     facts: TenderFacts,
 ) -> TenderLifecycleStatus:
+    # An award or a cancellation ends the tender, whatever a later run does.
+    if final_decision is not None and final_decision.decision_status in {
+        AwardDecisionStatus.AWARDED,
+        AwardDecisionStatus.CANCELLED,
+    }:
+        return _status_from_final_decision(final_decision)
     has_offers = facts.offer_count > 0 or facts.supplier_validation_id is not None
     if latest_run.status is SupplierPipelineRunStatus.FAILED:
         return TenderLifecycleStatus.FAILED

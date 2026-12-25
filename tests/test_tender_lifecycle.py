@@ -220,6 +220,49 @@ class TenderLifecycleServiceTests(unittest.TestCase):
 
         self.assertEqual(summary.lifecycle_status, TenderLifecycleStatus.CANCELLED)
 
+    def test_a_later_run_does_not_hide_an_award(self) -> None:
+        self._create_final_decision(AwardDecisionStatus.AWARDED)
+        decided = self.service.get_lifecycle_summary("RFP-2026-IT").final_decision_id
+        for run_id, status, day in (
+            ("PIPE-STARTED", SupplierPipelineRunStatus.STARTED, "2027-07-14"),
+            ("PIPE-FAILED", SupplierPipelineRunStatus.FAILED, "2027-07-15"),
+        ):
+            with self.subTest(status=status):
+                self.pipeline_repository.save_run(
+                    _pipeline_run(run_id, status=status, updated_at=f"{day}T00:00:00+00:00")
+                )
+                summary = self.service.get_lifecycle_summary("RFP-2026-IT")
+                self.assertEqual(summary.latest_pipeline_run_id, run_id)
+                self.assertEqual(summary.lifecycle_status, TenderLifecycleStatus.AWARDED)
+                self.assertEqual(summary.final_decision_id, decided)
+                self.assertEqual(summary.selected_supplier_name, "Acme Cloud")
+                self.assertIn(
+                    "final_decision_linked_to_non_latest_pipeline_run", summary.warnings
+                )
+        self.assertEqual(
+            self.registry_service.list_tenders(
+                lifecycle_status=TenderLifecycleStatus.AWARDED
+            ).total, 1
+        )
+
+    def test_a_relaunched_tender_shows_its_new_run(self) -> None:
+        self._create_final_decision(
+            AwardDecisionStatus.TENDER_RELAUNCHED,
+            selected_supplier_name=None,
+            selected_supplier_email=None,
+        )
+        self.pipeline_repository.save_run(
+            _pipeline_run(
+                "PIPE-NEW",
+                status=SupplierPipelineRunStatus.STARTED,
+                updated_at="2027-07-14T00:00:00+00:00",
+            )
+        )
+
+        summary = self.service.get_lifecycle_summary("RFP-2026-IT")
+
+        self.assertEqual(summary.lifecycle_status, TenderLifecycleStatus.INTAKE_STARTED)
+
     def test_failed_pipeline_status(self) -> None:
         self.pipeline_repository.save_run(
             _pipeline_run("PIPE-001", status=SupplierPipelineRunStatus.FAILED)
