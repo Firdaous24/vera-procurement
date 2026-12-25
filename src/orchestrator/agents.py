@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from src.ai_brain.models import AISpecificationRunStatus
 from src.procurement.models import ProcurementSessionStatus
 from src.supplier_pipeline import (
     SupplierPipelineEvent,
     SupplierPipelineRun,
     SupplierPipelineRunStatus,
 )
-from src.validation import ValidationRequest, ValidationService
+from src.validation import (
+    ValidationRecord,
+    ValidationRecordNotFoundError,
+    ValidationRequest,
+    ValidationService,
+)
 
 from .shared_state import EVASharedState, EVAWorkflowStatus
 
@@ -152,7 +159,11 @@ class SpecificationDraftingAgent:
             if self._specification_repository is not None
             else None
         )
-        if existing is None:
+        # An unfinished document keeps its written sections: only the others are written.
+        if existing is None or existing.status in {
+            AISpecificationRunStatus.FAILED,
+            AISpecificationRunStatus.IN_PROGRESS,
+        }:
             self._specification_service.generate_specification(
                 session,
                 generation_id=generation_id,
@@ -201,7 +212,8 @@ class TenderSupportAgent:
             self._tender_repository.count_runs(tender_reference=state.tender_reference)
             > 0
         )
-        if not tender_exists and state.procurement_project_id and state.specification_document_id:
+        generated = state.procurement_project_id and state.specification_document_id
+        if generated and (not tender_exists or self._is_partly_saved(state)):
             self._persist_generated_tender(state)
             tender_exists = (
                 self._tender_repository.count_runs(tender_reference=state.tender_reference)
@@ -214,6 +226,15 @@ class TenderSupportAgent:
                 warnings=_add_once(state.warnings, "Tender reference is not present in the Tender Registry."),
             )
         return state
+
+    def _is_partly_saved(self, state: EVASharedState) -> bool:
+        """Say whether a stop left the tender of this workflow without its events."""
+
+        run_id = _generated_tender_pipeline_run_id(state)
+        return (
+            self._tender_repository.get_run(run_id) is not None
+            and len(self._tender_repository.get_events(run_id)) < 2
+        )
 
     def _persist_generated_tender(self, state: EVASharedState) -> None:
         session = (
@@ -251,6 +272,8 @@ class TenderSupportAgent:
         )
         if existing is None:
             self._tender_repository.save_run(run)
+        saved = {event.sequence for event in self._tender_repository.get_events(pipeline_run_id)}
+        if 1 not in saved:
             self._event(
                 pipeline_run_id,
                 1,
@@ -267,6 +290,7 @@ class TenderSupportAgent:
                     },
                 },
             )
+        if 2 not in saved:
             self._event(
                 pipeline_run_id,
                 2,
@@ -276,8 +300,8 @@ class TenderSupportAgent:
                     "specification": _specification_snapshot(specification),
                 },
             )
-            if self._action_service is not None:
-                self._action_service.sync_generated_actions()
+        if len(saved) < 2 and self._action_service is not None:
+            self._action_service.sync_generated_actions()
 
     def _event(
         self,
@@ -545,8 +569,23 @@ class HumanValidationAgent:
             return state
         if state.human_validation_id or self._validation_service is None:
             return replace(state, status=EVAWorkflowStatus.AWAITING_AWARD_VALIDATION)
+        # The same workflow always has the same request, even if a stop came before
+        # its number could be stored.
+        validation_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"eva-workflow:{state.workflow_id}"))
+        try:
+            record = self._validation_service.get_validation_record(validation_id)
+        except ValidationRecordNotFoundError:
+            record = self._create_record(state, validation_id)
+        return replace(
+            state,
+            human_validation_id=record.validation_id,
+            human_validation_status=record.status.value,
+            status=EVAWorkflowStatus.AWAITING_AWARD_VALIDATION,
+        )
+
+    def _create_record(self, state: EVASharedState, validation_id: str) -> ValidationRecord:
         target_id = state.recommendation_id or state.comparison_id or state.tender_reference or state.workflow_id
-        record = self._validation_service.create_validation_record(
+        return self._validation_service.create_validation_record(
             ValidationRequest(
                 target_id=target_id,
                 validation_type="eva_central_orchestration_checkpoint",
@@ -558,13 +597,8 @@ class HumanValidationAgent:
                     "recommendation_id": state.recommendation_id,
                     "requested_by_user_id": state.metadata.get("started_by_user_id"),
                 },
-            )
-        )
-        return replace(
-            state,
-            human_validation_id=record.validation_id,
-            human_validation_status=record.status.value,
-            status=EVAWorkflowStatus.AWAITING_AWARD_VALIDATION,
+            ),
+            validation_id=validation_id,
         )
 
 

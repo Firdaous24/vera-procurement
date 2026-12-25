@@ -2,6 +2,7 @@ import gc
 import tempfile
 import unittest
 from dataclasses import replace
+from unittest.mock import patch
 
 from tests.test_api import make_response
 
@@ -17,7 +18,9 @@ from src.orchestrator import (
     CentralEVAOrchestrator,
     EVAOrchestrator,
     EVASharedState,
+    EVAWorkflowBusyError,
     EVAWorkflowStage,
+    EVAWorkflowStageError,
     EVAWorkflowStatus,
     OrchestrationEvent,
     OrchestrationOperation,
@@ -977,6 +980,190 @@ class CentralEVAOrchestratorTests(unittest.TestCase):
         self.assertEqual(resumed.evaluation_ids, state.evaluation_ids)
         self.assertEqual(resumed.comparison_id, state.comparison_id)
         self.assertEqual(resumed.recommendation_id, state.recommendation_id)
+
+    # A workflow goes on after a stop, a failure or a missing piece.
+
+    def _stages(self, workflow_id: str, status: str) -> list[str]:
+        return [
+            event.stage
+            for event in self.repository.get_events(workflow_id)
+            if event.status == status
+        ]
+
+    def _orchestrator(self, **agents) -> CentralEVAOrchestrator:
+        return CentralEVAOrchestrator(
+            repository=self.repository,
+            validation_service=self.validation_service,
+            agents={
+                **orchestrator_agents_for_test(),
+                **{EVAWorkflowStage[name.upper()]: agent for name, agent in agents.items()},
+            },
+        )
+
+    def test_a_matrix_added_later_lets_the_workflow_go_on(self) -> None:
+        evaluation = CountingAgent("supplier_evaluation_agent", evaluation_ids=["E1", "E2"])
+        orchestrator = self._orchestrator(
+            human_validation=HumanValidationAgent(self.validation_service)
+        )
+        state = orchestrator.start(tender_reference="RFP-CENTRAL")
+        self.assertEqual(state.status, EVAWorkflowStatus.AWAITING_EVALUATION_MATRIX)
+        self.assertEqual(
+            orchestrator.resume(state.workflow_id).status,
+            EVAWorkflowStatus.AWAITING_EVALUATION_MATRIX,
+        )
+
+        orchestrator.agents[EVAWorkflowStage.SUPPLIER_EVALUATION] = evaluation
+        resumed = orchestrator.resume(
+            state.workflow_id, updates={"metadata": {"evaluation_matrix": {"matrix_id": "m1"}}}
+        )
+
+        self.assertEqual(evaluation.calls, 1)
+        self.assertEqual(resumed.status, EVAWorkflowStatus.AWAITING_AWARD_VALIDATION)
+        self.assertEqual(self._stages(state.workflow_id, "completed").count("need_analysis"), 1)
+
+    def test_a_failed_stage_is_tried_again_without_the_earlier_ones(self) -> None:
+        class FailsOnce(CountingAgent):
+            def execute(self, state):
+                state = super().execute(state)
+                if self.calls == 1:
+                    raise ConnectionError("secret address")
+                return state
+
+        intake = CountingAgent("mailbox_intake_agent")
+        extraction = FailsOnce("supplier_response_extraction_agent")
+        orchestrator = self._orchestrator(
+            mailbox_intake=intake, supplier_response_extraction=extraction
+        )
+
+        with self.assertRaises(EVAWorkflowStageError) as raised:
+            orchestrator.start(tender_reference="RFP-CENTRAL")
+        failed = orchestrator.get_state(raised.exception.workflow_id)
+        self.assertEqual(failed.status, EVAWorkflowStatus.FAILED)
+        self.assertEqual(failed.errors, ["ConnectionError"])
+
+        resumed = orchestrator.resume(failed.workflow_id)
+
+        self.assertEqual(resumed.status, EVAWorkflowStatus.AWAITING_EVALUATION_MATRIX)
+        self.assertEqual(resumed.errors, [])
+        self.assertEqual((intake.calls, extraction.calls), (1, 2))
+        self.assertEqual(
+            self._stages(failed.workflow_id, "failed"), ["supplier_response_extraction"]
+        )
+
+    def test_a_blocked_recommendation_reads_the_offers_again(self) -> None:
+        orchestrator = self._orchestrator(
+            human_validation=HumanValidationAgent(self.validation_service)
+        )
+        state = orchestrator.start(
+            tender_reference="RFP-CENTRAL", metadata={"evaluation_matrix": {"matrix_id": "m1"}}
+        )
+        self.assertEqual(state.status, EVAWorkflowStatus.BLOCKED)
+
+        orchestrator.agents[EVAWorkflowStage.SUPPLIER_EVALUATION] = CountingAgent(
+            "supplier_evaluation_agent", evaluation_ids=["E1", "E2"]
+        )
+        resumed = orchestrator.resume(state.workflow_id)
+
+        self.assertEqual(resumed.status, EVAWorkflowStatus.AWAITING_AWARD_VALIDATION)
+        self.assertEqual(resumed.warnings, [])
+
+    def test_only_a_workflow_that_was_running_is_marked_interrupted(self) -> None:
+        class ServerStops(BaseException):
+            pass
+
+        class Stops(CountingAgent):
+            def execute(self, state):
+                raise ServerStops
+
+        intake = CountingAgent("mailbox_intake_agent")
+        orchestrator = self._orchestrator(
+            mailbox_intake=intake, supplier_response_extraction=Stops("x")
+        )
+        with self.assertRaises(ServerStops):
+            orchestrator.start(tender_reference="RFP-RUNNING")
+        with self.assertRaises(ServerStops):
+            self._orchestrator(need_analysis=Stops("x")).start(tender_reference="RFP-FIRST")
+        waiting = orchestrator.start(tender_reference="RFP-NEW", run_until_checkpoint=False)
+        ids = {item.tender_reference: item.workflow_id for item in self.repository.list_states()}
+
+        restarted = self._orchestrator(mailbox_intake=intake)
+        self.assertEqual(restarted.interrupt_running_workflows(), 2)
+        self.assertEqual(restarted.interrupt_running_workflows(), 0)
+
+        self.assertEqual(
+            {item.workflow_id for item in self.repository.list_states(status="interrupted")},
+            {ids["RFP-RUNNING"], ids["RFP-FIRST"]},
+        )
+        self.assertEqual(
+            restarted.get_state(waiting.workflow_id).status, EVAWorkflowStatus.STARTED
+        )
+        for reference in ("RFP-RUNNING", "RFP-FIRST"):
+            self.assertEqual(
+                restarted.resume(ids[reference]).status,
+                EVAWorkflowStatus.AWAITING_EVALUATION_MATRIX,
+            )
+        # Once for the first workflow, before the stop; once for the second.
+        self.assertEqual(intake.calls, 2)
+
+    def test_a_running_workflow_cannot_be_resumed_twice_at_once(self) -> None:
+        test = self
+        seen: list[str] = []
+
+        class ResumesItself(CountingAgent):
+            def execute(self, state):
+                with test.assertRaises(EVAWorkflowBusyError):
+                    orchestrator.resume(state.workflow_id)
+                seen.append(state.workflow_id)
+                return state
+
+        orchestrator = self._orchestrator(mailbox_intake=ResumesItself("x"))
+        orchestrator.start(tender_reference="RFP-CENTRAL")
+
+        self.assertEqual(len(seen), 1)
+
+    def test_a_stop_before_the_request_number_is_stored_adds_no_second_request(self) -> None:
+        state = self._save_state_after_evaluation(self._save_evaluations(2))
+        orchestrator = self._gmail_orchestrator()
+        first = orchestrator.resume(state.workflow_id)
+        # The state as it was before the last stage was stored.
+        self.repository.save_state(
+            replace(
+                first,
+                human_validation_id=None,
+                human_validation_status=None,
+                current_stage=EVAWorkflowStage.RECOMMENDATION,
+                status=EVAWorkflowStatus.INTERRUPTED,
+            )
+        )
+
+        again = orchestrator.resume(state.workflow_id)
+
+        self.assertEqual(again.human_validation_id, first.human_validation_id)
+        self.assertEqual(again.recommendation_id, first.recommendation_id)
+
+    def test_a_stop_in_the_middle_of_the_tender_record_is_repaired(self) -> None:
+        reference = "RFP-CENTRAL-HALF"
+        session_id = self._ready_procurement_session(tender_reference=reference)
+        orchestrator = self._real_orchestrator()
+        tenders = SQLiteSupplierPipelineRepository(self.database)
+        with patch.object(
+            SQLiteSupplierPipelineRepository, "save_event", side_effect=OSError("disk")
+        ):
+            with self.assertRaises(EVAWorkflowStageError) as raised:
+                orchestrator.start(
+                    procurement_project_id=session_id,
+                    metadata={"evaluation_matrix": self._real_matrix()},
+                )
+        run = tenders.list_runs()[0]
+        self.assertEqual(tenders.get_events(run.pipeline_run_id), [])
+
+        orchestrator.resume(raised.exception.workflow_id)
+
+        self.assertEqual(len(tenders.list_runs()), 1)
+        self.assertEqual(
+            [event.event_type for event in tenders.get_events(run.pipeline_run_id)],
+            ["generated_tender_saved", "generated_specification_snapshot"],
+        )
 
 
 def orchestrator_agents_for_test(**dependencies):

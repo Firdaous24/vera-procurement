@@ -133,7 +133,10 @@ from src.integrations.microsoft365.outlook import IncomingMailSyncService
 from src.orchestrator import (
     CentralEVAOrchestrator,
     EVAOrchestrator,
+    EVAWorkflowBusyError,
     EVAWorkflowNotFoundError,
+    EVAWorkflowStageError,
+    EVAWorkflowStatus,
     OrchestrationRequest,
     default_agents,
     normalize_orchestration_operation,
@@ -466,6 +469,11 @@ def get_eva_workflow_repository() -> SQLiteEVAWorkflowRepository:
 def get_central_eva_orchestrator() -> CentralEVAOrchestrator:
     """Return the central shared-state EVA orchestrator."""
 
+    try:
+        gmail_processing_service = get_gmail_inbox_processing_service()
+    except HTTPException:
+        # Without Gmail, a workflow still goes on with the offers already received.
+        gmail_processing_service = None
     return CentralEVAOrchestrator(
         repository=get_eva_workflow_repository(),
         agents=default_agents(
@@ -474,7 +482,7 @@ def get_central_eva_orchestrator() -> CentralEVAOrchestrator:
             specification_repository=get_ai_specification_repository(),
             tender_repository=get_supplier_pipeline_history_repository(),
             tender_action_service=get_tender_action_management_service(),
-            gmail_processing_service=get_gmail_inbox_processing_service(),
+            gmail_processing_service=gmail_processing_service,
             gmail_processing_repository=get_gmail_inbox_processing_repository(),
             response_repository=get_gmail_supplier_response_repository(),
             tender_resolution_service=get_tender_resolution_service(),
@@ -1429,17 +1437,37 @@ def start_central_eva_workflow(
     """Start the central shared-state EVA workflow."""
 
     _refuse_tender_of_others([request.tender_reference], principal, facts)
-    state = orchestrator.start(
-        procurement_project_id=request.procurement_project_id,
-        tender_reference=request.tender_reference,
-        metadata={
-            **request.metadata,
-            "started_by": principal.actor_id,
-            "started_by_user_id": principal.user_id,
-        },
-        run_until_checkpoint=request.run_until_checkpoint,
-    )
+    try:
+        state = orchestrator.start(
+            procurement_project_id=request.procurement_project_id,
+            tender_reference=request.tender_reference,
+            metadata={
+                **request.metadata,
+                "started_by": principal.actor_id,
+                "started_by_user_id": principal.user_id,
+            },
+            run_until_checkpoint=request.run_until_checkpoint,
+        )
+    except EVAWorkflowStageError as exc:
+        raise _workflow_stage_failed(exc) from exc
     return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
+
+
+@router.get("/eva/workflows", response_model=EVAAPIResponse)
+def list_central_eva_workflows(
+    status: EVAWorkflowStatus | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    repository: SQLiteEVAWorkflowRepository = Depends(get_eva_workflow_repository),
+) -> EVAAPIResponse:
+    """List the central workflows, for example the interrupted ones."""
+
+    states = repository.list_states(
+        limit=limit, offset=offset, status=status.value if status else None
+    )
+    return EVAAPIResponse(
+        status="ok", data={"workflows": [eva_workflow_state_to_dict(state) for state in states]}
+    )
 
 
 @router.get("/eva/workflows/{workflow_id}", response_model=EVAAPIResponse)
@@ -1502,7 +1530,19 @@ def resume_central_eva_workflow(
         )
     except EVAWorkflowNotFoundError as exc:
         raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+    except EVAWorkflowBusyError as exc:
+        raise HTTPException(status_code=409, detail="The workflow is already running.") from exc
+    except EVAWorkflowStageError as exc:
+        raise _workflow_stage_failed(exc) from exc
     return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
+
+
+def _workflow_stage_failed(exc: EVAWorkflowStageError) -> HTTPException:
+    logger.exception("Workflow %s failed at %s", exc.workflow_id, exc.stage.value)
+    return HTTPException(
+        status_code=500,
+        detail=f"Workflow {exc.workflow_id} stopped at {exc.stage.value}. It can be resumed.",
+    )
 
 
 @router.get("/eva/workflows/{workflow_id}/events", response_model=EVAAPIResponse)

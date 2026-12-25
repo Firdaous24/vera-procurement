@@ -25,8 +25,10 @@ from src.api.routes import (
     get_supplier_pipeline_history_repository,
 )
 from src.llm import LLMClient
+from src.orchestrator import EVASharedState, EVAWorkflowStatus
 from src.persistence import (
     EVADatabase,
+    SQLiteEVAWorkflowRepository,
     SQLiteAISpecificationRepository,
     SQLiteProcurementSessionRepository,
     SQLiteSupplierPipelineRepository,
@@ -405,12 +407,26 @@ class SpecificationAPITests(SpecificationTestCase):
     def test_startup_marks_a_job_left_by_a_stopped_server(self) -> None:
         self.brain = self.make_brain()
         job = self.brain.start_generation_job(self.session)
-        with patch("src.api.main.get_ai_specification_repository", lambda: self.repository):
+        workflows = SQLiteEVAWorkflowRepository(self.database)
+        running = workflows.save_state(
+            EVASharedState(
+                workflow_id="WF-1",
+                status=EVAWorkflowStatus.RUNNING,
+                created_at="2026-12-25",
+                updated_at="2026-12-25",
+            )
+        )
+        with patch(
+            "src.api.main.get_ai_specification_repository", lambda: self.repository
+        ), patch("src.api.main.get_eva_workflow_repository", lambda: workflows):
             with patch.dict(os.environ, {"EVA_DISABLE_BACKGROUND_TASKS": "true"}):
                 with TestClient(create_app()):
                     pass
         self.assertEqual(
             self.repository.get_job(job.job_id).status, AIGenerationJobStatus.INTERRUPTED
+        )
+        self.assertEqual(
+            workflows.get_state(running.workflow_id).status, EVAWorkflowStatus.INTERRUPTED
         )
 
 

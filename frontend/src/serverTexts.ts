@@ -145,6 +145,7 @@ const sentences: Record<string, string> = {
   "Comparison evaluation source state is stale; regenerate the comparison before recommendation.": "Les offres ont changé depuis la comparaison. Il faut la refaire.",
   "Comparison evaluation source hash is missing; regenerate the comparison before recommendation.": "La comparaison est ancienne. Il faut la refaire.",
   // Workflow
+  "The workflow is already running.": "Ce traitement est déjà en cours.",
   "Specification generation service is unavailable; using existing workflow references only.": "La rédaction n'était pas disponible à cette étape.",
   "Procurement discovery is not ready for specification generation.": "Les réponses ne suffisent pas encore pour rédiger.",
   "Procurement discovery is incomplete; specification generation is blocked.": "Les réponses ne suffisent pas encore pour rédiger.",
@@ -182,6 +183,7 @@ const patterns: Array<[RegExp, (...parts: string[]) => string]> = [
   ],
   [/^Mandatory criterion failed: (\w+)\.$/, (name) => `Exigence obligatoire non remplie : ${fieldName(name)}.`],
   [/^Human validation status is (\w+); workflow cannot complete\.$/, (state) => `La décision est ${states[state] ?? state}. Le dossier ne peut pas être terminé.`],
+  [/^Workflow \S+ stopped at \w+\. It can be resumed\.$/, () => "Une étape a échoué. Ce qui était terminé est conservé : vous pouvez relancer la suite."],
   [/^Response completeness is ([\d.]+)%; missing: none\.$/, () => "Toutes les informations demandées sont présentes."],
   [/^Response completeness is ([\d.]+)%; missing: (.+)\.$/, (_, missing) => `Il manque : ${missing.split(", ").map(fieldName).join(", ")}.`],
   [/^.+ is missing\.$/, () => "Information absente de l'offre."],

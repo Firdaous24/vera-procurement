@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from src.ai_brain import SpecificationSubmittedError
 from src.auth.dependencies import CSRF_HEADER, allowed_origins, get_current_principal
+from src.orchestrator import CentralEVAOrchestrator
 from src.integrations.gmail import GmailMaintenanceRuntime, GmailWatchConfigurationError
 
 from .protection import RequestProtectionMiddleware
@@ -23,6 +24,7 @@ from .routes import (
     align_stored_actions,
     encrypt_stored_secrets,
     get_ai_specification_repository,
+    get_eva_workflow_repository,
     get_gmail_watch_service,
     public_router,
     router,
@@ -35,6 +37,11 @@ logger = logging.getLogger(__name__)
 async def _lifespan(app: FastAPI):
     # No job survives a restart: say so, and let the buyer continue it.
     get_ai_specification_repository().interrupt_active_jobs(datetime.now(UTC).isoformat())
+    interrupted = CentralEVAOrchestrator(
+        repository=get_eva_workflow_repository()
+    ).interrupt_running_workflows()
+    if interrupted:
+        logger.warning("%s workflow(s) were interrupted by the last stop", interrupted)
     encrypt_stored_secrets()
     # Close the actions that older versions left open after the work was done.
     align_stored_actions()

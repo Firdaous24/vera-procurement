@@ -35,6 +35,8 @@ class EVAWorkflowStatus(str, Enum):
     COMPLETED = "completed"
     BLOCKED = "blocked"
     FAILED = "failed"
+    # The server stopped while a stage was running.
+    INTERRUPTED = "interrupted"
 
 
 @dataclass(frozen=True)

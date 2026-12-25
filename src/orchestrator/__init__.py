@@ -22,7 +22,9 @@ from .shared_state import (
 )
 from .central_orchestrator import (
     CentralEVAOrchestrator,
+    EVAWorkflowBusyError,
     EVAWorkflowNotFoundError,
+    EVAWorkflowStageError,
     EVAWorkflowTransitionError,
     default_agents,
 )
@@ -33,8 +35,10 @@ __all__ = [
     "EVAAgentExecutionEvent",
     "EVAOrchestrator",
     "EVASharedState",
+    "EVAWorkflowBusyError",
     "EVAWorkflowNotFoundError",
     "EVAWorkflowStage",
+    "EVAWorkflowStageError",
     "EVAWorkflowStatus",
     "EVAWorkflowTransitionError",
     "OrchestrationDecision",

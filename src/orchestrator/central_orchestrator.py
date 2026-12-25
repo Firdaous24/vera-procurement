@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -37,6 +40,19 @@ class EVAWorkflowTransitionError(RuntimeError):
     """Raised when a requested workflow transition is not valid."""
 
 
+class EVAWorkflowBusyError(EVAWorkflowTransitionError):
+    """Raised when a workflow is already being executed by another request."""
+
+
+class EVAWorkflowStageError(RuntimeError):
+    """Raised when a stage failed. The workflow is stored and can be resumed."""
+
+    def __init__(self, workflow_id: str, stage: EVAWorkflowStage) -> None:
+        super().__init__(f"Workflow {workflow_id} failed at stage {stage.value}.")
+        self.workflow_id = workflow_id
+        self.stage = stage
+
+
 class EVAWorkflowRepository(Protocol):
     """Persistence boundary for central EVA shared state and node events."""
 
@@ -45,6 +61,9 @@ class EVAWorkflowRepository(Protocol):
 
     def get_state(self, workflow_id: str) -> EVASharedState | None:
         """Return one state by workflow ID."""
+
+    def list_unfinished(self) -> list[EVASharedState]:
+        """Return the states whose status says that a stage is running."""
 
     def save_event(self, event: EVAAgentExecutionEvent) -> None:
         """Persist one immutable execution event."""
@@ -107,8 +126,46 @@ class CentralEVAOrchestrator:
         updates: dict[str, Any] | None = None,
         human_action: dict[str, Any] | None = None,
     ) -> EVASharedState:
-        """Resume a persisted workflow without restarting earlier completed stages."""
+        """Resume a persisted workflow without restarting earlier completed stages.
 
+        A failed or blocked workflow tries its stage again. An interrupted one
+        goes on after the last completed stage.
+        """
+
+        self.get_state(workflow_id)
+        with _executing(workflow_id):
+            return self._resume(workflow_id, updates=updates, human_action=human_action)
+
+    def interrupt_running_workflows(self) -> int:
+        """Mark the workflows a stopped server left behind. Call it only at startup."""
+
+        if self.repository is None:
+            return 0
+        interrupted = 0
+        for state in self.repository.list_unfinished():
+            if state.status is EVAWorkflowStatus.STARTED and not self.repository.get_events(
+                state.workflow_id
+            ):
+                continue  # Created on purpose without being executed.
+            state = self._save(
+                replace(state, status=EVAWorkflowStatus.INTERRUPTED, updated_at=_utc_now())
+            )
+            self._event(
+                state,
+                agent_name="central_orchestrator",
+                stage=state.current_stage.value if state.current_stage else "start",
+                status="interrupted",
+            )
+            interrupted += 1
+        return interrupted
+
+    def _resume(
+        self,
+        workflow_id: str,
+        *,
+        updates: dict[str, Any] | None,
+        human_action: dict[str, Any] | None,
+    ) -> EVASharedState:
         state = self.get_state(workflow_id)
         if updates:
             state = self._apply_updates(state, updates)
@@ -121,18 +178,33 @@ class CentralEVAOrchestrator:
                 status="human_action",
                 human_action=human_action,
             )
-        return self.run_until_checkpoint(state.workflow_id)
+        if state.status is EVAWorkflowStatus.INTERRUPTED:
+            self._save(replace(state, status=EVAWorkflowStatus.RUNNING, updated_at=_utc_now()))
+        retried = _stage_to_retry(state)
+        if retried is not None:
+            # The events keep the errors and the warnings of the earlier attempt.
+            state = self._execute_stage(replace(state, warnings=[], errors=[]), retried)
+            if state.status in _STOP_STATUSES:
+                return state
+        return self._advance(state.workflow_id)
 
     def run_until_checkpoint(self, workflow_id: str) -> EVASharedState:
         """Advance the workflow through valid transitions until a stop state."""
 
+        self.get_state(workflow_id)
+        with _executing(workflow_id):
+            return self._advance(workflow_id)
+
+    def _advance(self, workflow_id: str) -> EVASharedState:
         state = self.get_state(workflow_id)
         for _index in range(30):
             state = self._refresh_validation_checkpoint(state)
-            if state.status in _STOP_STATUSES and not (
-                state.status is EVAWorkflowStatus.AWAITING_TENDER_ASSIGNMENT
-                and state.unresolved_supplier_response_ids
-            ):
+            # What these two wait for is arranged elsewhere: look again.
+            waiting = state.status in {
+                EVAWorkflowStatus.AWAITING_TENDER_ASSIGNMENT,
+                EVAWorkflowStatus.AWAITING_EVALUATION_MATRIX,
+            }
+            if state.status in _STOP_STATUSES and not waiting:
                 return state
             next_stage = self._next_stage(state)
             if next_stage is None:
@@ -220,7 +292,7 @@ class CentralEVAOrchestrator:
                 output_reference_ids=_state_refs(failed),
                 errors=[type(exc).__name__],
             )
-            raise
+            raise EVAWorkflowStageError(state.workflow_id, stage) from exc
 
     def _next_stage(self, state: EVASharedState) -> EVAWorkflowStage | None:
         if state.status in {
@@ -230,9 +302,7 @@ class CentralEVAOrchestrator:
         }:
             return None
         if state.status is EVAWorkflowStatus.AWAITING_TENDER_ASSIGNMENT:
-            if state.unresolved_supplier_response_ids:
-                return EVAWorkflowStage.SUPPLIER_RESPONSE_EXTRACTION
-            return EVAWorkflowStage.SUPPLIER_EVALUATION
+            return EVAWorkflowStage.SUPPLIER_RESPONSE_EXTRACTION
         if state.status is EVAWorkflowStatus.AWAITING_EVALUATION_MATRIX:
             if not self._has_usable_matrix(state):
                 return None
@@ -463,6 +533,46 @@ _STOP_STATUSES = {
     EVAWorkflowStatus.BLOCKED,
     EVAWorkflowStatus.FAILED,
 }
+
+
+# The workflows this server is executing. They do not survive a restart.
+_active_ids: set[str] = set()
+_active_lock = threading.Lock()
+
+
+@contextmanager
+def _executing(workflow_id: str) -> Iterator[None]:
+    """Keep two requests from executing the same workflow at the same time."""
+
+    with _active_lock:
+        if workflow_id in _active_ids:
+            raise EVAWorkflowBusyError("The workflow is already running.")
+        _active_ids.add(workflow_id)
+    try:
+        yield
+    finally:
+        with _active_lock:
+            _active_ids.discard(workflow_id)
+
+
+def _stage_to_retry(state: EVASharedState) -> EVAWorkflowStage | None:
+    """Return the stage a failed or blocked workflow starts again from.
+
+    Every stage reuses what it already recorded, so that going back is safe.
+    """
+
+    if state.status not in {EVAWorkflowStatus.FAILED, EVAWorkflowStatus.BLOCKED}:
+        return None
+    stage = state.current_stage
+    if stage is EVAWorkflowStage.HUMAN_VALIDATION and state.human_validation_id:
+        return None  # Only the recorded decision can unblock it.
+    if state.status is EVAWorkflowStatus.BLOCKED:
+        # The missing information is read by an earlier stage.
+        if stage in {EVAWorkflowStage.SPECIFICATION_DRAFTING, EVAWorkflowStage.TENDER_SUPPORT}:
+            return EVAWorkflowStage.NEED_ANALYSIS
+        if stage is EVAWorkflowStage.RECOMMENDATION:
+            return EVAWorkflowStage.MAILBOX_INTAKE
+    return stage or EVAWorkflowStage.NEED_ANALYSIS
 
 
 def _state_refs(state: EVASharedState) -> dict[str, Any]:

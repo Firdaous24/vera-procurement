@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from src.ai_brain import EnterpriseAIBrainService
@@ -15,6 +16,7 @@ from src.api.routes import (
     get_eva_database,
     get_eva_orchestrator,
     get_eva_service,
+    get_eva_workflow_repository,
     get_orchestration_history_repository,
     get_optional_need_analysis_workflow,
     get_optional_recommendation_workflow,
@@ -55,6 +57,8 @@ from src.persistence import (
 from src.orchestrator import (
     CentralEVAOrchestrator,
     EVAOrchestrator,
+    EVAWorkflowStage,
+    EVAWorkflowStatus,
     OrchestrationEvent,
     OrchestrationRun,
     OrchestrationRunStatus,
@@ -918,6 +922,41 @@ class APITests(unittest.TestCase):
             "procurement.manager@example.test",
         )
         self.assertNotIn("attacker@example.test", json.dumps(human_events[0]))
+
+    def test_a_failed_workflow_names_its_stage_without_the_technical_error(self) -> None:
+        orchestrator = self.app.dependency_overrides[get_central_eva_orchestrator]()
+        agent = orchestrator.agents[EVAWorkflowStage.MAILBOX_INTAKE]
+        self.app.dependency_overrides[get_central_eva_orchestrator] = lambda: orchestrator
+        with patch.object(agent, "execute", side_effect=OSError("C:/secret")):
+            failed = self.client.post("/eva/workflows", json={"tender_reference": "RFP-F"})
+
+        self.assertEqual(failed.status_code, 500)
+        self.assertRegex(
+            failed.json()["detail"], r"^Workflow \S+ stopped at mailbox_intake\. It can be resumed\.$"
+        )
+        workflow_id = failed.json()["detail"].split()[1]
+        resumed = self.client.post(f"/eva/workflows/{workflow_id}/resume", json={})
+        self.assertEqual(resumed.json()["data"]["status"], "awaiting_evaluation_matrix")
+
+    def test_a_workflow_goes_on_when_gmail_is_not_configured(self) -> None:
+        missing = HTTPException(status_code=500, detail="Missing Gmail OAuth configuration")
+        with patch(
+            "src.api.routes.get_gmail_inbox_processing_service", side_effect=missing
+        ), patch("src.api.routes.get_eva_workflow_repository", self._eva_workflow_repository):
+            state = get_central_eva_orchestrator().start(tender_reference="RFP-G")
+
+        self.assertEqual(state.status, EVAWorkflowStatus.BLOCKED)  # Unknown tender.
+
+    def test_the_workflows_can_be_listed_by_status(self) -> None:
+        self.app.dependency_overrides[get_eva_workflow_repository] = self._eva_workflow_repository
+        self.client.post("/eva/workflows", json={"tender_reference": "RFP-L"})
+        waiting = self.client.get(
+            "/eva/workflows", params={"status": "awaiting_evaluation_matrix"}
+        ).json()["data"]["workflows"]
+        interrupted = self.client.get("/eva/workflows", params={"status": "interrupted"})
+
+        self.assertEqual([item["tender_reference"] for item in waiting], ["RFP-L"])
+        self.assertEqual(interrupted.json()["data"]["workflows"], [])
 
     def test_central_eva_workflow_api_missing_workflow_returns_404(self) -> None:
         state = self.client.get("/eva/workflows/missing")

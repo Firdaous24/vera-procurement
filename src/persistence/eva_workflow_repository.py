@@ -79,19 +79,27 @@ class SQLiteEVAWorkflowRepository:
             connection.close()
         return _state_from_row(row) if row is not None else None
 
-    def list_states(self, *, limit: int = 50, offset: int = 0) -> list[EVASharedState]:
+    def list_unfinished(self) -> list[EVASharedState]:
+        """Return the states whose status says that a stage is running."""
+
+        return self._list("WHERE status IN ('started', 'running')", ())
+
+    def list_states(
+        self, *, limit: int = 50, offset: int = 0, status: str | None = None
+    ) -> list[EVASharedState]:
         """Return persisted states ordered newest first."""
 
+        return self._list(
+            "WHERE (? IS NULL OR status = ?) ORDER BY updated_at DESC, workflow_id LIMIT ? OFFSET ?",
+            (status, status, limit, offset),
+        )
+
+    def _list(self, clause: str, parameters: tuple[Any, ...]) -> list[EVASharedState]:
         connection = self._database.connect()
         try:
             rows = connection.execute(
-                """
-                SELECT *
-                FROM eva_workflow_states
-                ORDER BY updated_at DESC, workflow_id
-                LIMIT ? OFFSET ?
-                """,
-                (limit, offset),
+                f"SELECT * FROM eva_workflow_states {clause}",
+                parameters,
             ).fetchall()
         finally:
             connection.close()
