@@ -2560,6 +2560,8 @@ SQLite persistence:
 
 EVA persists human validation records, final supplier award decisions, orchestration run history, and supplier pipeline history using the Python standard library `sqlite3`. The database path is configured with `EVA_DATABASE_PATH`; if the variable is not set, EVA uses `data/eva.db`. The runtime creates the database directory and tables automatically.
 
+The schema follows numbered changes, listed in `MIGRATIONS` (`src/persistence/database.py`) and recorded in the `schema_migrations` table. To change it, add a migration at the end of the list; never edit an applied one. Before a change, the server copies the existing database to a `backups` folder next to it. If the copy or the change fails, the database stays as it was and the server says why. These copies are never deleted automatically; they hold the same confidential data as the database. An older version of the application refuses a database updated by a more recent one.
+
 Schema summary:
 
 - `validation_records`: stores `validation_id`, current status, validation request JSON, validation decision JSON, creation timestamp, and update timestamp.

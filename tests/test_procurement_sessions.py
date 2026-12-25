@@ -412,6 +412,7 @@ class SavedAnswersTests(unittest.TestCase):
         old = [self.create(tender_reference=f"OLD-{number}") for number in range(2)]
         connection = sqlite3.connect(self.path)
         connection.execute("DROP TABLE tender_references")
+        connection.execute("DROP TABLE schema_migrations")
         connection.execute("UPDATE procurement_sessions SET tender_reference = 'RFP-2026-DRAFT'")
         connection.commit()
         before = connection.execute("SELECT * FROM procurement_sessions").fetchall()

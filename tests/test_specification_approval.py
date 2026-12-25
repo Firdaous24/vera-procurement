@@ -252,6 +252,7 @@ class EarlierDatabaseTests(unittest.TestCase):
             path = os.path.join(folder, "old.db")
             EVADatabase(path)
             connection = sqlite3.connect(path)
+            connection.execute("DROP TABLE schema_migrations")  # Did not exist yet.
             for column in (
                 "validation_id", "submitted_at", "submitted_by_name",
                 "approved_by_user_id", "approved_by_name", "approved_at",
