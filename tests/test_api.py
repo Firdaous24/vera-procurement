@@ -1,3 +1,4 @@
+import gc
 import json
 import os
 import tempfile
@@ -17,6 +18,8 @@ from src.api.routes import (
     get_eva_orchestrator,
     get_eva_service,
     get_eva_workflow_repository,
+    get_gmail_supplier_response_repository,
+    get_offer_scoring_service,
     get_orchestration_history_repository,
     get_optional_need_analysis_workflow,
     get_optional_recommendation_workflow,
@@ -46,6 +49,7 @@ from src.persistence import (
     SQLiteAISpecificationRepository,
     SQLiteAwardDecisionRepository,
     SQLiteEVAWorkflowRepository,
+    SQLiteGmailSupplierResponseRepository,
     SQLiteOrchestrationRepository,
     SQLiteProcurementSessionRepository,
     SQLiteSupplierPipelineRepository,
@@ -63,7 +67,10 @@ from src.orchestrator import (
     OrchestrationRun,
     OrchestrationRunStatus,
 )
+from src.persistence.offer_score_repository import SQLiteOfferScoreRepository
+from src.persistence.tender_facts_repository import SQLiteTenderFactsRepository
 from src.procurement import ProcurementSessionService
+from src.tender.offer_scoring_service import OfferScoringService
 from src.rag.models import (
     ContextPackage,
     ContextSection,
@@ -359,6 +366,18 @@ class APITests(unittest.TestCase):
         self.app.dependency_overrides[get_supplier_pipeline_history_repository] = (
             lambda: self._supplier_pipeline_history_repository()
         )
+        self.app.dependency_overrides[get_gmail_supplier_response_repository] = (
+            lambda: SQLiteGmailSupplierResponseRepository(EVADatabase(self.database_path))
+        )
+        self.app.dependency_overrides[get_offer_scoring_service] = lambda: OfferScoringService(
+            SQLiteOfferScoreRepository(EVADatabase(self.database_path)),
+            response_repository=SQLiteGmailSupplierResponseRepository(
+                EVADatabase(self.database_path)
+            ),
+            facts_repository=SQLiteTenderFactsRepository(EVADatabase(self.database_path)),
+            validation_service=self.validation_service,
+            award_repository=self._award_decision_repository(),
+        )
         self.app.dependency_overrides[get_optional_need_analysis_workflow] = lambda: None
         self.app.dependency_overrides[get_optional_specification_workflow] = lambda: None
         self.app.dependency_overrides[get_optional_supplier_comparison_workflow] = (
@@ -478,6 +497,7 @@ class APITests(unittest.TestCase):
         self.client.headers.update(AUTH_HEADERS)
 
     def tearDown(self) -> None:
+        gc.collect()  # Windows keeps the files of open connections.
         self.app.dependency_overrides.clear()
         self.temp_dir.cleanup()
 

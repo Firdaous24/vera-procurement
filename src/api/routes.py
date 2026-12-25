@@ -212,6 +212,7 @@ from src.supplier_pipeline import (
     SupplierPipelineRun,
     SupplierPipelineRunStatus,
 )
+from src.supplier_pipeline.offer_intake import OfferIntake
 from src.supplier_response import SupplierResponseExtractionService
 from src.persistence.offer_score_repository import SQLiteOfferScoreRepository
 from src.persistence.approved_dossier_repository import SQLiteApprovedDossierRepository
@@ -5484,6 +5485,10 @@ def run_supplier_pipeline(
         get_supplier_evaluation_service
     ),
     ranking_service: SupplierRankingService = Depends(get_supplier_ranking_service),
+    offer_repository: SQLiteGmailSupplierResponseRepository = Depends(
+        get_gmail_supplier_response_repository
+    ),
+    offer_scoring: OfferScoringService = Depends(get_offer_scoring_service),
     validation_service: ValidationService = Depends(get_validation_service),
     history_repository: SQLiteSupplierPipelineRepository | None = Depends(
         get_supplier_pipeline_history_repository
@@ -5579,6 +5584,17 @@ def run_supplier_pipeline(
             ),
             tender_reference=_supplier_pipeline_tender_reference(ranking_result),
         )
+        if history_repository is not None:
+            # The run now exists: its tender can be found by reference.
+            intake = OfferIntake(
+                extractor=get_gmail_supplier_response_extraction_service(),
+                repository=offer_repository,
+                resolver=TenderResolutionService(history_repository),
+            )
+            for submission in scan_result.detected_supplier_submissions:
+                email = emails_by_id.get(submission.message_id)
+                if email is not None:
+                    intake.store(email, submission, tracker.pipeline_run_id)
         response_data: dict[str, Any] = {
             "pipeline_run_id": tracker.pipeline_run_id,
             "mailbox_intake": {
@@ -5596,6 +5612,8 @@ def run_supplier_pipeline(
         }
 
         if request.require_validation:
+            tender_reference = _supplier_pipeline_tender_reference(ranking_result)
+            sheet = offer_scoring.sheet(tender_reference) if tender_reference else None
             validation_record = validation_service.create_validation_record(
                 ValidationRequest(
                     target_id=_supplier_pipeline_validation_target(ranking_result),
@@ -5607,9 +5625,16 @@ def run_supplier_pipeline(
                     eva_response={
                         "ranking_result": response_data["ranking_result"],
                         "award_recommendation": response_data["award_recommendation"],
+                        # With points in the document, only they propose a supplier.
+                        **(
+                            {"offer_scoring": sheet}
+                            if sheet and sheet["state"] == "ready"
+                            else {}
+                        ),
                     },
                     metadata={
                         "source": "supplier_pipeline",
+                        "tender_reference": tender_reference,
                         "pipeline_run_id": tracker.pipeline_run_id,
                         "requested_by_user_id": principal.user_id,
                         "request_body_requested_by": request.requested_by,

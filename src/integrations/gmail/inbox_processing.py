@@ -477,7 +477,7 @@ class GmailInboxProcessingService:
                 attachment_extractions,
             )
             resolution = self._resolve_tender(response, full_message)
-            response = self._apply_tender_resolution(response, resolution, processing_run_id)
+            response = apply_tender_resolution(response, resolution, processing_run_id)
             response = self.response_repository.save_response(response)
             self._record_stage(result, STAGE_SUPPLIER_RESPONSE_EXTRACTION, "completed", len(response.warnings), None)
             if (
@@ -567,39 +567,6 @@ class GmailInboxProcessingService:
             tender_reference=_str_or_none(fields.get("tender_reference")),
             subject=message.subject,
             quotation_reference=_str_or_none(fields.get("quotation_reference")),
-        )
-
-    def _apply_tender_resolution(
-        self,
-        response: Any,
-        resolution: Any,
-        processing_run_id: str,
-    ) -> Any:
-        if resolution is None:
-            return response
-        fields = [field for field in response.extracted_fields if field.field != "tender_reference"]
-        missing_fields = list(response.missing_fields)
-        resolved_reference = resolution.tender_reference
-        if _status_value(resolution.status) == "resolved" and resolved_reference:
-            fields.append(_response_field("tender_reference", resolved_reference))
-            missing_fields = [item for item in missing_fields if item != "tender_reference"]
-        elif "tender_reference" not in missing_fields:
-            missing_fields.append("tender_reference")
-        warnings = _dedupe(list(response.warnings) + list(resolution.warnings))
-        if _status_value(resolution.status) != "resolved":
-            warnings = _dedupe(warnings + ["Human tender assignment is required before evaluation."])
-        return replace(
-            response,
-            extracted_fields=fields,
-            missing_fields=missing_fields,
-            warnings=warnings,
-            tender_resolution_status=_status_value(resolution.status),
-            resolved_tender_reference=resolved_reference,
-            tender_resolution_evidence=list(resolution.evidence),
-            tender_resolution_warnings=list(resolution.warnings),
-            candidate_tender_references=list(resolution.candidate_tender_references),
-            requires_human_tender_assignment=_status_value(resolution.status) != "resolved",
-            processing_run_id=processing_run_id,
         )
 
     def _evaluation_parameters_for_tender(self, response: Any) -> dict[str, Any] | None:
@@ -829,6 +796,41 @@ class GmailInboxProcessingService:
         if self.processing_repository is None:
             return message
         return self.processing_repository.save_message(message)
+
+
+def apply_tender_resolution(
+    response: Any,
+    resolution: Any,
+    processing_run_id: str,
+) -> Any:
+    """Return the offer linked to its tender, or waiting for a person to link it."""
+
+    if resolution is None:
+        return response
+    fields = [field for field in response.extracted_fields if field.field != "tender_reference"]
+    missing_fields = list(response.missing_fields)
+    resolved_reference = resolution.tender_reference
+    if _status_value(resolution.status) == "resolved" and resolved_reference:
+        fields.append(_response_field("tender_reference", resolved_reference))
+        missing_fields = [item for item in missing_fields if item != "tender_reference"]
+    elif "tender_reference" not in missing_fields:
+        missing_fields.append("tender_reference")
+    warnings = _dedupe(list(response.warnings) + list(resolution.warnings))
+    if _status_value(resolution.status) != "resolved":
+        warnings = _dedupe(warnings + ["Human tender assignment is required before evaluation."])
+    return replace(
+        response,
+        extracted_fields=fields,
+        missing_fields=missing_fields,
+        warnings=warnings,
+        tender_resolution_status=_status_value(resolution.status),
+        resolved_tender_reference=resolved_reference,
+        tender_resolution_evidence=list(resolution.evidence),
+        tender_resolution_warnings=list(resolution.warnings),
+        candidate_tender_references=list(resolution.candidate_tender_references),
+        requires_human_tender_assignment=_status_value(resolution.status) != "resolved",
+        processing_run_id=processing_run_id,
+    )
 
 
 def gmail_inbox_processing_request_to_dict(request: GmailInboxProcessingRequest) -> dict[str, Any]:

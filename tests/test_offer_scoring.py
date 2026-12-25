@@ -4,13 +4,17 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
+from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 
 from src.api.main import create_app
 from src.api.routes import (
     get_approval_list_service,
+    get_gmail_supplier_response_repository,
     get_offer_scoring_service,
+    get_supplier_pipeline_history_repository,
     get_supplier_award_decision_service,
     get_tender_action_management_service,
     get_tender_facts_repository,
@@ -303,6 +307,9 @@ class ScoringApiTests(unittest.TestCase):
                 get_offer_scoring_service: lambda: scoring,
                 get_tender_facts_repository: lambda: self.facts,
                 get_validation_service: lambda: self.validations,
+                get_gmail_supplier_response_repository: lambda: self.responses,
+                get_supplier_pipeline_history_repository: lambda: self.pipeline,
+                get_tender_action_management_service: lambda: Mock(),
                 get_approval_list_service: lambda: approvals,
                 get_supplier_award_decision_service: lambda: SupplierAwardDecisionService(
                     self.validations, awards
@@ -456,6 +463,66 @@ class ScoringApiTests(unittest.TestCase):
         self.assertEqual(self.sheet()["locked"], "decided")
         kept = award.json()["data"]["validation_snapshot"]["request"]["eva_response"]["offer_scoring"]
         self.assertEqual(kept["proposal"]["supplier_name"], "Atlas")
+
+    def send_by_pipeline(self, *, validation=False, status=200, **changes) -> dict:
+        email = {
+            "message_id": "MSG-001",
+            "sender": "Rif <offres@rif.test>",
+            "subject": f"Technical and financial offer for {AO}",
+            "body": "Total HT : 50 000 MAD\nDélai de livraison : 20 jours\nGarantie : 24 mois",
+            "received_at": "2026-08-02T09:00:00+00:00",
+            "attachments": [{"filename": "offre.pdf"}],
+            **changes,
+        }
+        reply = self.buyer.post(
+            "/supplier/pipeline", json={"emails": [email], "require_validation": validation}
+        )
+        self.assertEqual(reply.status_code, status, reply.text)
+        return reply.json()["data"]
+
+    def test_an_offer_of_the_pipeline_is_counted_and_scored_like_the_others(self) -> None:
+        self.send_by_pipeline()
+        self.send_by_pipeline()  # The same email is one offer.
+
+        rif = next(item for item in self.sheet()["offers"] if item["supplier_email"] == "offres@rif.test")
+        self.assertEqual(
+            {key: rif["facts"][key]["value"] for key in ("price", "delay", "warranty")},
+            {"price": 50000, "delay": 20, "warranty": 24},
+        )
+        self.assertEqual(rif["missing"], ["technique"])
+        self.assertEqual(self.facts.load(AO)[AO].offer_count, 3)
+        self.assertEqual(self.lifecycle.get_lifecycle_summary(AO).supplier_count, 3)
+        stored = self.responses.get_response(rif["response_id"])
+        self.assertIn("Attachment offre.pdf was skipped: unavailable.", stored.warnings)
+
+    def test_two_suppliers_may_number_their_emails_alike(self) -> None:
+        self.send_by_pipeline()
+        self.send_by_pipeline(sender="Souss <offres@souss.test>")
+        self.assertEqual(self.facts.load(AO)[AO].offer_count, 4)
+
+    def test_a_request_of_the_pipeline_proposes_what_the_points_propose(self) -> None:
+        self.complete()
+        # The former ranking only knows how complete an email is: Rif would win.
+        sent = self.send_by_pipeline(validation=True)
+        self.assertEqual(sent["ranking_result"]["best_supplier"]["supplier_email"], "offres@rif.test")
+
+        approval = self.validator.get("/validations").json()["data"]["approvals"][0]
+        self.assertEqual(approval["proposed_supplier"], "Atlas")
+        self.assertEqual(len(approval["offers"]), 3)
+        self.assertEqual(self.sheet()["locked"], "pending")
+        self.ask(status=409)
+
+    def test_a_link_made_by_a_person_survives_a_second_sending(self) -> None:
+        self.send_by_pipeline()
+        rif = next(
+            item for item in self.responses.list_responses(limit=9, offset=0, tender_reference=AO)
+            if item.message_id.startswith("pipeline:")
+        )
+        self.responses.save_response(replace(rif, manual_assignment={"assigned_by": "buyer"}))
+        self.send_by_pipeline(body="Total HT : 1 MAD")
+        self.assertEqual(
+            self.responses.get_response(rif.response_id).extracted_fields, rif.extracted_fields
+        )
 
     def test_a_refused_choice_can_be_corrected_and_asked_again(self) -> None:
         self.complete()

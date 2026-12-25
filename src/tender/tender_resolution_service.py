@@ -29,8 +29,8 @@ class TenderMetadataRepository(Protocol):
     ) -> list[str]:
         """List known tender references."""
 
-    def get_latest_run_by_tender_reference(self, tender_reference: str) -> Any | None:
-        """Return the latest pipeline run for a tender."""
+    def list_runs_by_tender_reference_newest(self, tender_reference: str) -> list[Any]:
+        """Return the pipeline runs of a tender, newest first."""
 
     def get_events(self, pipeline_run_id: str) -> list[Any]:
         """Return events for a supplier pipeline run."""
@@ -122,16 +122,15 @@ class TenderResolutionService:
     def get_evaluation_matrix(self, tender_reference: str) -> dict[str, Any] | None:
         """Return tender-specific evaluation matrix parameters when available."""
 
-        run = self.repository.get_latest_run_by_tender_reference(tender_reference)
-        if run is None:
-            return None
-        for event in reversed(self.repository.get_events(run.pipeline_run_id)):
-            payload = getattr(event, "payload", {})
-            if not isinstance(payload, dict):
-                continue
-            matrix = _matrix_from_payload(payload)
-            if matrix:
-                return matrix
+        # The offers received by email add runs that do not repeat the matrix.
+        for run in self.repository.list_runs_by_tender_reference_newest(tender_reference):
+            for event in reversed(self.repository.get_events(run.pipeline_run_id)):
+                payload = getattr(event, "payload", {})
+                if not isinstance(payload, dict):
+                    continue
+                matrix = _matrix_from_payload(payload)
+                if matrix:
+                    return matrix
         return None
 
     def assign_response(

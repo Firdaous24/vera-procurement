@@ -190,7 +190,8 @@ _SUPPLIER_REQUESTS = """
         WHERE (
             json_extract(record.request_json, '$.metadata.workflow_id') IS NOT NULL
             AND json_extract(record.request_json, '$.validation_type') != 'specification_approval'
-        ) OR json_extract(record.request_json, '$.validation_type') = 'supplier_choice'
+        ) OR json_extract(record.request_json, '$.metadata.pipeline_run_id') IS NOT NULL
+          OR json_extract(record.request_json, '$.validation_type') = 'supplier_choice'
     ) WHERE {only}
     ORDER BY created_at, validation_id
 """
