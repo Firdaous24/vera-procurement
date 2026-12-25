@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from src.api import main
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_ai_specification_repository,
     get_connection_states,
     get_enterprise_ai_brain_service,

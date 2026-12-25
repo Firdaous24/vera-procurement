@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from src.ai_brain import EnterpriseAIBrainService
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_central_eva_orchestrator,
     get_eva_database,
     get_eva_orchestrator,
@@ -961,8 +961,8 @@ class APITests(unittest.TestCase):
     def test_a_workflow_goes_on_when_gmail_is_not_configured(self) -> None:
         missing = HTTPException(status_code=500, detail="Missing Gmail OAuth configuration")
         with patch(
-            "src.api.routes.get_gmail_inbox_processing_service", side_effect=missing
-        ), patch("src.api.routes.get_eva_workflow_repository", self._eva_workflow_repository):
+            "src.api.dependencies.get_gmail_inbox_processing_service", side_effect=missing
+        ), patch("src.api.dependencies.get_eva_workflow_repository", self._eva_workflow_repository):
             state = get_central_eva_orchestrator().start(tender_reference="RFP-G")
 
         self.assertEqual(state.status, EVAWorkflowStatus.BLOCKED)  # Unknown tender.

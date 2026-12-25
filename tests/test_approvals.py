@@ -7,7 +7,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_approval_list_service,
     get_supplier_award_decision_service,
     get_supplier_pipeline_history_repository,

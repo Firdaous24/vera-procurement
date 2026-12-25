@@ -18,7 +18,7 @@ from docx import Document
 from openpyxl import Workbook
 
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_gmail_document_extraction_service,
     get_gmail_inbox_processing_repository,
     get_gmail_inbox_processing_service,

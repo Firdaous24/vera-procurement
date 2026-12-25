@@ -29,7 +29,7 @@ from src.auth.models import AuthenticatedPrincipal, UserAccount
 from src.auth.permissions import Permission
 from src.auth.repository import DuplicateUserError, LastAdministratorError
 
-from .routes import ALIGN_ACTIONS
+from .dependencies import ALIGN_ACTIONS
 from .schemas import EVAAPIResponse
 
 

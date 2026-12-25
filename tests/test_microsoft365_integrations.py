@@ -5,7 +5,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_external_audit_service,
     get_incoming_mail_sync_service,
     get_microsoft365_configuration_service,

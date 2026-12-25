@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from src.api.main import app
-from src.api.routes import get_procurement_session_service
+from src.api.dependencies import get_procurement_session_service
 from src.persistence import EVADatabase, SQLiteProcurementSessionRepository
 from src.procurement import (
     ProcurementAnswerInput,

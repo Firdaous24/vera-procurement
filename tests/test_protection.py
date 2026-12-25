@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from src.api.main import create_app
 from src.api.protection import MAX_PUBLIC_BODY_BYTES
-from src.api.routes import get_central_eva_orchestrator, get_tender_facts_repository
+from src.api.dependencies import get_central_eva_orchestrator, get_tender_facts_repository
 from src.integrations.gmail import GmailOAuthToken
 from src.integrations.microsoft365.outlook import IncomingMailSyncService
 from src.persistence import EVADatabase, SQLiteGmailOAuthTokenRepository

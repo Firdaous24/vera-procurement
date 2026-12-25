@@ -18,7 +18,7 @@ from src.ai_brain import (
     SpecificationVersionConflictError,
 )
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_ai_specification_repository,
     get_enterprise_ai_brain_service,
     get_procurement_session_service,

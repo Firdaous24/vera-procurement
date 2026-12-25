@@ -47,7 +47,7 @@ def main() -> None:
 
 def _application():
     from src.ai_brain import EnterpriseAIBrainService
-    from src.api import routes
+    from src.api import dependencies
     from src.api.main import create_app
     from src.auth.dependencies import get_account_service
     from src.llm import LLMClient
@@ -77,10 +77,10 @@ def _application():
     app = create_app()
     brain = EnterpriseAIBrainService(
         llm_client=LLMClient(Writer()),
-        learning_repository=routes.get_procurement_learning_repository(),
-        specification_repository=routes.get_ai_specification_repository(),
+        learning_repository=dependencies.get_procurement_learning_repository(),
+        specification_repository=dependencies.get_ai_specification_repository(),
     )
-    app.dependency_overrides[routes.get_enterprise_ai_brain_service] = lambda: brain
+    app.dependency_overrides[dependencies.get_enterprise_ai_brain_service] = lambda: brain
 
     @app.post("/essai/offres")
     def receive_offers(payload: dict) -> dict:
@@ -89,7 +89,7 @@ def _application():
         from src.persistence import SQLiteGmailSupplierResponseRepository
         from tests.test_offer_scoring import offer
 
-        repository = SQLiteGmailSupplierResponseRepository(routes.get_eva_database())
+        repository = SQLiteGmailSupplierResponseRepository(dependencies.get_eva_database())
         for item in payload["offers"]:
             repository.save_response(offer(item.pop("name"), tender=payload["reference"], **item))
         return {"status": "ok", "data": {}}

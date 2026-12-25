@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException, Request
 
-from src.api.routes import get_tender_action_management_service
+from src.api.dependencies import get_tender_action_management_service
 from src.auth import (
     AuthenticatedPrincipal,
     EVARole,

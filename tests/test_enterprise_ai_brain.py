@@ -25,7 +25,7 @@ from src.procurement import (
 )
 from src.rag.models import RetrievalResult, RetrievedEntity
 from src.api.main import create_app
-from src.api.routes import (
+from src.api.dependencies import (
     get_enterprise_ai_brain_service,
     get_ai_specification_repository,
     get_procurement_learning_repository,

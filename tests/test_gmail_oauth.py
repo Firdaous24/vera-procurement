@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 
 from src.api.main import create_app
-from src.api.routes import get_gmail_oauth_service
+from src.api.dependencies import get_gmail_oauth_service
 from src.integrations.gmail import (
     DEFAULT_GMAIL_OAUTH_STATE_TTL_MINUTES,
     GMAIL_READONLY_SCOPE,
@@ -228,7 +228,7 @@ class GmailOAuthTests(unittest.TestCase):
         install_test_auth(app)
         client = TestClient(app, headers={HEADER: "admin"})
 
-        with patch.dict(os.environ, {}, clear=True), patch("src.api.routes.load_dotenv", lambda: None):
+        with patch.dict(os.environ, {}, clear=True), patch("src.api.dependencies.load_dotenv", lambda: None):
             response = client.get(
                 "/integrations/gmail/oauth/authorize",
                 follow_redirects=False,
@@ -254,7 +254,7 @@ class GmailOAuthTests(unittest.TestCase):
                 "GMAIL_OAUTH_REDIRECT_URI": "localhost/callback",
             },
             clear=True,
-        ), patch("src.api.routes.load_dotenv", lambda: None):
+        ), patch("src.api.dependencies.load_dotenv", lambda: None):
             response = client.get(
                 "/integrations/gmail/oauth/authorize",
                 follow_redirects=False,
@@ -279,7 +279,7 @@ class GmailOAuthTests(unittest.TestCase):
                 "GMAIL_OAUTH_STATE_TTL_MINUTES": "61",
             },
             clear=True,
-        ), patch("src.api.routes.load_dotenv", lambda: None):
+        ), patch("src.api.dependencies.load_dotenv", lambda: None):
             response = client.get(
                 "/integrations/gmail/oauth/authorize",
                 follow_redirects=False,

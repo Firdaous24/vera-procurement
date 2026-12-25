@@ -5,7 +5,7 @@ from urllib.parse import quote
 from fastapi.testclient import TestClient
 
 from src.api.main import create_app
-from src.api.routes import get_microsoft_graph_webhook_service
+from src.api.dependencies import get_microsoft_graph_webhook_service
 from src.integrations.microsoft365 import (
     GraphNotificationProcessingStatus,
     MicrosoftGraphSupplierEmailClient,

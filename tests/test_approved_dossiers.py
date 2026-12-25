@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from src.api.routes import get_approved_dossier_repository
+from src.api.dependencies import get_approved_dossier_repository
 from src.persistence.approved_dossier_repository import SQLiteApprovedDossierRepository
 from src.procurement.approved_dossiers import similar_dossiers
 from src.procurement.models import ProcurementAnswer

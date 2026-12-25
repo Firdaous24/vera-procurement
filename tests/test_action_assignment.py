@@ -8,10 +8,9 @@ from types import SimpleNamespace
 
 from fastapi import FastAPI
 
-from src.api.routes import (
+from src.auth.dependencies import get_account_service, get_current_principal
+from src.api.dependencies import (
     ALIGN_ACTIONS,
-    get_account_service,
-    get_current_principal,
     get_tender_action_management_service,
     get_tender_action_overview_service,
 )

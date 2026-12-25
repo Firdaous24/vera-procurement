@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from src.ai_brain.brain_service import _section_from_payload
 from src.ai_brain.models import GeneratedParagraphPayload, GeneratedSectionPayload
 from src.api.main import create_app
-from src.api.routes import get_procurement_session_service
+from src.api.dependencies import get_procurement_session_service
 from src.procurement import (
     ProcurementAnswerInput,
     ProcurementAnswersUpdate,

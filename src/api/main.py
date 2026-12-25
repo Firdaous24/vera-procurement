@@ -20,15 +20,14 @@ from src.integrations.gmail import GmailMaintenanceRuntime, GmailWatchConfigurat
 
 from .protection import RequestProtectionMiddleware
 from .auth_routes import auth_router, public_auth_router
-from .routes import (
+from .dependencies import (
     align_stored_actions,
     encrypt_stored_secrets,
     get_ai_specification_repository,
     get_eva_workflow_repository,
     get_gmail_watch_service,
-    public_router,
-    router,
 )
+from .routes import public_router, router
 
 logger = logging.getLogger(__name__)
 
