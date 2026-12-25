@@ -1349,11 +1349,15 @@ def _stage_for_question(question_id: str | None) -> str:
     return "requirements"
 
 
-def _evaluation_total(value: str) -> int | None:
-    values = [float(match) for match in re.findall(r"(\d+(?:\.\d+)?)\s*%", value)]
+def _evaluation_total(value: str) -> float | None:
+    values = [
+        float(match.replace(",", "."))
+        for match in re.findall(r"(\d+(?:[.,]\d+)?)\s*%", value)
+    ]
     if not values:
         return None
-    return round(sum(values))
+    total = round(sum(values), 2)
+    return int(total) if total.is_integer() else total
 
 
 def _mentions_low_budget(budget: ProcurementAnswer, scope: ProcurementAnswer) -> bool:

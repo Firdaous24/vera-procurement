@@ -1,0 +1,240 @@
+{
+  "fields": {
+    "object": {
+      "object": "Achat de 25 ordinateurs portables",
+      "reason": "les postes actuels ont six ans"
+    },
+    "scope": {
+      "counted": true,
+      "unit": "ordinateurs portables",
+      "sites": [
+        {
+          "name": "Casablanca",
+          "quantity": "1 500"
+        },
+        {
+          "name": "Rabat",
+          "quantity": "10"
+        }
+      ],
+      "note": ""
+    },
+    "uses": {
+      "choices": [
+        "Bureautique"
+      ],
+      "other": "",
+      "constraints": "16 Go de mémoire"
+    },
+    "security": {
+      "choices": [
+        "Interventions tracées"
+      ],
+      "other": ""
+    },
+    "budget": {
+      "amount": "1,2 million DH",
+      "tax": "HT",
+      "warranty": "36 mois",
+      "note": "",
+      "support": "intervention sous 24 heures"
+    },
+    "deadline": {
+      "when": "avant fin mars",
+      "note": ""
+    },
+    "weights": {
+      "criteria": [
+        {
+          "name": "Prix",
+          "weight": 40
+        },
+        {
+          "name": "Qualité technique",
+          "weight": 35
+        },
+        {
+          "name": "Délai de livraison",
+          "weight": 15
+        },
+        {
+          "name": "Garantie",
+          "weight": 10
+        },
+        {
+          "name": "Références",
+          "weight": 0
+        }
+      ],
+      "note": "deux références exigées"
+    },
+    "risks": {
+      "choices": [
+        "Retard de livraison"
+      ],
+      "other": ""
+    }
+  },
+  "answers": {
+    "project_overview_primary": {
+      "value": "Achat de 25 ordinateurs portables",
+      "skipped": false,
+      "data": {
+        "form": {
+          "object": "Achat de 25 ordinateurs portables",
+          "reason": "les postes actuels ont six ans"
+        }
+      }
+    },
+    "current_situation_primary": {
+      "value": "Les postes actuels ont six ans.",
+      "skipped": false,
+      "data": null
+    },
+    "scope_primary": {
+      "value": "Quantité demandée : 1\u202f510 ordinateurs portables, dont 1\u202f500 pour Casablanca et 10 pour Rabat.",
+      "skipped": false,
+      "data": {
+        "quantity": 1510,
+        "unit": "ordinateurs portables",
+        "form": {
+          "counted": true,
+          "unit": "ordinateurs portables",
+          "sites": [
+            {
+              "name": "Casablanca",
+              "quantity": "1 500"
+            },
+            {
+              "name": "Rabat",
+              "quantity": "10"
+            }
+          ],
+          "note": ""
+        }
+      }
+    },
+    "functional_requirements_primary": {
+      "value": "Usages attendus : bureautique.",
+      "skipped": false,
+      "data": {
+        "form": {
+          "choices": [
+            "Bureautique"
+          ],
+          "other": "",
+          "constraints": "16 Go de mémoire"
+        }
+      }
+    },
+    "technical_requirements_primary": {
+      "value": "16 Go de mémoire.",
+      "skipped": false,
+      "data": null
+    },
+    "security_primary": {
+      "value": "Protections demandées : interventions tracées.",
+      "skipped": false,
+      "data": {
+        "form": {
+          "choices": [
+            "Interventions tracées"
+          ],
+          "other": ""
+        }
+      }
+    },
+    "commercial_primary": {
+      "value": "Budget maximal : 1\u202f200\u202f000 MAD hors taxes.\nGarantie demandée : 36 mois.",
+      "skipped": false,
+      "data": {
+        "amount": 1200000,
+        "currency": "MAD",
+        "form": {
+          "amount": "1,2 million DH",
+          "tax": "HT",
+          "warranty": "36 mois",
+          "note": "",
+          "support": "intervention sous 24 heures"
+        }
+      }
+    },
+    "operations_primary": {
+      "value": "Intervention sous 24 heures.",
+      "skipped": false,
+      "data": null
+    },
+    "project_execution_primary": {
+      "value": "Échéance : 31 mars 2027 au plus tard.",
+      "skipped": false,
+      "data": {
+        "date": "2027-03-31",
+        "form": {
+          "when": "avant fin mars",
+          "note": ""
+        }
+      }
+    },
+    "supplier_evaluation_primary": {
+      "value": "Les offres sont notées sur 100 points : prix 40 %, qualité technique 35 %, délai de livraison 15 % et garantie 10 %.\nDeux références exigées.",
+      "skipped": false,
+      "data": {
+        "criteria": [
+          {
+            "name": "Prix",
+            "weight": 40
+          },
+          {
+            "name": "Qualité technique",
+            "weight": 35
+          },
+          {
+            "name": "Délai de livraison",
+            "weight": 15
+          },
+          {
+            "name": "Garantie",
+            "weight": 10
+          }
+        ],
+        "form": {
+          "criteria": [
+            {
+              "name": "Prix",
+              "weight": 40
+            },
+            {
+              "name": "Qualité technique",
+              "weight": 35
+            },
+            {
+              "name": "Délai de livraison",
+              "weight": 15
+            },
+            {
+              "name": "Garantie",
+              "weight": 10
+            },
+            {
+              "name": "Références",
+              "weight": 0
+            }
+          ],
+          "note": "deux références exigées"
+        }
+      }
+    },
+    "risks_primary": {
+      "value": "Risques à prévenir par le fournisseur : retard de livraison.",
+      "skipped": false,
+      "data": {
+        "form": {
+          "choices": [
+            "Retard de livraison"
+          ],
+          "other": ""
+        }
+      }
+    }
+  }
+}

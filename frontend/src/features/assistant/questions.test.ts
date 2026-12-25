@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import interview from "./interview.json";
+import example from "./interview.example.json";
 import {
   bars,
   isDone,
@@ -34,8 +36,16 @@ describe("the eight questions", () => {
   it("cover the eleven subjects of the server, once each", () => {
     const subjects = questions.flatMap((question) => question.subjects);
     expect(questions).toHaveLength(8);
-    expect(new Set(subjects).size).toBe(11);
-    expect(subjects).toHaveLength(11);
+    expect([...subjects].sort()).toEqual([...interview.subjects].sort());
+  });
+
+  // The server reads this same example in tests/test_interview_contract.py.
+  it("write the example that the server reads", () => {
+    const answers = Object.assign(
+      {},
+      ...questions.map((question) => write(question.id, example.fields[question.id] as never))
+    );
+    expect(answers).toEqual(example.answers);
   });
 
   it("write sentences, and keep the values behind them", () => {

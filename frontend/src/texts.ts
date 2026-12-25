@@ -1,3 +1,5 @@
+import interview from "./features/assistant/interview.json";
+
 /** Every French text shown by the redesigned screens, in one place. */
 export const texts = {
   common: {
@@ -372,19 +374,7 @@ export const texts = {
     previous: "Revenir",
     unknown: "Je ne sais pas encore",
     cancel: "Annuler",
-    gaps: {
-      project_overview_primary: "l'objet du marché",
-      current_situation_primary: "les raisons du changement",
-      scope_primary: "les quantités et les lieux",
-      functional_requirements_primary: "les usages attendus",
-      technical_requirements_primary: "les contraintes techniques",
-      security_primary: "les protections demandées",
-      commercial_primary: "le budget et la garantie",
-      operations_primary: "le support attendu",
-      project_execution_primary: "l'échéance",
-      supplier_evaluation_primary: "les critères de choix",
-      risks_primary: "les risques à couvrir"
-    },
+    gaps: interview.gaps,
     perUnit: (currency: string) => `${currency} par unité`,
     maximum: (currency: string) => `${currency} au maximum`,
     daysLeft: "jours restants",

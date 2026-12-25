@@ -1,0 +1,38 @@
+{
+  "subjects": [
+    "project_overview_primary",
+    "current_situation_primary",
+    "scope_primary",
+    "functional_requirements_primary",
+    "technical_requirements_primary",
+    "security_primary",
+    "operations_primary",
+    "commercial_primary",
+    "project_execution_primary",
+    "supplier_evaluation_primary",
+    "risks_primary"
+  ],
+  "finalNote": "final_note",
+  "reusable": [
+    "functional_requirements_primary",
+    "technical_requirements_primary",
+    "security_primary",
+    "supplier_evaluation_primary",
+    "risks_primary"
+  ],
+  "maxText": 20000,
+  "weightTotal": 100,
+  "gaps": {
+    "project_overview_primary": "l'objet du marché",
+    "current_situation_primary": "les raisons du changement",
+    "scope_primary": "les quantités et les lieux",
+    "functional_requirements_primary": "les usages attendus",
+    "technical_requirements_primary": "les contraintes techniques",
+    "security_primary": "les protections demandées",
+    "commercial_primary": "le budget et la garantie",
+    "operations_primary": "le support attendu",
+    "project_execution_primary": "l'échéance",
+    "supplier_evaluation_primary": "les critères de choix",
+    "risks_primary": "les risques à couvrir"
+  }
+}

@@ -1,3 +1,4 @@
+import interview from "./interview.json";
 import { texts } from "../../texts";
 import { formatCalendarDay } from "../../utils/format";
 import { daysUntil, isoDay, parseDeadline, parseMoney } from "./parse";
@@ -6,6 +7,8 @@ import type { Answer, Answers } from "./procurementState";
 /**
  * The eight questions of the interview. Each one feeds one or two of the eleven
  * subjects the server writes from, as a sentence and as the values behind it.
+ * What both sides must agree on is in interview.json; the tests of the server
+ * compare it with their own rules, and read the answers of interview.example.json.
  */
 export type QuestionId = "object" | "scope" | "uses" | "security" | "budget" | "deadline" | "weights" | "risks";
 
@@ -183,8 +186,9 @@ export const questions: Question[] = [
       if (criteria.some((item) => item.weight && !clean(item.name))) return t.problems.criterion;
       // The server adds up every percentage of the text.
       if (note.includes("%")) return t.problems.noteWeight;
-      if (total < 100) return t.problems.missingPoints(100 - total);
-      return total > 100 ? t.problems.extraPoints(total - 100) : "";
+      const expected = interview.weightTotal;
+      if (total < expected) return t.problems.missingPoints(expected - total);
+      return total > expected ? t.problems.extraPoints(total - expected) : "";
     },
     write: ({ criteria, note }) => {
       const used = criteria.filter((item) => item.weight);
@@ -220,7 +224,7 @@ export const questions: Question[] = [
 ];
 
 /** Questions whose answer stays valid from one purchase to the next: never a quantity, a budget or a date. */
-export const canReuse = (question: Question) => ["uses", "security", "weights", "risks"].includes(question.id);
+export const canReuse = (question: Question) => question.subjects.every((subject) => interview.reusable.includes(subject));
 
 /** The approved dossier an answer was taken from, as long as nobody changed it since. */
 export function reusedFrom(fields: unknown): string | null {
@@ -228,8 +232,8 @@ export function reusedFrom(fields: unknown): string | null {
   return typeof reference === "string" ? reference : null;
 }
 
-export const FINAL_NOTE = "final_note";
-export const MAX_TEXT = 20_000;
+export const FINAL_NOTE = interview.finalNote;
+export const MAX_TEXT = interview.maxText;
 
 /** Answered, or deliberately left for later. */
 export function isDone(question: Question, answers: Answers): boolean {
