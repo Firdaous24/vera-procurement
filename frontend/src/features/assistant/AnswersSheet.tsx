@@ -68,8 +68,8 @@ export function AnswersSheet({
                 {status ? <span className="quiet">{status}</span> : <span className="sr">{t.status.done}</span>}
                 {done && onEdit && !here ? (
                   <button type="button" className="link" onClick={() => onEdit(index)}>
-                    {t.edit}
-                    <span className="sr"> : {title}</span>
+                    {t.edit}{" "}
+                    <span className="sr">: {title}</span>
                   </button>
                 ) : null}
               </span>

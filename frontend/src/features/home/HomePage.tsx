@@ -333,8 +333,8 @@ function Day({
                     {task.due_at ? <DueTag {...task} /> : null}
                     {here ? null : (
                       <button type="button" className="link" onClick={() => onChoose(task.id)}>
-                        {t.choose}
-                        <span className="sr"> : {`${view.title}, ${view.subject}`}</span>
+                        {t.choose}{" "}
+                        <span className="sr">: {`${view.title}, ${view.subject}`}</span>
                       </button>
                     )}
                   </span>

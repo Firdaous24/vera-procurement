@@ -1,4 +1,4 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 
 // jsdom knows the dialog element, but not how to open it.
 if (typeof HTMLDialogElement !== "undefined") {

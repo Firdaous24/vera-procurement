@@ -72,8 +72,8 @@ export function ReuseDialog({
                 <>
                   <blockquote>{lines.join("\n")}</blockquote>
                   <button type="button" className="chip" onClick={() => onTake(dossier)}>
-                    {t.take}
-                    <span className="sr"> : {dossier.tender_reference}</span>
+                    {t.take}{" "}
+                    <span className="sr">: {dossier.tender_reference}</span>
                   </button>
                 </>
               ) : (
