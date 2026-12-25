@@ -275,6 +275,7 @@ export function AssistantPage({ openSessionId = null }: { openSessionId?: string
               key={`${question.id}-${round}-${editing === null}`}
               question={question}
               answers={answers}
+              sessionId={session?.session_id ?? null}
               typed={typing?.question === question.id ? typing.fields : null}
               next={
                 editing === null && current + 1 < ALL

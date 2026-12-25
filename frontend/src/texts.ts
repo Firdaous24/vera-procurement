@@ -405,6 +405,24 @@ export const texts = {
     sendLocal: "Les enregistrer sur le serveur",
     kept: "Vos réponses sont gardées dans ce navigateur.",
     passed: "Question laissée pour plus tard",
+    reuse: {
+      open: "Reprendre d'un dossier approuvé",
+      title: "Dossiers approuvés",
+      detail: "La réponse choisie remplit la question. Vous la relisez, puis vous la validez.",
+      search: "Chercher d'autres dossiers",
+      searchHint: "Imprimantes, entretien, Rabat…",
+      find: "Chercher",
+      searching: "Je cherche…",
+      none: "Aucun dossier approuvé ne ressemble à celui-ci. Cherchez avec un autre mot.",
+      noMatch: "Aucun dossier approuvé ne contient ces mots.",
+      noAnswer: "Ce dossier n'a pas de réponse à cette question.",
+      failed: "Je n'ai pas pu lire les dossiers approuvés.",
+      approved: (by: string | null, day: string | null) =>
+        `Approuvé${by ? ` par ${by}` : ""}${day ? `, le ${day}` : ""}.`,
+      shared: (words: string) => `En commun : ${words}.`,
+      take: "Reprendre cette réponse",
+      from: (reference: string) => `Repris du dossier ${reference}`
+    },
     doubts: {
       count: (count: number) =>
         count > 1 ? `${count} points peuvent être mal compris par un fournisseur.` : "Un point peut être mal compris par un fournisseur.",

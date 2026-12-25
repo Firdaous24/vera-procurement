@@ -211,6 +211,8 @@ from src.supplier_pipeline import (
 )
 from src.supplier_response import SupplierResponseExtractionService
 from src.persistence.offer_score_repository import SQLiteOfferScoreRepository
+from src.persistence.approved_dossier_repository import SQLiteApprovedDossierRepository
+from src.procurement.approved_dossiers import similar_dossiers
 from src.procurement.requirement_checks import check_requirements
 from src.tender.action_assignment import ActionAssigner
 from src.tender import (
@@ -518,6 +520,12 @@ def require_session_owner(
             status_code=403, detail="Only the person who created this tender can change it."
         )
     return session
+
+
+def get_approved_dossier_repository() -> SQLiteApprovedDossierRepository:
+    """Return the interviews whose specification was approved."""
+
+    return SQLiteApprovedDossierRepository(get_eva_database())
 
 
 def get_tender_facts_repository() -> SQLiteTenderFactsRepository:
@@ -1644,6 +1652,29 @@ def get_requirement_remarks(
     return EVAAPIResponse(
         status="ok", data={"remarks": [item.model_dump(mode="json") for item in remarks]}
     )
+
+
+@router.get(
+    "/procurement/sessions/{session_id}/approved-dossiers",
+    response_model=EVAAPIResponse,
+    dependencies=[Depends(require_permission(Permission.ASSISTANT_USE))],
+)
+def list_similar_approved_dossiers(
+    session_id: str,
+    search: str | None = Query(default=None, max_length=200),
+    service: ProcurementSessionService = Depends(get_procurement_session_service),
+    approved: SQLiteApprovedDossierRepository = Depends(get_approved_dossier_repository),
+) -> EVAAPIResponse:
+    """Propose approved dossiers whose answers can be read, then taken again one by one."""
+
+    try:
+        session = service.get_session(session_id)
+    except ProcurementSessionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}") from exc
+    found = similar_dossiers(
+        session.answered_questions, approved.list(), session_id=session_id, search=search
+    )
+    return EVAAPIResponse(status="ok", data={"dossiers": found})
 
 
 @router.patch(

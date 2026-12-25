@@ -27,6 +27,7 @@ import type {
   QueryValue,
   ProcurementDraft,
   ProcurementSessionResult,
+  ApprovedDossier,
   Reminder,
   RequirementRemark,
   TenderActionAcknowledgeRequest,
@@ -152,6 +153,8 @@ export const evaApi = {
   getProcurementDrafts: () => get<{ drafts: ProcurementDraft[] }>("/procurement/drafts"),
   getProcurementSession: (sessionId: string) =>
     get<ProcurementSessionResult["session"]>(`/procurement/sessions/${encodeURIComponent(sessionId)}`),
+  getApprovedDossiers: (sessionId: string, search?: string) =>
+    get<{ dossiers: ApprovedDossier[] }>(`/procurement/sessions/${encodeURIComponent(sessionId)}/approved-dossiers`, { search }),
   getRequirementRemarks: (sessionId: string) =>
     get<{ remarks: RequirementRemark[] }>(`/procurement/sessions/${encodeURIComponent(sessionId)}/remarks`),
   updateProcurementAnswers: (

@@ -219,6 +219,15 @@ export const questions: Question[] = [
   })
 ];
 
+/** Questions whose answer stays valid from one purchase to the next: never a quantity, a budget or a date. */
+export const canReuse = (question: Question) => ["uses", "security", "weights", "risks"].includes(question.id);
+
+/** The approved dossier an answer was taken from, as long as nobody changed it since. */
+export function reusedFrom(fields: unknown): string | null {
+  const reference = (fields as { reusedFrom?: unknown } | null | undefined)?.reusedFrom;
+  return typeof reference === "string" ? reference : null;
+}
+
 export const FINAL_NOTE = "final_note";
 export const MAX_TEXT = 20_000;
 

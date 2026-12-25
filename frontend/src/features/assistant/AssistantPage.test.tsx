@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiGenerationJobFixture, specificationFixture, specificationRunFixture } from "../../test/mockApi";
 import { render } from "../../test/render";
-import type { AIGenerationJob, AISpecificationRun, RequirementRemark } from "../../types/api";
+import type { ApprovedDossier, AIGenerationJob, AISpecificationRun, RequirementRemark } from "../../types/api";
 import { AssistantPage } from "./AssistantPage";
 import { clearProcurementState, saveProcurementState, type Answers } from "./procurementState";
 import { questions } from "./questions";
@@ -23,6 +23,7 @@ type Server = {
   validation: unknown;
   requests: string[];
   remarks: RequirementRemark[] | null;
+  approved: ApprovedDossier[];
 };
 let server: Server;
 
@@ -88,7 +89,8 @@ beforeEach(() => {
     staleRevision: false,
     validation: { validation_id: "V-1", status: "pending", decision: null },
     requests: [],
-    remarks: []
+    remarks: [],
+    approved: []
   };
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^.*\/procurement\//, "").replace(/^sessions\/SESSION-BACKEND\/ai\//, "");
@@ -108,6 +110,7 @@ beforeEach(() => {
     if (path === "sessions") return reply({ session: session() });
     if (path === "sessions/SESSION-BACKEND/remarks")
       return server.remarks ? reply({ remarks: server.remarks }) : refuse(500, "down");
+    if (path.startsWith("sessions/SESSION-BACKEND/approved-dossiers")) return reply({ dossiers: server.approved });
     if (path === "sessions/SESSION-BACKEND") return reply(session());
     if (path === "generations" && method === "POST") {
       if (server.refusal) return refuse(409, server.refusal);
@@ -200,6 +203,54 @@ describe("the points a supplier could misunderstand", () => {
     open();
     expect(await screen.findByText(/Je n'ai pas pu relire vos réponses/)).toBeInTheDocument();
     expect(button("Rédiger le document")).toBeEnabled();
+  });
+});
+
+describe("an answer taken from an approved dossier", () => {
+  const until = (id: string): Answers => {
+    const place = questions.findIndex((question) => question.id === id);
+    return Object.fromEntries(questions.slice(0, place).flatMap((question) => question.subjects).map((key) => [key, complete[key]]));
+  };
+  const past: ApprovedDossier = {
+    session_id: "OLD",
+    tender_reference: "AO-2025-009",
+    title: "Achat d'ordinateurs",
+    approved_by_name: "Nadia",
+    approved_at: "2026-05-01T10:00:00Z",
+    shared_words: ["ordinateurs"],
+    answers: { security_primary: { value: "Chiffrement des disques.", skipped: false, data: null } }
+  };
+
+  it("fills the question, is confirmed by the buyer, and says where it comes from", async () => {
+    server.approved = [past];
+    open(until("security"));
+    await heading("Quelles protections faut-il exiger ?");
+    fireEvent.click(button("Reprendre d'un dossier approuvé"));
+    expect(await screen.findByText("Chiffrement des disques.")).toBeInTheDocument();
+    expect(screen.getByText(/Approuvé par Nadia, le .*En commun : ordinateurs/)).toBeInTheDocument();
+    fireEvent.click(button(/Reprendre cette réponse/));
+    // Nothing is saved before the buyer confirms.
+    expect(server.answers.security_primary).toBeUndefined();
+    expect(screen.getByText("Repris du dossier AO-2025-009")).toBeInTheDocument();
+    fireEvent.click(button("Valider ma réponse"));
+    await waitFor(() => expect(server.answers.security_primary?.value).toBe("Chiffrement des disques."));
+    expect(document.querySelector('[data-section="security"]')).toHaveTextContent("Repris du dossier AO-2025-009");
+  });
+
+  it("is no longer said to come from it once changed", async () => {
+    server.approved = [past];
+    open(until("security"));
+    await heading("Quelles protections faut-il exiger ?");
+    fireEvent.click(button("Reprendre d'un dossier approuvé"));
+    fireEvent.click(await screen.findByRole("button", { name: /Reprendre cette réponse/ }));
+    fireEvent.click(screen.getByLabelText("Données confidentielles protégées"));
+    expect(screen.queryByText("Repris du dossier AO-2025-009")).not.toBeInTheDocument();
+  });
+
+  it("is never proposed for a budget", async () => {
+    open(until("budget"));
+    await heading("Quel est votre budget maximal ?");
+    expect(screen.queryByRole("button", { name: "Reprendre d'un dossier approuvé" })).not.toBeInTheDocument();
   });
 });
 

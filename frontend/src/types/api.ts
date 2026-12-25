@@ -85,6 +85,18 @@ export type AISpecificationParagraph = {
   vague_terms?: string[];
 };
 
+/** An approved dossier, with the answers that can be taken again. */
+export type ApprovedDossier = {
+  session_id: string;
+  tender_reference: string;
+  title: string;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  /** The words it has in common with the interview: why it is proposed. */
+  shared_words: string[];
+  answers: Record<string, { value: string; skipped: boolean; data?: Record<string, unknown> | null }>;
+};
+
 /** A point of the answers a supplier could misunderstand. It never blocks. */
 export type RequirementRemark = {
   code: string;

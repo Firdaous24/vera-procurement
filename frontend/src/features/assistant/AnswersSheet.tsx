@@ -4,7 +4,7 @@ import { Icon } from "../../design/Icon";
 import { texts } from "../../texts";
 import type { RequirementRemark } from "../../types/api";
 import { Doubts } from "./Doubts";
-import { formatNumber, bars, isDone, isOpen, questions, sayings, type Figure, type QuestionId } from "./questions";
+import { formatNumber, bars, isDone, isOpen, questions, reusedFrom, sayings, type Figure, type QuestionId } from "./questions";
 import type { Answers } from "./procurementState";
 
 const t = texts.assistant;
@@ -52,6 +52,7 @@ export function AnswersSheet({
           const open = isOpen(question, answers);
           const here = index === current;
           const [title] = t.questions[question.id];
+          const source = reusedFrom(answers[question.subjects[0]]?.data?.form);
           const status = here ? t.status.here : !done ? t.status.later : open ? t.status.open : null;
           return (
             <section
@@ -86,6 +87,7 @@ export function AnswersSheet({
                     )
                   )}
                   <Bars figures={bars(question, answers)} />
+                  {source ? <p className="quiet">{t.reuse.from(source)}.</p> : null}
                   <Doubts remarks={remarks.filter((remark) => question.subjects.includes(remark.question_id))} />
                 </div>
               ) : null}

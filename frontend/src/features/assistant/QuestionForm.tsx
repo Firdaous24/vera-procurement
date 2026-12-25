@@ -5,7 +5,8 @@ import { texts } from "../../texts";
 import { formatCalendarDay } from "../../utils/format";
 import type { Answers } from "./procurementState";
 import { isoDay } from "./parse";
-import { MAX_TEXT, remark, toFields, type Fields, type Question } from "./questions";
+import { ReuseDialog } from "./ReuseDialog";
+import { canReuse, MAX_TEXT, remark, reusedFrom, toFields, type Fields, type Question } from "./questions";
 
 const t = texts.assistant;
 const f = t.fields;
@@ -16,6 +17,7 @@ type Props<Id extends keyof Fields> = { fields: Fields[Id]; change: (part: Parti
 export function QuestionForm({
   question,
   answers,
+  sessionId,
   typed,
   next,
   editing,
@@ -28,6 +30,8 @@ export function QuestionForm({
 }: {
   question: Question;
   answers: Answers;
+  /** The interview on the server, once it is saved there. */
+  sessionId: string | null;
   /** What was typed before the page was closed, if anything. */
   typed: unknown;
   next: string;
@@ -41,6 +45,7 @@ export function QuestionForm({
 }) {
   const [fields, setFields] = useState(() => (typed as Fields[typeof question.id]) ?? toFields(question, answers));
   const [problem, setProblem] = useState("");
+  const [reusing, setReusing] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const [, ask, help] = t.questions[question.id];
@@ -50,7 +55,8 @@ export function QuestionForm({
   }, [focus]);
 
   function change(part: object) {
-    const next = { ...fields, ...part };
+    // Once changed by hand, the answer is no longer the one that was approved elsewhere.
+    const next = { ...fields, reusedFrom: undefined, ...part };
     setFields(next);
     setProblem("");
     onType(next);
@@ -67,59 +73,80 @@ export function QuestionForm({
     form.current?.querySelector<HTMLElement>("input:not([type=radio]), textarea")?.focus();
   }
 
-  const note = remark(question, fields, answers);
+  const source = reusedFrom(fields);
+  const note = source ? t.reuse.from(source) : remark(question, fields, answers);
   return (
-    <form
-      ref={form}
-      className="question cascade"
-      noValidate
-      onSubmit={submit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && event.ctrlKey) {
-          event.preventDefault();
-          form.current?.requestSubmit();
-        }
-      }}
-    >
-      <div>
-        <h1 className="big" ref={title} tabIndex={-1}>
-          {ask}
-        </h1>
-        <p className="lead">{help}</p>
-      </div>
-      <div className="answer">
-        <Content question={question} fields={fields} change={change} />
-      </div>
-      <div className="confirm">
-        <p className={problem ? "feedback wrong" : "feedback"} role={problem ? "alert" : "status"}>
-          {problem || note ? <Icon name={problem ? "alert" : "check"} size={18} /> : null}
-          {problem || note}
-        </p>
-        <div className="forward">
-          <Button type="submit" title={t.shortcut}>
-            {t.confirm}
-          </Button>
-          <span className="next">
-            {t.after}
-            <strong>{next}</strong>
-          </span>
-          <span className="others">
-            {editing ? (
-              <button type="button" className="link" onClick={onCancel}>
-                {t.cancel}
-              </button>
-            ) : onBack ? (
-              <button type="button" className="link" onClick={onBack}>
-                {t.previous}
+    <>
+      <form
+        ref={form}
+        className="question cascade"
+        noValidate
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.ctrlKey) {
+            event.preventDefault();
+            form.current?.requestSubmit();
+          }
+        }}
+      >
+        <div>
+          <h1 className="big" ref={title} tabIndex={-1}>
+            {ask}
+          </h1>
+          <p className="lead">{help}</p>
+        </div>
+        <div className="answer">
+          <Content question={question} fields={fields} change={change} />
+        </div>
+        <div className="confirm">
+          <div className="message">
+            <p className={problem ? "feedback wrong" : "feedback"} role={problem ? "alert" : "status"}>
+              {problem || note ? <Icon name={problem ? "alert" : "check"} size={18} /> : null}
+              {problem || note}
+            </p>
+            {sessionId && canReuse(question) ? (
+              <button type="button" className="link" onClick={() => setReusing(true)}>
+                {t.reuse.open}
               </button>
             ) : null}
-            <button type="button" className="link" onClick={onSkip}>
-              {t.unknown}
-            </button>
-          </span>
+          </div>
+          <div className="forward">
+            <Button type="submit" title={t.shortcut}>
+              {t.confirm}
+            </Button>
+            <span className="next">
+              {t.after}
+              <strong>{next}</strong>
+            </span>
+            <span className="others">
+              {editing ? (
+                <button type="button" className="link" onClick={onCancel}>
+                  {t.cancel}
+                </button>
+              ) : onBack ? (
+                <button type="button" className="link" onClick={onBack}>
+                  {t.previous}
+                </button>
+              ) : null}
+              <button type="button" className="link" onClick={onSkip}>
+                {t.unknown}
+              </button>
+            </span>
+          </div>
         </div>
-      </div>
-    </form>
+      </form>
+      {reusing && sessionId ? (
+        <ReuseDialog
+          sessionId={sessionId}
+          question={question}
+          onClose={() => setReusing(false)}
+          onTake={(dossier) => {
+            setReusing(false);
+            change({ ...toFields(question, dossier.answers), reusedFrom: dossier.tender_reference });
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

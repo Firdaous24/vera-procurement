@@ -1275,6 +1275,15 @@ body {
       gap: 8px;
     }
   }
+  @media (max-width: 480px) {
+    /* Everything holds on one line, even while an answer is being saved. */
+    & .who {
+      padding: 0 4px;
+    }
+    & .who > svg {
+      display: none;
+    }
+  }
   @media (max-width: 900px) {
     /* The bell is not at the edge: its list takes the width of the header instead. */
     & .pop:has(.reminders-button) {
