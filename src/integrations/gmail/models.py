@@ -195,6 +195,8 @@ class GmailSupplierResponseExtraction:
     requires_human_tender_assignment: bool = False
     processing_run_id: str | None = None
     manual_assignment: dict[str, Any] | None = None
+    # When the mailbox received it. Missing from older records.
+    received_at: str | None = None
 
 
 @dataclass(frozen=True)

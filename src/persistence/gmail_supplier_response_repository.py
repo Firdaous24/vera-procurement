@@ -273,4 +273,5 @@ def _row_to_response(row: Any) -> GmailSupplierResponseExtraction | None:
         requires_human_tender_assignment=bool(data.get("requires_human_tender_assignment", False)),
         processing_run_id=data.get("processing_run_id"),
         manual_assignment=data.get("manual_assignment"),
+        received_at=data.get("received_at"),
     )

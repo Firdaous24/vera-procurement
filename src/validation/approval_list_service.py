@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Literal, Protocol
 
-from .models import SPECIFICATION_VALIDATION, ValidationRecord, ValidationStatus
+from .models import (
+    SPECIFICATION_VALIDATION,
+    SUPPLIER_CHOICE_VALIDATION,
+    ValidationRecord,
+    ValidationStatus,
+)
 
 ApprovalGroup = Literal["pending", "decided"]
 
@@ -31,11 +36,13 @@ class ApprovalListService:
         award_repository: Any,
         recommendation_repository: Any,
         comparison_repository: Any,
+        offer_scoring: Any | None = None,
     ) -> None:
         self._repository = repository
         self._awards = award_repository
         self._recommendations = recommendation_repository
         self._comparisons = comparison_repository
+        self._scoring = offer_scoring
 
     def list_approvals(
         self, group: ApprovalGroup, *, user_id: str, actor_id: str, limit: int, offset: int
@@ -112,12 +119,18 @@ class ApprovalListService:
             "proposed_supplier": choice.get("proposed_supplier"),
             "offers": choice.get("offers", []),
             "warnings": choice.get("warnings", []),
+            # The calculation kept with the request, and whether the offers moved since.
+            "scoring": choice.get("scoring"),
+            "offers_changed": choice.get("offers_changed", False),
         }
 
     def _supplier_choice(self, record: ValidationRecord) -> dict[str, Any]:
-        """Return the offers as facts. Scores are left out on purpose."""
+        """Return the offers as facts, with the calculation when the document asks for one."""
 
         request = record.request
+        sheet = (request.eva_response or {}).get("offer_scoring")
+        if isinstance(sheet, dict):
+            return self._scored_choice(record, sheet)
         ranking = (request.eva_response or {}).get("ranking_result")
         if isinstance(ranking, dict):
             return _offers_of_ranking(ranking, (request.eva_response or {}))
@@ -152,11 +165,46 @@ class ApprovalListService:
         }
 
 
+    def _scored_choice(self, record: ValidationRecord, sheet: dict[str, Any]) -> dict[str, Any]:
+        reference = sheet["tender_reference"]
+        changed = False
+        if record.status is ValidationStatus.PENDING and self._scoring is not None:
+            now = self._scoring.sheet(reference)
+            changed = _compared(now) != _compared(sheet)
+        return {
+            "tender_reference": reference,
+            "proposed_supplier": sheet["proposal"]["supplier_name"],
+            "scoring": sheet,
+            "offers_changed": changed,
+            "offers": [
+                {
+                    "supplier_name": item["supplier_name"],
+                    "supplier_email": item["supplier_email"],
+                    "total_price": item["facts"]["price"]["value"],
+                    "currency": sheet["currency"],
+                    "delivery_days": item["facts"]["delay"]["value"],
+                    "warranty_months": item["facts"]["warranty"]["value"],
+                    "unmet_requirements": None,
+                }
+                for item in sheet["offers"]
+            ],
+        }
+
+
+def _compared(sheet: dict[str, Any]) -> list[Any]:
+    return sorted(
+        (item["response_id"], str(item["total"]), str(item["missing"]))
+        for item in sheet["offers"]
+    ) + sorted((item["response_id"], item["reason"]) for item in sheet["ignored"])
+
+
 def approval_kind(record: ValidationRecord) -> str:
     """Return what the validator decides on."""
 
     if record.request.validation_type == SPECIFICATION_VALIDATION:
         return "specification"
+    if record.request.validation_type == SUPPLIER_CHOICE_VALIDATION:
+        return "supplier_choice"
     metadata = record.request.metadata
     if metadata.get("pipeline_run_id") or metadata.get("workflow_id"):
         return "supplier_choice"

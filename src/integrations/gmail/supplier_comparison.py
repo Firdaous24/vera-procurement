@@ -8,6 +8,7 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
+from src.integrations.gmail.durations import read_days, read_months
 from src.integrations.gmail.models import (
     GmailRankedSupplier,
     GmailSupplierComparison,
@@ -206,8 +207,8 @@ def _ranking_key(
 ) -> tuple[Any, ...]:
     mandatory_failure_count = len(evaluation.mandatory_failures)
     total_price = _valid_price(_field_value(evaluation, "total_price"))
-    delivery_days = _delivery_days(_field_value(evaluation, "delivery_lead_time"))
-    warranty_months = _number_from_any(_field_value(evaluation, "warranty"))
+    delivery_days = read_days(_field_value(evaluation, "delivery_lead_time"))
+    warranty_months = read_months(_field_value(evaluation, "warranty"))
     completeness = _criterion_score(evaluation, "response_completeness")
     return (
         1 if mandatory_failure_count else 0,
@@ -229,8 +230,8 @@ def _ranked_supplier(
 ) -> GmailRankedSupplier:
     total_price = _valid_price(_field_value(evaluation, "total_price"))
     currency = _field_value(evaluation, "currency")
-    delivery_days = _delivery_days(_field_value(evaluation, "delivery_lead_time"))
-    warranty_months = _number_from_any(_field_value(evaluation, "warranty"))
+    delivery_days = read_days(_field_value(evaluation, "delivery_lead_time"))
+    warranty_months = read_months(_field_value(evaluation, "warranty"))
     completeness = _criterion_score(evaluation, "response_completeness")
     reason = (
         f"Ranked #{rank} by mandatory failures, normalized score, "
@@ -259,9 +260,9 @@ def _comparison_warnings(evaluations: list[GmailSupplierResponseEvaluation]) -> 
         warnings.append("Only one supplier evaluation was available; ranking is informational only.")
     if len(evaluations) > 1 and not _price_comparable(evaluations):
         warnings.append(PRICE_WARNING)
-    if any(_delivery_days(_field_value(item, "delivery_lead_time")) is None for item in evaluations):
+    if any(read_days(_field_value(item, "delivery_lead_time")) is None for item in evaluations):
         warnings.append("Delivery tie-break was limited because at least one delivery value is missing.")
-    if any(_number_from_any(_field_value(item, "warranty")) is None for item in evaluations):
+    if any(read_months(_field_value(item, "warranty")) is None for item in evaluations):
         warnings.append("Warranty tie-break was limited because at least one warranty value is missing.")
     return _dedupe(warnings)
 
@@ -355,18 +356,14 @@ def _validate_evaluation_integrity(evaluations: list[GmailSupplierResponseEvalua
             raise GmailSupplierComparisonValidationError(
                 "Evaluation total_price must be finite and non-negative when present."
             )
-        delivery = _field_value(evaluation, "delivery_lead_time")
-        delivery_days = _delivery_days(delivery)
-        if delivery is not None and (delivery_days is None or delivery_days < 0):
-            raise GmailSupplierComparisonValidationError(
-                "Evaluation delivery value must be finite and non-negative when present."
-            )
-        warranty = _field_value(evaluation, "warranty")
-        warranty_months = _number_from_any(warranty)
-        if warranty is not None and (warranty_months is None or warranty_months < 0):
-            raise GmailSupplierComparisonValidationError(
-                "Evaluation warranty value must be finite and non-negative when present."
-            )
+        # A text without any duration is only a missing value; an impossible number is an error.
+        for field_name, label in (("delivery_lead_time", "delivery"), ("warranty", "warranty")):
+            value = _field_value(evaluation, field_name)
+            amount = value.get("value") if isinstance(value, dict) else value
+            if isinstance(amount, (int, float)) and not (math.isfinite(amount) and amount >= 0):
+                raise GmailSupplierComparisonValidationError(
+                    f"Evaluation {label} value must be finite and non-negative when present."
+                )
         completeness = _criterion_score(evaluation, "response_completeness")
         if completeness is not None and not math.isfinite(completeness):
             raise GmailSupplierComparisonValidationError(
@@ -410,20 +407,6 @@ def _criterion_score(
         if criterion.criterion_id == criterion_id:
             return criterion.score
     return None
-
-
-def _delivery_days(value: Any) -> float | None:
-    if isinstance(value, dict):
-        amount = _number_from_any(value.get("value"))
-        unit = str(value.get("unit", "days")).lower()
-        if amount is None:
-            return None
-        if "week" in unit:
-            return amount * 7
-        if "month" in unit:
-            return amount * 30
-        return amount
-    return _number_from_any(value)
 
 
 def _number_from_any(value: Any) -> float | None:

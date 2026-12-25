@@ -209,6 +209,7 @@ from src.supplier_pipeline import (
     SupplierPipelineRunStatus,
 )
 from src.supplier_response import SupplierResponseExtractionService
+from src.persistence.offer_score_repository import SQLiteOfferScoreRepository
 from src.tender import (
     InvalidTenderReferenceError,
     TenderActionPriority,
@@ -265,6 +266,11 @@ from src.tender.action_overview_service import (
     ActionView,
     TenderActionOverviewService,
 )
+from src.tender.offer_scoring_service import (
+    OfferScoringError,
+    OfferScoringLockedError,
+    OfferScoringService,
+)
 from src.tender.overview_service import (
     DossierFilters,
     DueFilter,
@@ -276,6 +282,7 @@ from src.validation import (
     ApprovalListService,
     InvalidValidationDecisionError,
     SPECIFICATION_VALIDATION,
+    SUPPLIER_CHOICE_VALIDATION,
     ValidationAlreadyDecidedError,
     ValidationDecision,
     ValidationRecord,
@@ -308,6 +315,7 @@ from .schemas import (
     GmailSupplierEvaluationRequest,
     HealthResponse,
     AISectionReviewPayload,
+    OfferScoreEntryPayload,
     LearningRejectionPayload,
     Microsoft365ConfigurationPayload,
     Microsoft365EmailPayload,
@@ -1021,6 +1029,20 @@ def align_actions_after(
     _align_actions(service, principal)
 
 
+@lru_cache(maxsize=1)
+def get_offer_scoring_service() -> OfferScoringService:
+    """Return the weighted scoring of the offers."""
+
+    database = get_eva_database()
+    return OfferScoringService(
+        SQLiteOfferScoreRepository(database),
+        response_repository=SQLiteGmailSupplierResponseRepository(database),
+        facts_repository=SQLiteTenderFactsRepository(database),
+        validation_service=ValidationService(SQLiteValidationRepository(database)),
+        award_repository=SQLiteAwardDecisionRepository(database),
+    )
+
+
 def get_approval_list_service() -> ApprovalListService:
     """Return the list of decisions shown to validators."""
 
@@ -1030,6 +1052,7 @@ def get_approval_list_service() -> ApprovalListService:
         award_repository=SQLiteAwardDecisionRepository(database),
         recommendation_repository=SQLiteGmailAwardRecommendationRepository(database),
         comparison_repository=SQLiteGmailSupplierComparisonRepository(database),
+        offer_scoring=get_offer_scoring_service(),
     )
 
 
@@ -3331,6 +3354,78 @@ def list_tender_gmail_supplier_responses(
     )
 
 
+@router.get("/tenders/{tender_reference}/offer-scoring", response_model=EVAAPIResponse)
+def get_tender_offer_scoring(
+    tender_reference: str,
+    service: OfferScoringService = Depends(get_offer_scoring_service),
+) -> EVAAPIResponse:
+    """Return the weighted scoring of the offers, with the complete calculation."""
+
+    return EVAAPIResponse(status="ok", data=service.sheet(tender_reference))
+
+
+@router.post("/tenders/{tender_reference}/offer-scoring/entries", response_model=EVAAPIResponse)
+def enter_tender_offer_score(
+    tender_reference: str,
+    request: OfferScoreEntryPayload,
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.SUPPLIER_EVALUATE)
+    ),
+    service: OfferScoringService = Depends(get_offer_scoring_service),
+) -> EVAAPIResponse:
+    """Record a note given by a person, or a value the reading did not find."""
+
+    _refuse_tender_of_others([tender_reference], principal, facts)
+    try:
+        sheet = service.enter(
+            tender_reference,
+            response_id=request.response_id,
+            key=request.key,
+            value=request.value,
+            comment=request.comment,
+            user_id=principal.user_id,
+            user_name=principal.username or principal.actor_id,
+        )
+    except OfferScoringLockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except OfferScoringError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EVAAPIResponse(status="ok", data=sheet)
+
+
+@router.post(
+    "/tenders/{tender_reference}/offer-scoring/request-decision", response_model=EVAAPIResponse
+)
+def request_tender_supplier_decision(
+    tender_reference: str,
+    facts: SQLiteTenderFactsRepository = Depends(get_tender_facts_repository),
+    principal: AuthenticatedPrincipal = Depends(
+        require_permission(Permission.VALIDATION_REQUEST)
+    ),
+    service: OfferScoringService = Depends(get_offer_scoring_service),
+    management_service: TenderActionManagementService = Depends(
+        get_tender_action_management_service
+    ),
+) -> EVAAPIResponse:
+    """Ask a validator to choose the supplier. The calculation is kept as it is."""
+
+    _refuse_tender_of_others([tender_reference], principal, facts)
+    try:
+        result = service.request_decision(
+            tender_reference,
+            actor_id=principal.actor_id,
+            user_id=principal.user_id,
+            user_name=principal.username or principal.actor_id,
+        )
+    except OfferScoringLockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except OfferScoringError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _align_actions(management_service, principal)
+    return EVAAPIResponse(status="ok", data=result)
+
+
 @router.get("/tenders/{tender_reference}/gmail/supplier-evaluations", response_model=EVAAPIResponse)
 def list_tender_gmail_supplier_evaluations(
     tender_reference: str,
@@ -5611,6 +5706,10 @@ def create_validation_request(
     if request.validation_type == SPECIFICATION_VALIDATION:
         raise HTTPException(
             status_code=400, detail="Submit the specification version to request its approval."
+        )
+    if request.validation_type == SUPPLIER_CHOICE_VALIDATION:
+        raise HTTPException(
+            status_code=400, detail="Ask for this decision from the offers of the tender."
         )
     record = validation_service.create_validation_record(
         ValidationRequest(

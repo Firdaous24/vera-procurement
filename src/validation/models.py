@@ -18,6 +18,8 @@ class ValidationStatus(str, Enum):
 
 # Its target is one version of a specification. Created only by submitting it.
 SPECIFICATION_VALIDATION = "specification_approval"
+# Its request keeps the scored offers. Created only from the scoring of a tender.
+SUPPLIER_CHOICE_VALIDATION = "supplier_choice"
 
 
 @dataclass(frozen=True)

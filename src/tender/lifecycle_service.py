@@ -294,7 +294,11 @@ def _asked_again(
     return (
         validation_record is not None
         and decision.decision_status
-        in {AwardDecisionStatus.NEGOTIATION_REQUIRED, AwardDecisionStatus.TENDER_RELAUNCHED}
+        in {
+            AwardDecisionStatus.NEGOTIATION_REQUIRED,
+            AwardDecisionStatus.TENDER_RELAUNCHED,
+            AwardDecisionStatus.REJECTED,
+        }
         and validation_record.validation_id != decision.validation_id
         and validation_record.created_at > decision.created_at
     )

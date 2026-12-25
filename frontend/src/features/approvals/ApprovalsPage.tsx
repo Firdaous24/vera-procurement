@@ -12,6 +12,7 @@ import type { AISpecificationRun, Approval, ApprovalGroup, ApprovalList } from "
 import { buildSpecificationDocument } from "../assistant/document";
 import { DocumentBlocks } from "../assistant/document/DocumentBlocks";
 import { Remarks } from "../tender/Remarks";
+import { SentScoring } from "../tender/ScoringViews";
 import { AwardForm, DecisionForm } from "./DecisionForms";
 import "../assistant/assistant.css";
 import "./approvals.css";
@@ -290,8 +291,18 @@ function Offers({ approval }: { approval: Approval }) {
     value === null ? texts.common.notProvided : format(value);
   return (
     <>
+      {approval.offers_changed ? (
+        <p className="notice wrong" role="alert">
+          {texts.scoring.changedSince}
+        </p>
+      ) : null}
       {approval.proposed_supplier ? <p className="notice">{t.proposal(approval.proposed_supplier)}</p> : null}
-      {approval.offers.length ? (
+      {approval.scoring ? (
+        <>
+          <h3 className="title">{texts.scoring.kept}</h3>
+          <SentScoring sheet={approval.scoring} />
+        </>
+      ) : approval.offers.length ? (
         <div>
           <h3 className="title">{t.offers}</h3>
           <table className="stack">

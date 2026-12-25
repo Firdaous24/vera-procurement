@@ -66,6 +66,29 @@ _ACCOUNT_SCHEMA = (
 )
 
 
+_OFFER_SCHEMA = (
+    # What people add to the offers: judged notes and missing values. Rows are
+    # never changed: the latest one of a key wins, the others keep the history.
+    """
+    CREATE TABLE IF NOT EXISTS offer_score_entries (
+        entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tender_reference TEXT NOT NULL,
+        response_id TEXT NOT NULL,
+        entry_key TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        comment TEXT NOT NULL,
+        entered_by_user_id TEXT NOT NULL,
+        entered_by_name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_offer_score_entries_tender
+    ON offer_score_entries(tender_reference, response_id, entry_key)
+    """,
+)
+
+
 class PersistenceError(RuntimeError):
     """Raised when SQLite persistence is unavailable."""
 
@@ -1470,7 +1493,7 @@ class EVADatabase:
                 ON tender_action_sla_escalations(action_id, new_level)
                 """
             )
-            for statement in _ACCOUNT_SCHEMA:
+            for statement in (*_ACCOUNT_SCHEMA, *_OFFER_SCHEMA):
                 connection.execute(statement)
             connection.commit()
         finally:

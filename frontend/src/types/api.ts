@@ -533,6 +533,57 @@ export type ApprovalGroup = "pending" | "decided";
 export type AwardStatus = "awarded" | "negotiation_required" | "rejected" | "tender_relaunched" | "cancelled";
 
 /** One decision of the validators' list, with the facts it rests on. */
+export type ScoreEntry = { value: unknown; comment: string; by: string; at: string };
+
+export type ScoreLine = {
+  criterion_id: string;
+  kind: "price" | "delay" | "warranty" | "human";
+  weight: number;
+  ratio: number | null;
+  /** Empty when the value is missing: it is never guessed. */
+  points: number | null;
+  value: number | null;
+  best: number | null;
+  reason: string | null;
+  source: string | null;
+  entry: ScoreEntry | null;
+};
+
+export type ScoredOffer = {
+  response_id: string;
+  supplier_name: string | null;
+  supplier_email: string | null;
+  lines: ScoreLine[];
+  missing: string[];
+  excluded: ScoreEntry | null;
+  accepted: ScoreEntry | null;
+  total: number | null;
+  rank: number | null;
+};
+
+/** The offers scored with the points of the document. */
+export type OfferScoring = {
+  tender_reference: string;
+  state: "ready" | "no_criteria" | "invalid_criteria" | "no_offers";
+  criteria: Array<{ id: string; name: string; weight: number; kind: ScoreLine["kind"] }>;
+  conditions: string;
+  total_weight: number;
+  currency: string | null;
+  price_basis: "ht" | "ttc" | null;
+  offers: ScoredOffer[];
+  ignored: Array<{ response_id: string; supplier_name: string | null; reason: "replaced" | "unlinked" }>;
+  warnings: string[];
+  proposal: {
+    status: "ready" | "provisional" | "tie" | "none";
+    response_id: string | null;
+    supplier_name: string | null;
+    supplier_email: string | null;
+    total: number | null;
+    incomplete_count: number;
+  } | null;
+  locked: "pending" | "decided" | null;
+};
+
 export type Approval = {
   validation_id: string;
   kind: "specification" | "supplier_choice" | "other";
@@ -566,6 +617,9 @@ export type Approval = {
     unmet_requirements: number | null;
   }>;
   warnings: string[];
+  /** The calculation kept with the request, when the document gives points. */
+  scoring?: OfferScoring | null;
+  offers_changed?: boolean;
 };
 
 export type ApprovalList = { approvals: Approval[]; pagination: Pagination };

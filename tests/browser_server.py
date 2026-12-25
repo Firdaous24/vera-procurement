@@ -81,6 +81,19 @@ def _application():
         specification_repository=routes.get_ai_specification_repository(),
     )
     app.dependency_overrides[routes.get_enterprise_ai_brain_service] = lambda: brain
+
+    @app.post("/essai/offres")
+    def receive_offers(payload: dict) -> dict:
+        """Stand for the mailbox: store offers as if they had just been read."""
+
+        from src.persistence import SQLiteGmailSupplierResponseRepository
+        from tests.test_offer_scoring import offer
+
+        repository = SQLiteGmailSupplierResponseRepository(routes.get_eva_database())
+        for item in payload["offers"]:
+            repository.save_response(offer(item.pop("name"), tender=payload["reference"], **item))
+        return {"status": "ok", "data": {}}
+
     return app
 
 

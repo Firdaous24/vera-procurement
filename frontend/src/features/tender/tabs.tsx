@@ -14,6 +14,7 @@ import { actionHistory, author } from "../journal/history";
 import { Timeline } from "../journal/Timeline";
 import { StagePath } from "../registry/StagePath";
 import { Remarks } from "./Remarks";
+import { ScoringDetail, ScoringProposal, ScoringTable } from "./ScoringViews";
 import { comparedOffers, object, proposalOf, text, type TenderData, type TenderDocument } from "./tenderData";
 
 const t = texts.tender;
@@ -131,7 +132,24 @@ function sectionText(section: Record<string, unknown>): string {
   return paragraphs.map((item) => text(object(item)?.text) || text(item)).join("\n\n");
 }
 
-export function EvaluationTab({ evaluations }: { evaluations: GmailSupplierResponseEvaluation[] }) {
+/** Only the author of the tender changes the scoring; the server checks it again. */
+function useCanScore({ dossier, scoring }: TenderData): boolean {
+  const { permissions, user_id } = useAuth();
+  if (!permissions.includes("supplier.evaluate") || scoring?.locked) return false;
+  return !dossier?.owner_user_id || dossier.owner_user_id === user_id;
+}
+
+export function EvaluationTab({ data, onSaved }: { data: TenderData; onSaved: () => Promise<void> }) {
+  const { evaluations, scoring } = data;
+  const editable = useCanScore(data);
+  if (scoring?.state === "ready") return <ScoringDetail sheet={scoring} editable={editable} onSaved={onSaved} />;
+  if (!evaluations.length && data.responses.length && scoring && scoring.state !== "no_offers") {
+    return <Blank title={texts.scoring.noPoints}>{texts.scoring.noPointsDetail}</Blank>;
+  }
+  return <FormerEvaluations evaluations={evaluations} />;
+}
+
+function FormerEvaluations({ evaluations }: { evaluations: GmailSupplierResponseEvaluation[] }) {
   if (!evaluations.length) return <Blank title={t.noEvaluation}>{t.noEvaluationDetail}</Blank>;
   return (
     <ul className="offers">
@@ -184,6 +202,18 @@ export function EvaluationTab({ evaluations }: { evaluations: GmailSupplierRespo
 }
 
 export function ComparisonTab({ data }: { data: TenderData }) {
+  if (data.scoring?.state === "ready") {
+    return (
+      <>
+        <p>{texts.scoring.intro}</p>
+        <ScoringTable sheet={data.scoring} />
+      </>
+    );
+  }
+  return <FormerComparison data={data} />;
+}
+
+function FormerComparison({ data }: { data: TenderData }) {
   const offers = comparedOffers(data);
   if (!offers.length) {
     return (
@@ -222,7 +252,15 @@ export function ComparisonTab({ data }: { data: TenderData }) {
   );
 }
 
-export function ProposalTab({ data }: { data: TenderData }) {
+export function ProposalTab({ data, onSaved }: { data: TenderData; onSaved: () => Promise<void> }) {
+  const editable = useCanScore(data);
+  if (data.scoring?.state === "ready") {
+    return <ScoringProposal sheet={data.scoring} editable={editable} onSaved={onSaved} />;
+  }
+  return <FormerProposal data={data} />;
+}
+
+function FormerProposal({ data }: { data: TenderData }) {
   const proposal = proposalOf(data);
   if (!proposal) return <Blank title={t.noProposal}>{t.noProposalDetail}</Blank>;
   return (

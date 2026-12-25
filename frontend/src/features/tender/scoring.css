@@ -1,0 +1,57 @@
+/* The calculation, in the file of the tender and in front of the validator. */
+.v {
+  & .scoring th small,
+  & .scoring td small {
+    display: block;
+    color: var(--soft-ink);
+    font-weight: 400;
+  }
+  & .scored {
+    display: grid;
+    gap: 16px;
+  }
+  & .scored > li {
+    display: grid;
+    gap: 14px;
+  }
+  & .scored header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  & .score-lines > li {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+  & .score-lines > li > div:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 4px 20px;
+    width: 100%;
+  }
+  & .score-lines > li > div:first-child > :last-child {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  & .score-lines p {
+    overflow-wrap: anywhere;
+  }
+  & .score-lines form {
+    width: 100%;
+    max-width: 560px;
+    margin-top: 8px;
+  }
+  @media (max-width: 900px) {
+    & .score-lines > li > div:first-child {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .score-lines > li > div:first-child > :last-child {
+      text-align: left;
+    }
+  }
+}

@@ -48,7 +48,10 @@ function Offer({
   const values = new Map(response.extracted_fields.map((field) => [field.field, field.value]));
   const read = (field: string) => {
     const value = values.get(field);
-    return value === null || value === undefined || value === "" ? null : String(value);
+    if (value === null || value === undefined || value === "") return null;
+    // A delay is read as a number and its unit.
+    const { value: amount, unit } = value as { value?: unknown; unit?: unknown };
+    return typeof amount === "number" && typeof unit === "string" ? `${amount} ${unit.replace("_", " ")}` : String(value);
   };
   const price = values.get("total_price");
   const toLink = response.requires_human_tender_assignment || response.tender_resolution_status !== "resolved";

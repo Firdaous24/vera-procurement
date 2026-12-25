@@ -711,6 +711,7 @@ class GmailInboxProcessingService:
                         "Selected current-run evaluation has a mismatched tender reference."
                     )
                 evaluations.append(evaluation)
+            evaluations += self._earlier_evaluations(tender_reference, evaluations)
             comparison = self.comparison_service.compare(evaluations, tender_reference=tender_reference)
             comparison = self.comparison_repository.save_comparison(comparison)
             recommendation = self.recommendation_service.recommend(comparison, evaluations)
@@ -740,6 +741,22 @@ class GmailInboxProcessingService:
                 warnings=[],
                 safe_error=_safe_error(exc, self.config.error_max_chars),
             )
+
+    def _earlier_evaluations(
+        self, tender_reference: str, current: list[GmailSupplierResponseEvaluation]
+    ) -> list[GmailSupplierResponseEvaluation]:
+        """Return the offers received in earlier runs and scored with the same criteria."""
+
+        rules = current[0].configuration_hash
+        seen = {item.response_id for item in current}
+        earlier = []
+        for item in self.evaluation_repository.list_evaluations(
+            limit=1000, offset=0, tender_reference=tender_reference
+        ):
+            if item.configuration_hash == rules and item.response_id not in seen:
+                seen.add(item.response_id)
+                earlier.append(item)
+        return earlier
 
     def _complete_message(
         self,

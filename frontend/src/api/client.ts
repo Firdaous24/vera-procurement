@@ -22,6 +22,7 @@ import type {
   GmailSupplierResponseTenderAssignmentResponse,
   Home,
   ManagedAction,
+  OfferScoring,
   PassageChange,
   QueryValue,
   ProcurementDraft,
@@ -219,6 +220,14 @@ export const evaApi = {
     get<GmailSupplierComparison>(`/tenders/${encodeURIComponent(tenderReference)}/gmail/latest-comparison`),
   getTenderRecommendation: (tenderReference: string) =>
     get<GmailAwardRecommendation>(`/tenders/${encodeURIComponent(tenderReference)}/gmail/recommendation`),
+  getOfferScoring: (tenderReference: string) =>
+    get<OfferScoring>(`/tenders/${encodeURIComponent(tenderReference)}/offer-scoring`),
+  enterOfferScore: (
+    tenderReference: string,
+    body: { response_id: string; key: string; value: number | boolean | null; comment: string }
+  ) => post<OfferScoring>(`/tenders/${encodeURIComponent(tenderReference)}/offer-scoring/entries`, body),
+  requestSupplierDecision: (tenderReference: string) =>
+    post<{ validation_id: string }>(`/tenders/${encodeURIComponent(tenderReference)}/offer-scoring/request-decision`),
   assignGmailSupplierResponseToTender: (
     responseId: string,
     body: { tender_reference: string; assigned_by: string; reason?: string }

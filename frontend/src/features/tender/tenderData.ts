@@ -7,6 +7,7 @@ import type {
   GmailSupplierComparison,
   GmailSupplierResponseEvaluation,
   GmailSupplierResponseExtraction,
+  OfferScoring,
   TenderActionAuditEvent,
   TenderLifecycleSummary,
   TenderLifecycleTrace,
@@ -23,6 +24,8 @@ export type TenderData = {
   evaluations: GmailSupplierResponseEvaluation[];
   comparison: GmailSupplierComparison | null;
   recommendation: GmailAwardRecommendation | null;
+  /** The points of the document applied to the offers. */
+  scoring: OfferScoring | null;
   /** The decision on the supplier, if it was asked for. */
   validation: ValidationRecord | null;
   audit: TenderActionAuditEvent[];
@@ -55,12 +58,13 @@ export async function loadTender(reference: string): Promise<TenderData> {
     throw new ApiError("", 404);
   }
   const page = { limit: 100, offset: 0 };
-  const [trace, responses, evaluations, comparison, recommendation, audit, tenders] = await Promise.all([
+  const [trace, responses, evaluations, comparison, recommendation, scoring, audit, tenders] = await Promise.all([
     evaApi.getTenderTrace(reference),
     evaApi.getTenderSupplierResponses(reference, page),
     evaApi.getTenderSupplierEvaluations(reference, page),
     optional(() => evaApi.getTenderLatestComparison(reference)),
     optional(() => evaApi.getTenderRecommendation(reference)),
+    optional(() => evaApi.getOfferScoring(reference)),
     optional(() => evaApi.getTenderAudit(reference)),
     evaApi.getTenders({ limit: 200, offset: 0 })
   ]);
@@ -83,6 +87,7 @@ export async function loadTender(reference: string): Promise<TenderData> {
     evaluations: evaluations.evaluations,
     comparison,
     recommendation,
+    scoring,
     validation,
     audit: audit?.timelines.flatMap((timeline) => timeline.events) ?? [],
     workflowEvents: events?.events ?? [],

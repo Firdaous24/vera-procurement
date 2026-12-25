@@ -81,8 +81,19 @@ _INCOTERMS = {
 }
 
 _FIELD_LABELS: dict[str, list[str]] = {
-    "total_price": ["total ht", "montant total", "total", "amount", "subtotal"],
-    "price_including_tax": ["total ttc", "prix ttc", "amount including tax", "total including tax"],
+    "total_price": [
+        "total ht",
+        "montant total ht",
+        "montant ht",
+        "prix total ht",
+        "prix ht",
+        "montant total",
+        "prix total",
+        "total",
+        "amount",
+        "subtotal",
+    ],
+    "price_including_tax": ["total ttc", "montant total ttc", "montant ttc", "prix total ttc", "prix ttc", "amount including tax", "total including tax"],
     "tax_amount": ["vat", "tva", "tax amount", "montant tva"],
     "currency": ["currency", "devise"],
     "quotation_reference": ["quotation reference", "quote reference", "référence devis", "reference devis", "devis"],
@@ -213,6 +224,7 @@ class SupplierResponseExtractionService:
                 )
                 for source in sources
             ],
+            received_at=_received_at(message.received_date),
         )
 
     def _build_sources(
@@ -560,6 +572,7 @@ def gmail_supplier_response_extraction_to_dict(
         "requires_human_tender_assignment": response.requires_human_tender_assignment,
         "processing_run_id": response.processing_run_id,
         "manual_assignment": response.manual_assignment,
+        "received_at": response.received_at,
     }
 
 
@@ -733,6 +746,21 @@ def _extract_contact_phone(text: str) -> tuple[str, str, list[str]] | None:
     return None
 
 
+def _received_at(value: str) -> str | None:
+    """Return a UTC date that can be compared as text."""
+
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        try:
+            moment = email.utils.parsedate_to_datetime(value)
+        except ValueError:
+            return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC).isoformat()
+
+
 def _parse_sender(sender: str) -> tuple[str | None, str | None]:
     name, address = email.utils.parseaddr(sender)
     email_address = address.strip().lower() or None
@@ -744,6 +772,9 @@ def _parse_amount(value: str) -> tuple[float | None, str | None]:
     if cleaned.startswith("-"):
         return None, "Negative amount values are not supported."
     cleaned = cleaned.replace(" ", "")
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3}){2,}|\d{1,3}(?:,\d{3}){2,}", cleaned):
+        # 1.234.567 can only separate thousands.
+        return float(re.sub(r"[.,]", "", cleaned)), None
     if _is_ambiguous_amount(cleaned):
         return None, "Ambiguous amount format was skipped."
     if "," in cleaned and "." in cleaned:

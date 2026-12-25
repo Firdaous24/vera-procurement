@@ -79,9 +79,9 @@ function Tender({ reference }: { reference: string }) {
         {tab === "apercu" ? <OverviewTab data={data} /> : null}
         {tab === "document" ? <DocumentTab document={data.document} onRetry={() => void load()} /> : null}
         {tab === "offres" ? <OffersTab data={data} reference={reference} onLinked={load} /> : null}
-        {tab === "evaluation" ? <EvaluationTab evaluations={data.evaluations} /> : null}
+        {tab === "evaluation" ? <EvaluationTab data={data} onSaved={load} /> : null}
         {tab === "comparaison" ? <ComparisonTab data={data} /> : null}
-        {tab === "proposition" ? <ProposalTab data={data} /> : null}
+        {tab === "proposition" ? <ProposalTab data={data} onSaved={load} /> : null}
         {tab === "validation" ? <DecisionsTab data={data} /> : null}
         {tab === "activite" ? <ActivityTab data={data} /> : null}
       </section>

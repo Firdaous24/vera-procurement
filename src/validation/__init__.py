@@ -2,6 +2,7 @@
 
 from .models import (
     SPECIFICATION_VALIDATION,
+    SUPPLIER_CHOICE_VALIDATION,
     ValidationDecision,
     ValidationRecord,
     ValidationRequest,
@@ -21,6 +22,7 @@ __all__ = [
     "is_own_request",
     "InvalidValidationDecisionError",
     "SPECIFICATION_VALIDATION",
+    "SUPPLIER_CHOICE_VALIDATION",
     "ValidationAlreadyDecidedError",
     "ValidationDecision",
     "ValidationRecord",

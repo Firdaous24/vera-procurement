@@ -187,8 +187,10 @@ _SUPPLIER_REQUESTS = """
         LEFT JOIN gmail_award_recommendations AS recommendation
           ON recommendation.recommendation_id
              = json_extract(record.request_json, '$.metadata.recommendation_id')
-        WHERE json_extract(record.request_json, '$.metadata.workflow_id') IS NOT NULL
-          AND json_extract(record.request_json, '$.validation_type') != 'specification_approval'
+        WHERE (
+            json_extract(record.request_json, '$.metadata.workflow_id') IS NOT NULL
+            AND json_extract(record.request_json, '$.validation_type') != 'specification_approval'
+        ) OR json_extract(record.request_json, '$.validation_type') = 'supplier_choice'
     ) WHERE {only}
     ORDER BY created_at, validation_id
 """

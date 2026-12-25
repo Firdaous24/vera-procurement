@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from src.integrations.gmail.durations import read_days, read_months
 from src.integrations.gmail.models import (
     GmailSupplierEvaluationCriterionResult,
     GmailSupplierResponseEvaluation,
@@ -210,7 +211,14 @@ class SupplierResponseEvaluationService:
             default="v1",
             name="matrix_version",
         )
-        criteria = _default_criteria(parameters)
+        own_criteria = parameters.get("criteria")
+        if own_criteria:
+            # The matrix lists its own criteria: the usual ones would distort them.
+            if not isinstance(own_criteria, list):
+                raise GmailSupplierEvaluationConfigurationError("criteria must be a list.")
+            criteria = [_criterion_from_mapping(item) for item in own_criteria]
+        else:
+            criteria = _default_criteria(parameters)
         default_ids = {criterion.criterion_id for criterion in criteria}
         weight_overrides = _weights(parameters.get("criterion_weights"))
         unknown_weight_ids = sorted(set(weight_overrides) - default_ids)
@@ -559,7 +567,9 @@ def _score_value(
         score = criterion.weight if passed else 0.0
         return score, passed, f"{criterion.criterion_name} is {value}, maximum accepted is {maximum}."
     if criterion.criterion_type in {"minimum_threshold", "numeric_higher_is_better"}:
-        value = _numeric_value(raw_value)
+        # "3 ans" is 36 months, not 3.
+        read = read_months if criterion.field_name == "warranty" else _numeric_value
+        value = read(raw_value)
         minimum = criterion.minimum
         if value is None or minimum is None:
             return 0.0, False, f"{criterion.criterion_name} cannot be compared safely."
@@ -567,7 +577,7 @@ def _score_value(
         score = criterion.weight if passed else 0.0
         return score, passed, f"{criterion.criterion_name} is {value}, minimum required is {minimum}."
     if criterion.criterion_type == "duration_lower_is_better":
-        days = _duration_to_days(raw_value)
+        days = read_days(raw_value)
         maximum = criterion.maximum
         if days is None or maximum is None:
             return 0.0, False, f"{criterion.criterion_name} cannot be compared safely."
@@ -734,20 +744,6 @@ def _replace_weight(
         maximum=criterion.maximum,
         minimum=criterion.minimum,
     )
-
-
-def _duration_to_days(value: Any) -> float | None:
-    if isinstance(value, dict):
-        raw = _numeric_value(value.get("value"))
-        unit = str(value.get("unit", "days")).lower()
-        if raw is None:
-            return None
-        if "week" in unit:
-            return raw * 7
-        if "month" in unit:
-            return raw * 30
-        return raw
-    return _numeric_value(value)
 
 
 def _numeric_value(value: Any) -> float | None:

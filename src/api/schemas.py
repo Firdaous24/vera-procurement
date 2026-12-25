@@ -169,6 +169,15 @@ class SpecificationRevisionPayload(BaseModel):
     changes: list[PassageChange] = Field(..., min_length=1, max_length=200)
 
 
+class OfferScoreEntryPayload(BaseModel):
+    """A note or a value added by a buyer. A null value takes the former one back."""
+
+    response_id: str = Field(..., min_length=1, max_length=200)
+    key: str = Field(..., min_length=1, max_length=200)
+    value: bool | float | None = None
+    comment: str = Field(default="", max_length=1000)
+
+
 class AISectionReviewPayload(BaseModel):
     """Request body for section-level AI specification review decisions."""
 

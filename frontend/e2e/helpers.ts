@@ -89,6 +89,11 @@ export class Person {
     return { reference };
   }
 
+  /** Store offers as if the mailbox had just been read. */
+  async receiveOffers(reference: string, offers: Array<Record<string, unknown>>): Promise<void> {
+    await this.call("POST", "/essai/offres", { reference, offers });
+  }
+
   /** Receive one offer, compare it and ask for the choice to be validated. */
   async requestSupplierChoice(reference: string): Promise<{ validationId: string }> {
     const attachment = (kind: string) => ({

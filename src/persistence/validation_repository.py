@@ -89,7 +89,8 @@ class SQLiteValidationRepository:
             (v.status = 'pending' OR (
                 v.status = 'approved'
                 AND (json_extract(v.request_json, '$.metadata.pipeline_run_id') IS NOT NULL
-                     OR json_extract(v.request_json, '$.metadata.workflow_id') IS NOT NULL)
+                     OR json_extract(v.request_json, '$.metadata.workflow_id') IS NOT NULL
+                     OR json_extract(v.request_json, '$.validation_type') = 'supplier_choice')
                 AND NOT EXISTS (
                     SELECT 1 FROM award_decisions a WHERE a.validation_id = v.validation_id
                 )
