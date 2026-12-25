@@ -1,6 +1,6 @@
 # Tender Workflow
 
-This document describes the procurement workflow represented by the EVA knowledge base. It is documentation only; no LangGraph workflow or automation logic is implemented in this phase.
+This document describes the procurement workflow represented by the VERA knowledge base. It is documentation only; no LangGraph workflow or automation logic is implemented in this phase.
 
 ## 1. Need Intake
 

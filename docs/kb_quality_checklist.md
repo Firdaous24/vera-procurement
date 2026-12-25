@@ -1,6 +1,6 @@
 # KB Quality Checklist
 
-Use this checklist before ingesting EVA's knowledge base into a RAG or GraphRAG pipeline.
+Use this checklist before ingesting VERA's knowledge base into a RAG or GraphRAG pipeline.
 
 ## JSON Validity
 

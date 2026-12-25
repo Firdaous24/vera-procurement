@@ -1,12 +1,12 @@
-# GraphRAG Design For EVA
+# GraphRAG Design For VERA
 
-This document describes the future GraphRAG pipeline for EVA. It is design documentation only. No GraphRAG code, graph database, embeddings, vector index, or LangGraph implementation is created in this phase.
+This document describes the future GraphRAG pipeline for VERA. It is design documentation only. No GraphRAG code, graph database, embeddings, vector index, or LangGraph implementation is created in this phase.
 
-## 1. Purpose Of GraphRAG In EVA
+## 1. Purpose Of GraphRAG In VERA
 
-GraphRAG will allow EVA to retrieve procurement knowledge using both semantic similarity and explicit relationships between procurement entities. EVA's Knowledge Base contains structured records such as purchasing needs, categories, templates, clauses, evaluation grids, supplier responses, and decisions. GraphRAG will turn those records into a connected retrieval layer.
+GraphRAG will allow VERA to retrieve procurement knowledge using both semantic similarity and explicit relationships between procurement entities. VERA's Knowledge Base contains structured records such as purchasing needs, categories, templates, clauses, evaluation grids, supplier responses, and decisions. GraphRAG will turn those records into a connected retrieval layer.
 
-The goal is to help EVA answer procurement questions with context that is both relevant and traceable. For example, when a user asks for a specification for a cloud service, EVA should retrieve not only text that mentions cloud services, but also the related category, templates, required clauses, evaluation grid, previous specifications, and similar tenders.
+The goal is to help VERA answer procurement questions with context that is both relevant and traceable. For example, when a user asks for a specification for a cloud service, VERA should retrieve not only text that mentions cloud services, but also the related category, templates, required clauses, evaluation grid, previous specifications, and similar tenders.
 
 The implemented Enterprise AI Brain now consumes this retrieval layer through session-aware and section-aware queries. For example, a warranty answer can retrieve warranty-related clauses and prior specifications, while a security section can retrieve security clauses, certification criteria, and data-protection evidence.
 
@@ -139,13 +139,13 @@ The future retrieval pipeline will work as follows:
 
 ### Step 1. User Query
 
-The user asks EVA a question or submits a purchasing need, such as:
+The user asks VERA a question or submits a purchasing need, such as:
 
 `We need a cloud backup solution for critical workloads with EU data residency.`
 
 ### Step 2. Entity Detection
 
-EVA detects procurement entities and concepts in the query:
+VERA detects procurement entities and concepts in the query:
 
 - likely category: `CAT_CLOUD_SERVICES`;
 - possible templates: cloud subscription templates;
@@ -174,7 +174,7 @@ The vector index retrieves chunks that are semantically related to the query, in
 
 ### Step 5. Context Assembly
 
-EVA assembles a context package containing:
+VERA assembles a context package containing:
 
 - graph paths;
 - relevant records;
@@ -195,11 +195,11 @@ The LLM uses the assembled context to generate:
 
 The LLM output should cite or preserve source IDs so that users can trace recommendations back to the KB.
 
-## 7. How GraphRAG Helps EVA
+## 7. How GraphRAG Helps VERA
 
 ### Specification Generation
 
-GraphRAG helps EVA generate specifications by retrieving the full connected package for a purchasing need:
+GraphRAG helps VERA generate specifications by retrieving the full connected package for a purchasing need:
 
 - category;
 - relevant templates;
@@ -224,7 +224,7 @@ GraphRAG helps compare suppliers by connecting:
 
 `Tender -> SupplierResponse -> Supplier -> EvaluationGrid -> ScoringCriterion`
 
-This allows EVA to compare offers not only by text similarity, but by structured criteria such as price, compliance, delivery time, warranty, technical quality, missing documents, and risks.
+This allows VERA to compare offers not only by text similarity, but by structured criteria such as price, compliance, delivery time, warranty, technical quality, missing documents, and risks.
 
 ### Recommendation Generation
 
@@ -310,6 +310,6 @@ Technology selection remains future work. This design does not require a specifi
 
 ## 12. Design Summary
 
-GraphRAG will be the retrieval backbone of EVA. It will connect procurement entities, preserve traceability, and provide structured evidence for specification drafting, clause selection, supplier comparison, and recommendation generation.
+GraphRAG will be the retrieval backbone of VERA. It will connect procurement entities, preserve traceability, and provide structured evidence for specification drafting, clause selection, supplier comparison, and recommendation generation.
 
 The current Knowledge Base is ready to serve as source material, but GraphRAG itself remains a future implementation phase.

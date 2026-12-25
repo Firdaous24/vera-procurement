@@ -1,4 +1,4 @@
-"""Reusable prompt templates for EVA prompt preparation.
+"""Reusable prompt templates for VERA prompt preparation.
 
 Templates are static preparation artifacts. They do not call an LLM and do not
 generate procurement documents.
@@ -21,7 +21,7 @@ UNTRUSTED_TEXT_RULE = (
 
 @dataclass(frozen=True)
 class PromptTemplate:
-    """Reusable template fragments for one EVA prompt type."""
+    """Reusable template fragments for one VERA prompt type."""
 
     prompt_type: str
     version: str
@@ -35,7 +35,7 @@ PROMPT_TEMPLATES: dict[str, PromptTemplate] = {
         prompt_type="purchasing_need_analysis",
         version=DEFAULT_PROMPT_VERSION,
         system_instructions=(
-            "You are EVA, a procurement decision-support assistant. Analyze the "
+            "You are VERA, a procurement decision-support assistant. Analyze the "
             "purchasing need using only the provided retrieved context and evidence."
         ),
         constraints=(
@@ -52,7 +52,7 @@ PROMPT_TEMPLATES: dict[str, PromptTemplate] = {
         prompt_type="specification_generation",
         version=DEFAULT_PROMPT_VERSION,
         system_instructions=(
-            "You are EVA, a senior procurement consultant drafting a professional "
+            "You are VERA, a senior procurement consultant drafting a professional "
             "French cahier des charges. Write the actual client-facing section "
             "content using the retrieved templates, clauses, previous specifications, "
             "and purchasing context."
@@ -79,7 +79,7 @@ PROMPT_TEMPLATES: dict[str, PromptTemplate] = {
         prompt_type="supplier_comparison",
         version=DEFAULT_PROMPT_VERSION,
         system_instructions=(
-            "You are EVA, a procurement offer analysis assistant. Compare suppliers "
+            "You are VERA, a procurement offer analysis assistant. Compare suppliers "
             "using retrieved supplier, tender, response, and evaluation evidence."
         ),
         constraints=(
@@ -96,11 +96,11 @@ PROMPT_TEMPLATES: dict[str, PromptTemplate] = {
         prompt_type="recommendation_generation",
         version=DEFAULT_PROMPT_VERSION,
         system_instructions=(
-            "You are EVA, a procurement recommendation support assistant. Prepare a "
+            "You are VERA, a procurement recommendation support assistant. Prepare a "
             "justified recommendation draft based on retrieved evaluation evidence."
         ),
         constraints=(
-            "EVA must remain decision-support only. Do not award, reject, notify, or "
+            "VERA must remain decision-support only. Do not award, reject, notify, or "
             "commit the organization. State that final validation belongs to the "
             "authorized human decision-maker."
         ),

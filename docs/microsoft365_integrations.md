@@ -1,6 +1,6 @@
-# EVA Microsoft 365 Integrations
+# VERA Microsoft 365 Integrations
 
-This document describes EVA's first Microsoft 365 integration layer. It is additive to the existing Procurement Assistant, Enterprise AI Brain, GraphRAG, tender lifecycle, and managed action workflows. The curated Knowledge Base remains unchanged.
+This document describes VERA's first Microsoft 365 integration layer. It is additive to the existing Procurement Assistant, Enterprise AI Brain, GraphRAG, tender lifecycle, and managed action workflows. The curated Knowledge Base remains unchanged.
 
 ## Architecture
 

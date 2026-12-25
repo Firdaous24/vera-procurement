@@ -122,6 +122,9 @@ const sentences: Record<string, string> = {
   "Tender reference was normalized from supplier evidence to an existing tender.": "La référence écrite par le fournisseur a été rapprochée d'un appel d'offres existant.",
   "Multiple existing tenders matched the supplier reference.": "La référence du fournisseur correspond à plusieurs appels d'offres.",
   "Multiple existing tenders were detected in supplier evidence.": "La réponse cite plusieurs appels d'offres.",
+  "Supplier referenced a tender that is not present in the VERA Tender Registry.": "Le fournisseur cite un appel d'offres inconnu.",
+  "No existing VERA tender could be resolved from supplier evidence.": "Aucun appel d'offres n'a été reconnu dans la réponse.",
+  // Written under the former name, in the offers already recorded.
   "Supplier referenced a tender that is not present in the EVA Tender Registry.": "Le fournisseur cite un appel d'offres inconnu.",
   "No existing EVA tender could be resolved from supplier evidence.": "Aucun appel d'offres n'a été reconnu dans la réponse.",
   // Evaluation and comparison

@@ -1,4 +1,4 @@
-"""FastAPI schemas for EVA endpoints."""
+"""FastAPI schemas for VERA endpoints."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ from src.ai_brain.models import PassageChange
 
 
 class EVATextRequest(BaseModel):
-    """Simple text input for EVA service endpoints."""
+    """Simple text input for VERA service endpoints."""
 
     text: str = Field(..., min_length=1, description="Purchasing need or tender text")
 
 
 class EVARunRequest(BaseModel):
-    """Unified orchestration input for EVA workflow routing."""
+    """Unified orchestration input for VERA workflow routing."""
 
     text: str = Field(..., min_length=1, description="Purchasing need or tender text")
     operation: str | None = Field(
@@ -396,7 +396,7 @@ class ValidationRequestPayload(BaseModel):
     summary: str = Field(default="", description="Short validation summary")
     eva_response: dict[str, Any] | None = Field(
         default=None,
-        description="Optional EVA response snapshot to validate",
+        description="Optional VERA response snapshot to validate",
     )
     metadata: dict[str, Any] = Field(
         default_factory=dict,

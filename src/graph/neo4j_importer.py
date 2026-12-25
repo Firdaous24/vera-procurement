@@ -258,7 +258,7 @@ def main() -> None:
     """Command-line entry point for importing the real KB graph into Neo4j."""
 
     parser = argparse.ArgumentParser(
-        description="Import EVA's in-memory Knowledge Base graph into Neo4j."
+        description="Import VERA's in-memory Knowledge Base graph into Neo4j."
     )
     parser.add_argument("--kb-dir", default="kb", help="Knowledge Base directory")
     parser.add_argument("--env-file", default=".env", help="Environment file path")

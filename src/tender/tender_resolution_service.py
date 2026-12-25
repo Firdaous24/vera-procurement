@@ -85,7 +85,7 @@ class TenderResolutionService:
                 status=TenderResolutionStatus.UNRESOLVED,
                 tender_reference=None,
                 evidence=["explicit_tender_reference"],
-                warnings=["Supplier referenced a tender that is not present in the EVA Tender Registry."],
+                warnings=["Supplier referenced a tender that is not present in the VERA Tender Registry."],
                 candidate_tender_references=[],
             )
 
@@ -116,7 +116,7 @@ class TenderResolutionService:
             status=TenderResolutionStatus.UNRESOLVED,
             tender_reference=None,
             evidence=[],
-            warnings=["No existing EVA tender could be resolved from supplier evidence."],
+            warnings=["No existing VERA tender could be resolved from supplier evidence."],
         )
 
     def get_evaluation_matrix(self, tender_reference: str) -> dict[str, Any] | None:

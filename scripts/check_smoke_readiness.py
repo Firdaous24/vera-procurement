@@ -1,4 +1,4 @@
-"""Print a non-secret EVA smoke-test readiness summary.
+"""Print a non-secret VERA smoke-test readiness summary.
 
 This script checks environment variable presence only. It does not call Gmail,
 register watches, send email, create awards, or print secret values.

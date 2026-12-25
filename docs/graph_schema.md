@@ -1,6 +1,6 @@
 # Graph Schema
 
-This document describes the future knowledge graph for EVA. The current repository stores plain JSON source files only; graph loading and GraphRAG runtime logic are intentionally out of scope for this phase.
+This document describes the future knowledge graph for VERA. The current repository stores plain JSON source files only; graph loading and GraphRAG runtime logic are intentionally out of scope for this phase.
 
 ## Node Types
 

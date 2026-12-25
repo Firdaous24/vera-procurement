@@ -1,4 +1,4 @@
-"""FastAPI API layer for EVA."""
+"""FastAPI API layer for VERA."""
 
 from .main import app, create_app
 

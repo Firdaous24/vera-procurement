@@ -1038,7 +1038,7 @@ def _response_field(field: str, value: Any) -> GmailSupplierResponseField:
         confidence=1.0,
         source_type="tender_resolution",
         source_attachment_id=None,
-        evidence="Resolved against EVA Tender Registry",
+        evidence="Resolved against VERA Tender Registry",
     )
 
 

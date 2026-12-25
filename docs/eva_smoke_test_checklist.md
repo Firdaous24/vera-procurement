@@ -1,6 +1,6 @@
-# EVA Real Environment Smoke-Test Checklist
+# VERA Real Environment Smoke-Test Checklist
 
-Use this checklist for a controlled live smoke test with Gmail and Google Cloud Pub/Sub. It is specific to EVA's current deterministic procurement workflow and does not require external workers, automatic awards, or AI analysis for Gmail supplier processing.
+Use this checklist for a controlled live smoke test with Gmail and Google Cloud Pub/Sub. It is specific to VERA's current deterministic procurement workflow and does not require external workers, automatic awards, or AI analysis for Gmail supplier processing.
 
 ## Environment Variable Checklist
 
@@ -70,13 +70,13 @@ The endpoint returns status categories and missing variable names only. It must 
 2. Enable the Pub/Sub API in the same project or in the project selected for the Pub/Sub topic.
 3. Create a Pub/Sub topic such as `projects/PROJECT_ID/topics/eva-gmail-supplier-intake`.
 4. Grant Gmail permission to publish to the topic according to Gmail `users.watch` requirements.
-5. Expose EVA through a public HTTPS URL that routes to:
+5. Expose VERA through a public HTTPS URL that routes to:
    `https://PUBLIC_HOST/integrations/gmail/pubsub/notifications`.
 6. Create a Pub/Sub push subscription for that exact webhook URL.
 7. Enable authenticated push on the subscription.
 8. Select a dedicated push service account.
 9. Set the OIDC audience to the exact value configured in `GMAIL_PUBSUB_OIDC_AUDIENCE`, normally the webhook URL.
-10. Configure EVA environment variables for topic, subscription, webhook URL, OIDC audience, and push service account.
+10. Configure VERA environment variables for topic, subscription, webhook URL, OIDC audience, and push service account.
 11. Connect Gmail OAuth through `GET /integrations/gmail/oauth/authorize`.
 12. Register or renew the Gmail watch through `POST /integrations/gmail/watch`.
 
@@ -178,7 +178,7 @@ successful smoke gate.
 
 ## Live Supplier Email Scenario
 
-Send the test email manually to the Gmail account connected to EVA. Use the
+Send the test email manually to the Gmail account connected to VERA. Use the
 fixture [gmail_supplier_smoke_email.json](fixtures/gmail_supplier_smoke_email.json)
 as safe demo content.
 

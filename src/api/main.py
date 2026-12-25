@@ -1,4 +1,4 @@
-"""FastAPI application entry point for EVA."""
+"""FastAPI application entry point for VERA."""
 
 from __future__ import annotations
 
@@ -64,12 +64,12 @@ async def _lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    """Create and configure the EVA FastAPI app."""
+    """Create and configure the VERA FastAPI app."""
 
     app = FastAPI(
-        title="EVA Procurement Assistant API",
+        title="VERA Procurement Assistant API",
         version="0.1.0",
-        description="API layer for EVA without LangGraph or frontend UI.",
+        description="API layer for VERA without LangGraph or frontend UI.",
         lifespan=_lifespan,
         openapi_url=None,  # Served below, for signed-in users only.
     )

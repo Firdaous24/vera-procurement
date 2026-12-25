@@ -1,6 +1,6 @@
 # Knowledge Base Overview
 
-EVA's knowledge base is a procurement-domain corpus prepared for future RAG and GraphRAG ingestion. This phase contains only curated source content: no LangGraph workflow, vector index, graph database loader, or agent orchestration logic is implemented.
+VERA's knowledge base is a procurement-domain corpus prepared for future RAG and GraphRAG ingestion. This phase contains only curated source content: no LangGraph workflow, vector index, graph database loader, or agent orchestration logic is implemented.
 
 ## Directory Structure
 

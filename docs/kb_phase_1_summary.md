@@ -1,8 +1,8 @@
-# EVA Knowledge Base Phase 1 Summary
+# VERA Knowledge Base Phase 1 Summary
 
 ## Project Objective
 
-EVA is an intelligent procurement agent project based on future RAG, GraphRAG, and LangGraph capabilities. The objective of Phase 1 is to prepare a complete, realistic, structured procurement knowledge base that can later be ingested into retrieval and graph pipelines.
+VERA is an intelligent procurement agent project based on future RAG, GraphRAG, and LangGraph capabilities. The objective of Phase 1 is to prepare a complete, realistic, structured procurement knowledge base that can later be ingested into retrieval and graph pipelines.
 
 ## Phase 1 Scope
 

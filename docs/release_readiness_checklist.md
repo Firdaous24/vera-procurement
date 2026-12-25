@@ -1,6 +1,6 @@
-# EVA Release Readiness Checklist
+# VERA Release Readiness Checklist
 
-Use this checklist before promoting EVA to a shared or production-like environment.
+Use this checklist before promoting VERA to a shared or production-like environment.
 It is intentionally operational and does not replace the architecture documentation.
 
 ## Before Release
@@ -33,10 +33,10 @@ It is intentionally operational and does not replace the architecture documentat
   - Gmail API and Pub/Sub API are enabled;
   - topic and subscription exist;
   - Gmail publisher permission is granted to the topic;
-  - push subscription targets the public HTTPS EVA webhook.
+  - push subscription targets the public HTTPS VERA webhook.
 - Confirm authenticated push configuration:
-  - OIDC audience matches EVA configuration;
-  - push service account email matches EVA configuration;
+  - OIDC audience matches VERA configuration;
+  - push service account email matches VERA configuration;
   - reverse proxy preserves the `Authorization` header and request body.
 - Confirm Gmail watch registration:
   - watch can be registered;

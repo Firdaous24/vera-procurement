@@ -1,6 +1,6 @@
-# EVA Sequence Diagrams
+# VERA Sequence Diagrams
 
-This document provides Mermaid sequence diagrams for EVA workflows. Some diagrams remain conceptual for future integrations, while the procurement session workflow now reflects the implemented backend session API.
+This document provides Mermaid sequence diagrams for VERA workflows. Some diagrams remain conceptual for future integrations, while the procurement session workflow now reflects the implemented backend session API.
 
 ## Backend Procurement Session Workflow
 

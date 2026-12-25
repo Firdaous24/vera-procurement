@@ -1,6 +1,6 @@
 # Future LangGraph Nodes
 
-This document describes the future LangGraph nodes for EVA. It is documentation only; no LangGraph implementation exists yet.
+This document describes the future LangGraph nodes for VERA. It is documentation only; no LangGraph implementation exists yet.
 
 ## Node Overview
 
@@ -167,7 +167,7 @@ This document describes the future LangGraph nodes for EVA. It is documentation 
 
 | Aspect | Description |
 | --- | --- |
-| Purpose | Pause for human review of EVA's recommendation. |
+| Purpose | Pause for human review of VERA's recommendation. |
 | Inputs | Recommendation draft, ranking, risks, evidence. |
 | Outputs | `recommendation_validation_status`, reviewer comments. |
 | Next possible nodes | `FinalDecisionNode`, `RecommendationGenerationNode`, `EndNode`. |

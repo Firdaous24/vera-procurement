@@ -1,6 +1,6 @@
 # Data Dictionary
 
-This dictionary describes the fields used across EVA's JSON knowledge base. Not every field appears in every file; fields are included where relevant to the entity type.
+This dictionary describes the fields used across VERA's JSON knowledge base. Not every field appears in every file; fields are included where relevant to the entity type.
 
 ## Common Fields
 

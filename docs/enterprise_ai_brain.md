@@ -1,6 +1,6 @@
-# EVA Enterprise AI Brain
+# VERA Enterprise AI Brain
 
-This document describes the first backend implementation of EVA's Enterprise AI Brain. It is a design and runtime layer on top of procurement sessions, GraphRAG retrieval, prompt preparation, LLM integration, and SQLite persistence.
+This document describes the first backend implementation of VERA's Enterprise AI Brain. It is a design and runtime layer on top of procurement sessions, GraphRAG retrieval, prompt preparation, LLM integration, and SQLite persistence.
 
 ## Purpose
 
@@ -54,9 +54,9 @@ The AI Brain enforces the backend procurement generation gate before any GraphRA
 
 Each generated section is reviewed by a structured AI critic when an LLM is available. The critic evaluates quality dimensions such as completeness, clarity, measurability, consistency, procurement language quality, evidence support, security coverage, commercial balance, legal risk, and evaluation quality.
 
-If the critic flags high-severity issues or the section score is below threshold, EVA attempts a rewrite using the original section, critic issues, procurement memory, and evidence. The deterministic rewrite fallback replaces the affected content professionally and does not append generic correction notes.
+If the critic flags high-severity issues or the section score is below threshold, VERA attempts a rewrite using the original section, critic issues, procurement memory, and evidence. The deterministic rewrite fallback replaces the affected content professionally and does not append generic correction notes.
 
-After all sections are generated, EVA runs a global cross-section consistency review. Specifications with unresolved high-severity global conflicts are marked `review_required` rather than ready.
+After all sections are generated, VERA runs a global cross-section consistency review. Specifications with unresolved high-severity global conflicts are marked `review_required` rather than ready.
 
 ## Specification Persistence And Versioning
 

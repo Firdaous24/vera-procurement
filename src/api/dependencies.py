@@ -136,7 +136,7 @@ def get_eva_database() -> EVADatabase:
 
 @lru_cache(maxsize=1)
 def get_eva_service() -> EVAService:
-    """Build the default EVA service for API runtime."""
+    """Build the default VERA service for API runtime."""
 
     load_dotenv()
     neo4j_client = Neo4jClient.from_env().connect()
@@ -145,11 +145,11 @@ def get_eva_service() -> EVAService:
     llm_client = (
         LLMClient.from_env()
         if os.getenv("LLM_PROVIDER")
-        else LLMClient(MockLLMProvider("Mock EVA API response"))
+        else LLMClient(MockLLMProvider("Mock VERA API response"))
     )
 
     logger.info(
-        "Creating EVA API service with llm_provider=%s",
+        "Creating VERA API service with llm_provider=%s",
         os.getenv("LLM_PROVIDER", "mock"),
     )
     return EVAService(
@@ -213,14 +213,14 @@ def get_orchestration_history_repository() -> SQLiteOrchestrationRepository:
 
 @lru_cache(maxsize=1)
 def get_eva_workflow_repository() -> SQLiteEVAWorkflowRepository:
-    """Return the SQLite-backed central EVA workflow repository."""
+    """Return the SQLite-backed central VERA workflow repository."""
 
     return SQLiteEVAWorkflowRepository(get_eva_database())
 
 
 @lru_cache(maxsize=1)
 def get_central_eva_orchestrator() -> CentralEVAOrchestrator:
-    """Return the central shared-state EVA orchestrator."""
+    """Return the central shared-state VERA orchestrator."""
 
     try:
         gmail_processing_service = get_gmail_inbox_processing_service()
@@ -857,11 +857,11 @@ def get_need_analysis_workflow() -> EVAPurchasingNeedWorkflow:
     llm_client = (
         LLMClient.from_env()
         if os.getenv("LLM_PROVIDER")
-        else LLMClient(MockLLMProvider("Mock EVA API workflow response"))
+        else LLMClient(MockLLMProvider("Mock VERA API workflow response"))
     )
 
     logger.info(
-        "Creating EVA API LangGraph workflow with llm_provider=%s",
+        "Creating VERA API LangGraph workflow with llm_provider=%s",
         os.getenv("LLM_PROVIDER", "mock"),
     )
     return EVAPurchasingNeedWorkflow(
@@ -889,11 +889,11 @@ def get_specification_workflow() -> EVASpecificationGenerationWorkflow:
     llm_client = (
         LLMClient.from_env()
         if os.getenv("LLM_PROVIDER")
-        else LLMClient(MockLLMProvider("Mock EVA API specification workflow response"))
+        else LLMClient(MockLLMProvider("Mock VERA API specification workflow response"))
     )
 
     logger.info(
-        "Creating EVA API specification workflow with llm_provider=%s",
+        "Creating VERA API specification workflow with llm_provider=%s",
         os.getenv("LLM_PROVIDER", "mock"),
     )
     return EVASpecificationGenerationWorkflow(
@@ -922,12 +922,12 @@ def get_supplier_comparison_workflow() -> EVASupplierComparisonWorkflow:
         LLMClient.from_env()
         if os.getenv("LLM_PROVIDER")
         else LLMClient(
-            MockLLMProvider("Mock EVA API supplier comparison workflow response")
+            MockLLMProvider("Mock VERA API supplier comparison workflow response")
         )
     )
 
     logger.info(
-        "Creating EVA API supplier comparison workflow with llm_provider=%s",
+        "Creating VERA API supplier comparison workflow with llm_provider=%s",
         os.getenv("LLM_PROVIDER", "mock"),
     )
     return EVASupplierComparisonWorkflow(
@@ -955,11 +955,11 @@ def get_recommendation_workflow() -> EVARecommendationWorkflow:
     llm_client = (
         LLMClient.from_env()
         if os.getenv("LLM_PROVIDER")
-        else LLMClient(MockLLMProvider("Mock EVA API recommendation workflow response"))
+        else LLMClient(MockLLMProvider("Mock VERA API recommendation workflow response"))
     )
 
     logger.info(
-        "Creating EVA API recommendation workflow with llm_provider=%s",
+        "Creating VERA API recommendation workflow with llm_provider=%s",
         os.getenv("LLM_PROVIDER", "mock"),
     )
     return EVARecommendationWorkflow(
@@ -978,7 +978,7 @@ def get_optional_recommendation_workflow() -> EVARecommendationWorkflow | None:
 
 @lru_cache(maxsize=1)
 def get_eva_orchestrator() -> EVAOrchestrator:
-    """Build the unified EVA LangGraph orchestrator."""
+    """Build the unified VERA LangGraph orchestrator."""
 
     return EVAOrchestrator(
         need_analysis_workflow=get_need_analysis_workflow(),

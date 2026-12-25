@@ -1,10 +1,10 @@
 # Gmail OAuth And Inbox Integration
 
-This document describes EVA's backend-owned Gmail integration. It supports OAuth authorization, stored refresh-token reuse, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, authenticated Gmail Pub/Sub-triggered automatic processing, in-process pending-notification recovery, and in-process Gmail watch renewal. It does not provision Google Cloud infrastructure, automatically execute supplier awards, or invoke AI services.
+This document describes VERA's backend-owned Gmail integration. It supports OAuth authorization, stored refresh-token reuse, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, authenticated Gmail Pub/Sub-triggered automatic processing, in-process pending-notification recovery, and in-process Gmail watch renewal. It does not provision Google Cloud infrastructure, automatically execute supplier awards, or invoke AI services.
 
 ## Purpose
 
-The Gmail OAuth flow lets an administrator authorize EVA to access a Gmail mailbox with the readonly Gmail scope. EVA stores refresh-token metadata in SQLite, refreshes short-lived access tokens on demand, reads recent Gmail message metadata, parses selected full messages, and can classify whether a message looks supplier/procurement-related using deterministic rules.
+The Gmail OAuth flow lets an administrator authorize VERA to access a Gmail mailbox with the readonly Gmail scope. VERA stores refresh-token metadata in SQLite, refreshes short-lived access tokens on demand, reads recent Gmail message metadata, parses selected full messages, and can classify whether a message looks supplier/procurement-related using deterministic rules.
 
 ## Backend Endpoints
 
@@ -20,7 +20,7 @@ The Gmail OAuth flow lets an administrator authorize EVA to access a Gmail mailb
 | `POST /integrations/gmail/messages/{message_id}/supplier-response/extract` | Run deterministic supplier-response extraction and persist the normalized result. |
 | `GET /integrations/gmail/supplier-responses` | List persisted Gmail supplier-response extractions. |
 | `GET /integrations/gmail/supplier-responses/{response_id}` | Return one persisted Gmail supplier-response extraction. |
-| `POST /integrations/gmail/supplier-responses/{response_id}/assign-tender` | Manually assign an unresolved or ambiguous Gmail supplier response to an existing EVA tender. |
+| `POST /integrations/gmail/supplier-responses/{response_id}/assign-tender` | Manually assign an unresolved or ambiguous Gmail supplier response to an existing VERA tender. |
 | `POST /integrations/gmail/supplier-responses/{response_id}/evaluate` | Deterministically evaluate one persisted Gmail supplier response. |
 | `GET /integrations/gmail/supplier-evaluations` | List persisted Gmail supplier-response evaluations. |
 | `GET /integrations/gmail/supplier-evaluations/{evaluation_id}` | Return one persisted Gmail supplier-response evaluation. |
@@ -39,8 +39,8 @@ The Gmail OAuth flow lets an administrator authorize EVA to access a Gmail mailb
 | `GET /integrations/gmail/inbox-processing-runs` | List persisted Gmail inbox processing runs. |
 | `GET /integrations/gmail/inbox-processing-runs/{processing_run_id}` | Return one Gmail inbox processing run. |
 | `GET /integrations/gmail/messages/{message_id}/processing-history` | Return processing history for one Gmail message. |
-| `GET /tenders/{tender_reference}/gmail/supplier-responses` | List Gmail supplier responses linked to one existing EVA tender. |
-| `GET /tenders/{tender_reference}/gmail/supplier-evaluations` | List Gmail supplier evaluations linked to one existing EVA tender. |
+| `GET /tenders/{tender_reference}/gmail/supplier-responses` | List Gmail supplier responses linked to one existing VERA tender. |
+| `GET /tenders/{tender_reference}/gmail/supplier-evaluations` | List Gmail supplier evaluations linked to one existing VERA tender. |
 | `GET /tenders/{tender_reference}/gmail/latest-comparison` | Return the latest persisted Gmail comparison for one tender. |
 | `GET /tenders/{tender_reference}/gmail/recommendation` | Return the latest persisted Gmail recommendation support for one tender. |
 
@@ -86,7 +86,7 @@ GMAIL_WATCH_RENEW_BEFORE_SECONDS=86400
 GMAIL_HISTORY_MAX_MESSAGES=100
 ```
 
-The OAuth callback is backend-owned because EVA must keep the client secret and refresh token out of the browser.
+The OAuth callback is backend-owned because VERA must keep the client secret and refresh token out of the browser.
 
 If any required variable is missing or empty, the authorization endpoint returns HTTP `500` with the missing variable names in the error message.
 
@@ -94,7 +94,7 @@ If any required variable is missing or empty, the authorization endpoint returns
 
 ## Inbox Reading
 
-After OAuth authorization succeeds, EVA can read Gmail inbox metadata:
+After OAuth authorization succeeds, VERA can read Gmail inbox metadata:
 
 ```bash
 curl "http://localhost:8000/integrations/gmail/inbox?limit=10"
@@ -130,7 +130,7 @@ No attachments are downloaded in this phase, and messages outside the Gmail inbo
 
 ## Full Message Reading
 
-EVA can retrieve and parse one Gmail message by ID:
+VERA can retrieve and parse one Gmail message by ID:
 
 ```bash
 curl "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID"
@@ -145,7 +145,7 @@ The endpoint uses `users.messages.get` with `format=full`. It parses:
 - nested MIME parts;
 - URL-safe base64 body content.
 
-Attachment contents are not downloaded. EVA returns metadata only:
+Attachment contents are not downloaded. VERA returns metadata only:
 
 - `attachment_id`
 - `filename`
@@ -182,7 +182,7 @@ Example response shape:
 
 ## Supplier Email Classification
 
-EVA can classify a parsed Gmail message without AI:
+VERA can classify a parsed Gmail message without AI:
 
 ```bash
 curl "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/classification"
@@ -226,7 +226,7 @@ Classification itself does not trigger supplier-response extraction, evaluation,
 
 ## Secure Attachment Download
 
-EVA can download one attachment explicitly by message ID and attachment ID:
+VERA can download one attachment explicitly by message ID and attachment ID:
 
 ```bash
 curl -OJ "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/attachments/ATTACHMENT_ID"
@@ -238,7 +238,7 @@ The endpoint uses `users.messages.attachments.get`, decodes Gmail URL-safe base6
 - a safe `Content-Disposition` filename;
 - a `Content-Length` header.
 
-The attachment must already appear in the parsed full-message metadata for that message. EVA does not trust user-provided filenames or paths. Path separators and unsafe filename characters are removed, and a fallback filename such as `gmail-attachment-ATTACHMENT_ID` is used when Gmail has no usable filename.
+The attachment must already appear in the parsed full-message metadata for that message. VERA does not trust user-provided filenames or paths. Path separators and unsafe filename characters are removed, and a fallback filename such as `gmail-attachment-ATTACHMENT_ID` is used when Gmail has no usable filename.
 
 `GMAIL_MAX_ATTACHMENT_SIZE_MB` controls the maximum downloadable attachment size. The default is `15`; allowed values are `1` through `25`. Oversized metadata or decoded content is rejected before any bytes are returned.
 
@@ -246,7 +246,7 @@ Attachment bytes are not persisted.
 
 ## Deterministic Document Text Extraction
 
-EVA can extract text from a supported Gmail attachment after downloading it explicitly:
+VERA can extract text from a supported Gmail attachment after downloading it explicitly:
 
 ```bash
 curl "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/attachments/ATTACHMENT_ID/extract"
@@ -298,7 +298,7 @@ The extractor stops as soon as the configured character budget or PDF page budge
 
 ## Deterministic Supplier Response Extraction
 
-EVA can build and persist a normalized supplier response from one Gmail message:
+VERA can build and persist a normalized supplier response from one Gmail message:
 
 ```bash
 curl -X POST "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/supplier-response/extract"
@@ -374,7 +374,7 @@ Supplier-response extraction limits:
 
 ## Deterministic Supplier Response Evaluation
 
-EVA can evaluate one persisted Gmail supplier response without re-reading Gmail or downloading attachments:
+VERA can evaluate one persisted Gmail supplier response without re-reading Gmail or downloading attachments:
 
 ```bash
 curl -X POST "http://localhost:8000/integrations/gmail/supplier-responses/RESPONSE_ID/evaluate" \
@@ -398,7 +398,7 @@ Supported criterion types are `numeric_lower_is_better`, `numeric_higher_is_bett
 
 Optional request inputs include `budget`, `currency`, `maximum_price`, `maximum_delivery_days`, `minimum_warranty_months`, `required_incoterms`, `required_country_of_origin`, `mandatory_fields`, `criterion_weights`, and `custom_criteria`.
 
-Single-response price scoring is conservative. EVA does not assign a relative "lowest price" score without supplier comparison data. When no budget or maximum price is supplied, price is scored for presence/completeness only.
+Single-response price scoring is conservative. VERA does not assign a relative "lowest price" score without supplier comparison data. When no budget or maximum price is supplied, price is scored for presence/completeness only.
 
 Persistence tables:
 
@@ -422,7 +422,7 @@ Evaluation limits:
 
 ## Deterministic Supplier Comparison
 
-EVA can compare persisted Gmail supplier evaluations for one tender or for an explicit evaluation list:
+VERA can compare persisted Gmail supplier evaluations for one tender or for an explicit evaluation list:
 
 ```bash
 curl -X POST "http://localhost:8000/integrations/gmail/supplier-comparisons" \
@@ -440,7 +440,7 @@ curl -X POST "http://localhost:8000/integrations/gmail/supplier-comparisons" \
 
 The comparison engine reads only persisted records from `gmail_supplier_evaluations`. It never calls Gmail, downloads attachments, extracts documents, runs supplier-response extraction, invokes GraphRAG, or uses AI.
 
-Selected evaluations must be comparable before ranking. EVA requires the same tender reference and the same evaluation matrix signature: `matrix_id`, `matrix_version`, and `configuration_hash`. Evaluations with missing tender references are rejected conservatively, because EVA cannot safely prove they belong to the same tender. Explicit `evaluation_ids` are also checked for duplicate evaluation IDs and duplicate `response_id` values so the same supplier response cannot appear twice in one comparison.
+Selected evaluations must be comparable before ranking. VERA requires the same tender reference and the same evaluation matrix signature: `matrix_id`, `matrix_version`, and `configuration_hash`. Evaluations with missing tender references are rejected conservatively, because VERA cannot safely prove they belong to the same tender. Explicit `evaluation_ids` are also checked for duplicate evaluation IDs and duplicate `response_id` values so the same supplier response cannot appear twice in one comparison.
 
 Ranking is deterministic:
 
@@ -453,7 +453,7 @@ Ranking is deterministic:
 7. higher response-completeness score ranks first;
 8. supplier email, supplier name, and evaluation ID provide stable tie-breakers.
 
-When prices or currencies are missing, invalid, or not comparable, EVA emits one price-comparability warning and continues ranking with the remaining deterministic signals. Missing delivery or warranty values also produce warnings. A single-supplier comparison is allowed, but the result is informational only. Comparison is decision support only; it does not recommend or approve an award.
+When prices or currencies are missing, invalid, or not comparable, VERA emits one price-comparability warning and continues ranking with the remaining deterministic signals. Missing delivery or warranty values also produce warnings. A single-supplier comparison is allowed, but the result is informational only. Comparison is decision support only; it does not recommend or approve an award.
 
 Persistence tables:
 
@@ -470,7 +470,7 @@ curl "http://localhost:8000/integrations/gmail/supplier-comparisons?limit=50&off
 
 ## Deterministic Award Recommendation
 
-EVA can generate decision-support recommendation records from persisted supplier comparisons:
+VERA can generate decision-support recommendation records from persisted supplier comparisons:
 
 ```bash
 curl -X POST "http://localhost:8000/integrations/gmail/award-recommendations" \
@@ -512,7 +512,7 @@ curl "http://localhost:8000/integrations/gmail/supplier-comparisons/COMPARISON_I
 
 ## Manual Inbox Processing
 
-EVA can run manual deterministic Gmail inbox processing through:
+VERA can run manual deterministic Gmail inbox processing through:
 
 ```bash
 curl -X POST "http://localhost:8000/integrations/gmail/inbox-processing-runs" \
@@ -522,7 +522,7 @@ curl -X POST "http://localhost:8000/integrations/gmail/inbox-processing-runs" \
 
 The request accepts explicit `message_ids` or an inbox `query`, plus `max_messages`, optional `tender_reference`, `dry_run`, and `force_reprocess`. Empty requests, duplicate message IDs, oversized queries, control characters, and unsafe limits are rejected before processing.
 
-The canonical tender identity is the existing persisted `tender_reference` used by the Procurement Assistant `Save as Tender` flow, Tender Registry, supplier pipeline history, Gmail supplier-response extraction, Gmail evaluation, Gmail comparison, Gmail recommendation, and Human Validation records. Supplier emails are resolved only to tenders already present in EVA; a free-text supplier reference is not treated as proof that a tender exists.
+The canonical tender identity is the existing persisted `tender_reference` used by the Procurement Assistant `Save as Tender` flow, Tender Registry, supplier pipeline history, Gmail supplier-response extraction, Gmail evaluation, Gmail comparison, Gmail recommendation, and Human Validation records. Supplier emails are resolved only to tenders already present in VERA; a free-text supplier reference is not treated as proof that a tender exists.
 
 Stage sequence:
 
@@ -536,13 +536,13 @@ Stage sequence:
 - tender-level `supplier_comparison`
 - tender-level `award_recommendation`
 
-`dry_run=true` enables dry-run mode: EVA performs candidate discovery and deterministic supplier classification, then marks mutation stages as skipped. It does not download attachments, extract documents, persist supplier responses, create evaluations, create comparisons, or create recommendations.
+`dry_run=true` enables dry-run mode: VERA performs candidate discovery and deterministic supplier classification, then marks mutation stages as skipped. It does not download attachments, extract documents, persist supplier responses, create evaluations, create comparisons, or create recommendations.
 
 Processing is idempotent by Gmail account identity, Gmail message ID, and `GMAIL_PROCESSING_PIPELINE_VERSION`. Completed message identities are skipped by default; failed or incomplete messages may be retried, and `force_reprocess=true` reruns eligible deterministic stages while preserving downstream idempotency through existing deterministic supplier response, evaluation, comparison, and recommendation IDs.
 
 Message failures are isolated. One Gmail message or attachment failure records a safe message/stage error and does not abort unrelated messages. Attachment bytes, OAuth tokens, raw Google error bodies, and supplier document contents are not persisted in processing history.
 
-After successful message-level processing, evaluations produced by the current processing run are grouped by non-empty tender reference. EVA attempts a fresh deterministic comparison only from that exact current-run evaluation set when the selected evaluations are compatible under the comparison rules. Previously persisted evaluations for the same tender are not silently combined into the run; process those messages again with `force_reprocess=true` when they should participate in a fresh comparison. Recommendations are generated only from the newly generated comparison for that selected current-run source state, and single-supplier tenders remain `insufficient_data`.
+After successful message-level processing, evaluations produced by the current processing run are grouped by non-empty tender reference. VERA attempts a fresh deterministic comparison only from that exact current-run evaluation set when the selected evaluations are compatible under the comparison rules. Previously persisted evaluations for the same tender are not silently combined into the run; process those messages again with `force_reprocess=true` when they should participate in a fresh comparison. Recommendations are generated only from the newly generated comparison for that selected current-run source state, and single-supplier tenders remain `insufficient_data`.
 
 Tender resolution behavior:
 
@@ -550,7 +550,7 @@ Tender resolution behavior:
 - partial matches resolve only when exactly one existing tender matches;
 - ambiguous or unknown references persist the response with `requires_human_tender_assignment=true` and skip evaluation safely;
 - resolved tenders must provide a usable evaluation matrix in generated tender metadata before automatic evaluation;
-- EVA does not fall back to demo/default evaluation percentages when the tender matrix is missing.
+- VERA does not fall back to demo/default evaluation percentages when the tender matrix is missing.
 
 Manual assignment is explicit:
 
@@ -585,7 +585,7 @@ curl "http://localhost:8000/integrations/gmail/messages/MESSAGE_ID/processing-hi
 
 ## Automatic Gmail Pub/Sub Triggering
 
-EVA can register Gmail `users.watch` for the connected procurement mailbox and receive Google Cloud Pub/Sub push notifications when the watched mailbox changes.
+VERA can register Gmail `users.watch` for the connected procurement mailbox and receive Google Cloud Pub/Sub push notifications when the watched mailbox changes.
 
 Register or renew the watch:
 
@@ -604,7 +604,7 @@ The watch endpoint uses the stored Gmail refresh token, reads the authenticated 
 - watch `expiration`;
 - active flag and timestamps.
 
-Gmail watches expire. `POST /integrations/gmail/watch/renew` is explicit and testable; it renews only when the watch is missing, inactive, or within `GMAIL_WATCH_RENEWAL_LEAD_HOURS` of expiration. EVA does not assume Gmail watches are permanent.
+Gmail watches expire. `POST /integrations/gmail/watch/renew` is explicit and testable; it renews only when the watch is missing, inactive, or within `GMAIL_WATCH_RENEWAL_LEAD_HOURS` of expiration. VERA does not assume Gmail watches are permanent.
 
 Configure Google Cloud Pub/Sub push delivery to:
 
@@ -673,7 +673,7 @@ Failure and retry behavior:
 
 Durability and runtime behavior:
 
-- EVA persists accepted notifications before returning HTTP `200`;
+- VERA persists accepted notifications before returning HTTP `200`;
 - `GmailWatchService.recover_pending_notifications()` can resume persisted `pending` or retryable `failed` notifications idempotently after an application restart, and those left in `processing` by a stop, 15 minutes after their last attempt;
 - the current FastAPI endpoint schedules in-process background handling after acknowledgement;
 - FastAPI startup can launch lightweight in-process loops for pending notification recovery and watch renewal;
@@ -700,11 +700,11 @@ Production Google Cloud setup:
 
 - Create a Pub/Sub topic, for example `projects/your-google-project/topics/eva-gmail-supplier-intake`.
 - Grant Gmail permission to publish to that topic as required by Gmail `users.watch`.
-- Create a push subscription targeting EVA's public HTTPS webhook URL.
+- Create a push subscription targeting VERA's public HTTPS webhook URL.
 - Enable authenticated push on that subscription.
 - Select a dedicated push service account such as `eva-pubsub-push@your-google-project.iam.gserviceaccount.com`.
 - Set the push audience to the exact value configured in `GMAIL_PUBSUB_OIDC_AUDIENCE`, normally the webhook URL.
-- Configure EVA with the matching topic, subscription, webhook URL, audience, and service-account email.
+- Configure VERA with the matching topic, subscription, webhook URL, audience, and service-account email.
 - Register or renew the Gmail watch after OAuth is connected.
 
 Use [eva_smoke_test_checklist.md](eva_smoke_test_checklist.md) for the complete live Gmail and Google Cloud Pub/Sub smoke-test runbook.

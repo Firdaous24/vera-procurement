@@ -137,7 +137,7 @@ class ProcurementSessionService:
         reference = (request.tender_reference or "").strip()
         if reference:
             if ASSIGNED_REFERENCE.fullmatch(reference):
-                raise ValueError("References in the form AO-YYYY-NNN are assigned by EVA.")
+                raise ValueError("References in the form AO-YYYY-NNN are assigned by VERA.")
             self.claim_tender_reference(reference, session_id)
         else:
             reference = self._assign_reference(session_id, now)

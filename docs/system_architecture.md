@@ -1,14 +1,14 @@
-# EVA System Architecture
+# VERA System Architecture
 
 ## 1. Overall Architecture Overview
 
-EVA is designed as an intelligent procurement decision-support system. Its purpose is to help procurement teams transform purchasing needs into specifications, retrieve relevant procurement knowledge, analyze supplier responses, rank offers, and generate justified recommendations for human validation.
+VERA is designed as an intelligent procurement decision-support system. Its purpose is to help procurement teams transform purchasing needs into specifications, retrieve relevant procurement knowledge, analyze supplier responses, rank offers, and generate justified recommendations for human validation.
 
 The current project already contains the Phase 1 Knowledge Base, workflow documentation, backend services, GraphRAG retrieval infrastructure, LangGraph workflows, procurement sessions, tender management, and the first Enterprise AI Brain layer.
 
-At a high level, EVA will follow this architecture:
+At a high level, VERA will follow this architecture:
 
-- a user interacts with EVA through a user interface;
+- a user interacts with VERA through a user interface;
 - the LangGraph orchestrator manages the workflow state and routes tasks;
 - the procurement agent coordinates need intake, drafting, retrieval, evaluation, and recommendation;
 - the Knowledge Base provides structured procurement content;
@@ -17,7 +17,7 @@ At a high level, EVA will follow this architecture:
 - mailbox integration collects supplier submissions;
 - supplier analysis normalizes and scores supplier responses;
 - the recommendation engine prepares ranked, justified decision support;
-- Microsoft 365 integrations connect EVA to Outlook, SharePoint, OneDrive, Teams, Microsoft Graph, and future Entra ID identity mapping;
+- Microsoft 365 integrations connect VERA to Outlook, SharePoint, OneDrive, Teams, Microsoft Graph, and future Entra ID identity mapping;
 - humans validate specifications, supplier evaluation, recommendations, and final decisions.
 
 ## 2. Architecture Diagram
@@ -102,7 +102,7 @@ See [microsoft365_integrations.md](microsoft365_integrations.md) for endpoint an
 
 | Aspect | Description |
 | --- | --- |
-| Responsibility | Provides the interaction layer for users to express purchasing needs, answer EVA's clarification questions, review generated specifications, inspect supplier analysis, and validate recommendations. |
+| Responsibility | Provides the interaction layer for users to express purchasing needs, answer VERA's clarification questions, review generated specifications, inspect supplier analysis, and validate recommendations. |
 | Inputs | Free-text purchasing needs, user answers, reviewer comments, validation decisions, final approval or rejection decisions. |
 | Outputs | Structured user inputs, validation status, human feedback, decision records. |
 | Dependencies | LangGraph Orchestrator, authentication and authorization layer, future document preview or editor. |
@@ -138,7 +138,7 @@ See [microsoft365_integrations.md](microsoft365_integrations.md) for endpoint an
 
 | Aspect | Description |
 | --- | --- |
-| Responsibility | Retrieves relevant procurement knowledge using both semantic search and graph relationships. It helps EVA answer questions such as which template applies, which clauses are required, which criteria govern evaluation, and which prior specifications are reusable. |
+| Responsibility | Retrieves relevant procurement knowledge using both semantic search and graph relationships. It helps VERA answer questions such as which template applies, which clauses are required, which criteria govern evaluation, and which prior specifications are reusable. |
 | Inputs | User need profile, tender context, supplier response context, graph node IDs, semantic queries. |
 | Outputs | Relevant KB chunks, graph paths, related entities, evidence packages for drafting and recommendations. |
 | Dependencies | Knowledge Base, future vector index, future knowledge graph, embedding model. |
@@ -189,7 +189,7 @@ See [microsoft365_integrations.md](microsoft365_integrations.md) for endpoint an
 6. GraphRAG retrieves evidence from the Knowledge Base and future graph/vector stores.
 7. The Procurement Agent uses retrieved context and the LLM to draft a specifications document.
 8. A human validates or revises the specifications document.
-9. The procurement team launches the tender outside or through future EVA support.
+9. The procurement team launches the tender outside or through future VERA support.
 10. Mailbox Integration receives supplier responses.
 11. Supplier Analysis extracts and structures response data.
 12. Supplier Analysis uses GraphRAG and the LLM to compare responses against tender requirements.
@@ -209,11 +209,11 @@ Human validation is required at these points:
 - before award, negotiation, retendering, or rejection decisions;
 - before any external legally significant communication is sent.
 
-EVA should pause at these points and preserve the validation decision in workflow state.
+VERA should pause at these points and preserve the validation decision in workflow state.
 
 ## 7. Where GraphRAG Is Used
 
-GraphRAG is used wherever EVA needs both semantic retrieval and relationship-aware reasoning:
+GraphRAG is used wherever VERA needs both semantic retrieval and relationship-aware reasoning:
 
 - matching purchasing needs to categories;
 - selecting specification templates;
@@ -260,6 +260,6 @@ The LLM should not be the sole authority for scoring, compliance, or final decis
 
 ## 10. Architecture Summary
 
-EVA's target architecture separates procurement knowledge, workflow orchestration, retrieval, generation, supplier analysis, and decision support. The Knowledge Base is already available and provides the foundation for future GraphRAG. The remaining components should be implemented in later phases, starting with retrieval and orchestration design before adding mailbox integration and automated supplier analysis.
+VERA's target architecture separates procurement knowledge, workflow orchestration, retrieval, generation, supplier analysis, and decision support. The Knowledge Base is already available and provides the foundation for future GraphRAG. The remaining components should be implemented in later phases, starting with retrieval and orchestration design before adding mailbox integration and automated supplier analysis.
 
-The system must remain human-in-the-loop. EVA can structure, retrieve, draft, compare, and recommend, but final procurement authority remains with human reviewers and decision-makers.
+The system must remain human-in-the-loop. VERA can structure, retrieve, draft, compare, and recommend, but final procurement authority remains with human reviewers and decision-makers.

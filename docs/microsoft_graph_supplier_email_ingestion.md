@@ -21,9 +21,9 @@ Microsoft Graph subscription validation is handled by the same endpoint:
 POST /integrations/microsoft365/graph/notifications?validationToken=...
 ```
 
-When `validationToken` is present, EVA returns the URL-decoded token as `text/plain` with HTTP `200`.
+When `validationToken` is present, VERA returns the URL-decoded token as `text/plain` with HTTP `200`.
 
-For notification payloads, EVA:
+For notification payloads, VERA:
 
 - validates `clientState`;
 - normalizes notification metadata;
@@ -52,7 +52,7 @@ MICROSOFT_GRAPH_NOTIFICATION_URL=
 
 | Column | Purpose |
 | --- | --- |
-| `notification_id` | Internal EVA notification ID. |
+| `notification_id` | Internal VERA notification ID. |
 | `dedupe_key` | Stable unique hash for duplicate detection. |
 | `subscription_id` | Microsoft Graph subscription ID. |
 | `resource` | Graph resource path from the notification. |
@@ -74,7 +74,7 @@ Complete these steps manually in Microsoft Entra ID and Microsoft Graph:
 3. Create a client secret and store it in `MICROSOFT_CLIENT_SECRET`.
 4. Grant Microsoft Graph application permissions appropriate for mailbox subscriptions and future message retrieval, for example `Mail.Read` for the procurement mailbox.
 5. Grant admin consent for the configured permissions.
-6. Expose EVA through a public HTTPS endpoint for Microsoft Graph webhook delivery.
+6. Expose VERA through a public HTTPS endpoint for Microsoft Graph webhook delivery.
 7. Set `MICROSOFT_GRAPH_NOTIFICATION_URL` to that public HTTPS callback URL:
 
 ```text
@@ -86,8 +86,8 @@ https://your-domain.example.com/integrations/microsoft365/graph/notifications
 
 ## Current Limitations
 
-- EVA stores notification placeholders only.
-- EVA does not retrieve message bodies or attachments from Graph yet.
-- EVA does not run AI analysis, supplier extraction, or evaluation from webhook receipt yet.
+- VERA stores notification placeholders only.
+- VERA does not retrieve message bodies or attachments from Graph yet.
+- VERA does not run AI analysis, supplier extraction, or evaluation from webhook receipt yet.
 - Subscription creation and renewal are still manual.
 - Production secret storage should use an enterprise secret manager rather than plain environment files.

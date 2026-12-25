@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $repoRoot
 
-Write-Host "Stopping EVA Compose containers without deleting volumes..."
+Write-Host "Stopping VERA Compose containers without deleting volumes..."
 docker compose down
 
 Write-Host "Recreating project-specific Buildx builder: $BuilderName"

@@ -162,7 +162,7 @@ class MockLLMProvider(BaseLLM):
 
     def __init__(
         self,
-        response_text: str = "Mock EVA response",
+        response_text: str = "Mock VERA response",
         provider: str = "mock",
         model: str = "mock-model",
     ) -> None:

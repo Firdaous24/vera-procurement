@@ -7,7 +7,7 @@
   },
   "email": {
     "subject": "Commercial Offer for RFP-EVA-SMOKE-001",
-    "body": "Hello EVA procurement team,\n\nPlease find our commercial and technical proposal for the laptop supply tender.\n\nSupplier: Demo Supplier One\nTender Reference: RFP-EVA-SMOKE-001\nQuotation Reference: QUO-SMOKE-001\nTotal: 12500 MAD\nDelivery: 10 days\nWarranty: 36 months\nOffer validity: 30 days\n\nRegards,\nDemo Supplier One"
+    "body": "Hello VERA procurement team,\n\nPlease find our commercial and technical proposal for the laptop supply tender.\n\nSupplier: Demo Supplier One\nTender Reference: RFP-EVA-SMOKE-001\nQuotation Reference: QUO-SMOKE-001\nTotal: 12500 MAD\nDelivery: 10 days\nWarranty: 36 months\nOffer validity: 30 days\n\nRegards,\nDemo Supplier One"
   },
   "attachment_text": "Supplier: Demo Supplier One\nTender Reference: RFP-EVA-SMOKE-001\nQuotation Reference: QUO-SMOKE-001\nTotal: 12500 MAD\nDelivery: 10 days\nWarranty: 36 months\nOffer validity: 30 days",
   "expected_extracted_fields": {

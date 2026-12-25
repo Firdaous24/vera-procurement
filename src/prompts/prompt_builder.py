@@ -198,7 +198,7 @@ class PromptBuilder:
     ) -> str:
         return "\n\n".join(
             [
-                "# EVA Prompt Package",
+                "# VERA Prompt Package",
                 (
                     "## Metadata\n"
                     f"- prompt_type: {metadata.prompt_type}\n"

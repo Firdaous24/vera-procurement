@@ -1,8 +1,10 @@
-﻿# EVA - Intelligent Procurement Agent
+﻿# VERA - Intelligent Procurement Agent
 
-EVA is an intelligent procurement agent based on RAG / GraphRAG.
+VERA is an intelligent procurement agent based on RAG / GraphRAG.
 
 Repository: `eva-procurement-agent`.
+
+The product was first called EVA. The technical names keep this former name on purpose: the repository, the folders, the database `eva.db`, the Docker services and volumes, the `EVA_*` variables, the `/eva/workflows` addresses and the classes of the code.
 
 ## Objective
 
@@ -28,7 +30,7 @@ The knowledge base contains:
 
 ## Docker Development Setup
 
-EVA includes a development-friendly Docker setup with:
+VERA includes a development-friendly Docker setup with:
 
 - `eva-app`: FastAPI backend runtime exposed on `http://localhost:8000`
 - `eva-frontend`: React/Vite development server exposed on `http://localhost:5173`
@@ -89,7 +91,7 @@ Open Swagger:
 http://localhost:8000/docs
 ```
 
-Open the EVA UI:
+Open the VERA UI:
 
 ```text
 http://localhost:5173
@@ -165,7 +167,7 @@ Use:
 - Bolt URI inside Docker: `bolt://neo4j:7687`
 - Bolt URI from host tools: `bolt://localhost:7688`
 
-EVA maps Neo4j to development ports `7475` and `7688` on the host to avoid conflicts with another local GraphRAG or Neo4j project using the default `7474` and `7687` ports.
+VERA maps Neo4j to development ports `7475` and `7688` on the host to avoid conflicts with another local GraphRAG or Neo4j project using the default `7474` and `7687` ports.
 
 ### 6. Import The KB Graph Into Neo4j
 
@@ -332,7 +334,7 @@ python -c "from src.graph.neo4j_client import Neo4jClient; from src.graph.graph_
 
 ### 12. Configure NVIDIA LLM
 
-EVA uses NVIDIA API as the primary LLM provider through an OpenAI-compatible client.
+VERA uses NVIDIA API as the primary LLM provider through an OpenAI-compatible client.
 
 Add these values to `.env`:
 
@@ -384,14 +386,14 @@ This performs a real API call. Use it only after verifying the API key and model
 
 If NVIDIA requests time out, increase `LLM_TIMEOUT_SECONDS` in `.env`. The API returns a clean `504` response for LLM timeouts instead of exposing a traceback.
 
-### 15. Run EVA Service
+### 15. Run VERA Service
 
 `EVAService` orchestrates retrieval, context assembly, prompt preparation, and LLM generation. It does not use LangGraph, does not expose an API, does not create a UI, and does not write generated files.
 
 Run with a mock LLM provider:
 
 ```bash
-python -c "from src.llm import LLMClient, MockLLMProvider; from src.rag.models import EvidencePath, RetrievalResult, RetrievedEntity; from src.services import EVAService; result = RetrievalResult('Need laptops',[RetrievedEntity('PN_DEMO','PurchasingNeed','kb/demo.json',{'title':'Laptop refresh'},0.9,['demo'])],[EvidencePath('PN_DEMO','ST_DEMO',['USES'],['PN_DEMO','ST_DEMO'],1,'PN_DEMO -[USES]-> ST_DEMO')],['Demo evidence'],['PN_DEMO'],0.8); retriever = type('DemoRetriever', (), {'retrieve_by_need_text': lambda self, text: result, 'retrieve_complete_procurement_context': lambda self, text: result})(); service = EVAService(graph_retriever=retriever, llm_client=LLMClient(MockLLMProvider('Mock EVA service response'))); response = service.analyze_purchasing_need('Need laptops for Finance'); print({'operation': response.metadata.operation, 'text': response.generated_text, 'sources': response.source_ids})"
+python -c "from src.llm import LLMClient, MockLLMProvider; from src.rag.models import EvidencePath, RetrievalResult, RetrievedEntity; from src.services import EVAService; result = RetrievalResult('Need laptops',[RetrievedEntity('PN_DEMO','PurchasingNeed','kb/demo.json',{'title':'Laptop refresh'},0.9,['demo'])],[EvidencePath('PN_DEMO','ST_DEMO',['USES'],['PN_DEMO','ST_DEMO'],1,'PN_DEMO -[USES]-> ST_DEMO')],['Demo evidence'],['PN_DEMO'],0.8); retriever = type('DemoRetriever', (), {'retrieve_by_need_text': lambda self, text: result, 'retrieve_complete_procurement_context': lambda self, text: result})(); service = EVAService(graph_retriever=retriever, llm_client=LLMClient(MockLLMProvider('Mock VERA service response'))); response = service.analyze_purchasing_need('Need laptops for Finance'); print({'operation': response.metadata.operation, 'text': response.generated_text, 'sources': response.source_ids})"
 ```
 
 Run with Neo4j retrieval and NVIDIA provider:
@@ -404,7 +406,7 @@ The NVIDIA example performs a real API call and requires `NVIDIA_API_KEY` in `.e
 
 ### 16. Run LangGraph Purchasing Need Workflow
 
-EVA includes a first minimal LangGraph workflow for purchasing need analysis. It runs these nodes:
+VERA includes a first minimal LangGraph workflow for purchasing need analysis. It runs these nodes:
 
 - `need_intake_node`
 - `retrieval_node`
@@ -447,7 +449,7 @@ python -c "from src.llm import LLMClient, MockLLMProvider; from src.rag.models i
 
 ### 17. Run FastAPI API
 
-The FastAPI layer exposes EVA service methods over HTTP. It can optionally route selected endpoints through LangGraph workflows using feature flags. Every endpoint except `/health` requires a signed-in user (see "Authentication and RBAC" below). The `curl` examples in this document omit authentication for brevity; sign in once and reuse the session:
+The FastAPI layer exposes VERA service methods over HTTP. It can optionally route selected endpoints through LangGraph workflows using feature flags. Every endpoint except `/health` requires a signed-in user (see "Authentication and RBAC" below). The `curl` examples in this document omit authentication for brevity; sign in once and reuse the session:
 
 ```bash
 curl -c cookies.txt -H "Content-Type: application/json" -d "{\"email\":\"you@example.com\",\"password\":\"...\"}" http://localhost:8000/auth/login
@@ -528,7 +530,7 @@ When these flags are `false`, the endpoints keep the original `EVAService` behav
 
 ### 17A. Backend Procurement Sessions
 
-EVA now includes persistent backend procurement sessions. These sessions are the backend-owned working memory for procurement discovery interviews and are stored in SQLite through the existing `EVA_DATABASE_PATH` configuration. The Procurement Assistant keeps its browser cache as an offline resilience layer, but confirmed answers are synchronized to the backend when the session API is available.
+VERA now includes persistent backend procurement sessions. These sessions are the backend-owned working memory for procurement discovery interviews and are stored in SQLite through the existing `EVA_DATABASE_PATH` configuration. The Procurement Assistant keeps its browser cache as an offline resilience layer, but confirmed answers are synchronized to the backend when the session API is available.
 
 Session endpoints:
 
@@ -619,7 +621,7 @@ The unified orchestration endpoint routes a request to one of the four LangGraph
 - `supplier_comparison`
 - `recommendation_generation`
 
-If `operation` is omitted, EVA uses simple rule-based routing:
+If `operation` is omitted, VERA uses simple rule-based routing:
 
 - recommendation keywords route to recommendation generation;
 - comparison keywords route to supplier comparison;
@@ -650,7 +652,7 @@ Health check:
 curl http://localhost:8000/health
 ```
 
-Run EVA through the orchestrator with an explicit operation:
+Run VERA through the orchestrator with an explicit operation:
 
 ```bash
 curl -X POST http://localhost:8000/eva/run \
@@ -658,7 +660,7 @@ curl -X POST http://localhost:8000/eva/run \
   -d "{\"operation\":\"specification_generation\",\"text\":\"Draft a specification for laptops for Finance analysts\"}"
 ```
 
-Run EVA through the orchestrator with inferred routing:
+Run VERA through the orchestrator with inferred routing:
 
 ```bash
 curl -X POST http://localhost:8000/eva/run \
@@ -666,7 +668,7 @@ curl -X POST http://localhost:8000/eva/run \
   -d "{\"text\":\"Compare supplier offers for the laptop refresh tender\"}"
 ```
 
-Run EVA through the orchestrator and require explicit human validation:
+Run VERA through the orchestrator and require explicit human validation:
 
 ```bash
 curl -X POST http://localhost:8000/eva/run \
@@ -674,11 +676,11 @@ curl -X POST http://localhost:8000/eva/run \
   -d "{\"operation\":\"recommendation_generation\",\"text\":\"Prepare an award recommendation for the laptop refresh tender\",\"require_validation\":true,\"validation_type\":\"award_recommendation_review\",\"requested_by\":\"procurement\"}"
 ```
 
-When `require_validation` is `true`, EVA runs the selected workflow, creates a pending validation record, and attaches validation metadata to the response. It does not approve, reject, award, or finalize the decision.
+When `require_validation` is `true`, VERA runs the selected workflow, creates a pending validation record, and attaches validation metadata to the response. It does not approve, reject, award, or finalize the decision.
 
 The API runtime persists `/eva/run` orchestration history in SQLite. Each persisted run includes routing details, workflow name, validation linkage when applicable, source IDs, confidence score, status, errors, and ordered audit events. The response includes a `run_id` when history persistence is enabled.
 
-EVA also includes an additive central shared-state orchestrator for the planned multi-agent architecture. It does not replace existing endpoints or duplicate business logic. It carries stable references such as `procurement_project_id`, `tender_reference`, Gmail processing run IDs, supplier response IDs, unresolved supplier response IDs, evaluation IDs, comparison/recommendation IDs, human validation ID/status, warnings, errors, and audit trace IDs. Agent/node execution events are persisted separately for traceability.
+VERA also includes an additive central shared-state orchestrator for the planned multi-agent architecture. It does not replace existing endpoints or duplicate business logic. It carries stable references such as `procurement_project_id`, `tender_reference`, Gmail processing run IDs, supplier response IDs, unresolved supplier response IDs, evaluation IDs, comparison/recommendation IDs, human validation ID/status, warnings, errors, and audit trace IDs. Agent/node execution events are persisted separately for traceability.
 
 Central workflow APIs:
 
@@ -862,7 +864,7 @@ Cleanup response:
 }
 ```
 
-To execute cleanup, repeat the same request with `"dry_run": false`. Cleanup is explicit and irreversible when `dry_run=false`; it deletes matching orchestration runs and their linked events. EVA refuses to delete `started` runs through this endpoint.
+To execute cleanup, repeat the same request with `"dry_run": false`. Cleanup is explicit and irreversible when `dry_run=false`; it deletes matching orchestration runs and their linked events. VERA refuses to delete `started` runs through this endpoint.
 
 Analyze a purchasing need:
 
@@ -934,7 +936,7 @@ curl -X POST http://localhost:8000/eva/generate-recommendation \
 
 ### 18. Human Validation Layer
 
-EVA includes a first in-memory human validation layer. It is intentionally explicit: EVA does not automatically approve, reject, award, or block a procurement decision. A validation record starts as `pending`, and a human decision must be submitted through the validation endpoint.
+VERA includes a first in-memory human validation layer. It is intentionally explicit: VERA does not automatically approve, reject, award, or block a procurement decision. A validation record starts as `pending`, and a human decision must be submitted through the validation endpoint.
 
 Validation statuses:
 
@@ -983,7 +985,7 @@ curl http://localhost:8000/validation/generated-id
 
 ### 19. Procurement Mailbox Intake
 
-EVA includes a first rule-based procurement mailbox intake module. It prepares the mailbox layer for future integration, but it does not connect to Microsoft Graph, Gmail, IMAP, Exchange, or any live mailbox yet.
+VERA includes a first rule-based procurement mailbox intake module. It prepares the mailbox layer for future integration, but it does not connect to Microsoft Graph, Gmail, IMAP, Exchange, or any live mailbox yet.
 
 The mailbox intake layer can:
 
@@ -1020,7 +1022,7 @@ Example parsed procurement submission:
 
 ### 20. Supplier Response Extraction
 
-EVA includes a first rule-based supplier response extraction module. It converts detected `SupplierSubmission` objects into structured draft response records. It does not call an LLM, run LangGraph, perform OCR, parse PDF contents, or connect to a mailbox.
+VERA includes a first rule-based supplier response extraction module. It converts detected `SupplierSubmission` objects into structured draft response records. It does not call an LLM, run LangGraph, perform OCR, parse PDF contents, or connect to a mailbox.
 
 The extraction layer can detect, when available:
 
@@ -1065,7 +1067,7 @@ Example extraction output:
 
 ### 21. Supplier Evaluation
 
-EVA includes a first rule-based supplier evaluation module. It evaluates `SupplierResponseDraft` objects produced by the extraction layer. It does not call an LLM, run LangGraph, parse PDFs, or apply final procurement governance rules.
+VERA includes a first rule-based supplier evaluation module. It evaluates `SupplierResponseDraft` objects produced by the extraction layer. It does not call an LLM, run LangGraph, parse PDFs, or apply final procurement governance rules.
 
 The evaluation layer checks:
 
@@ -1113,7 +1115,7 @@ The supplier pipeline endpoint exposes the current rule-based supplier intake fl
 
 This endpoint does not connect to a real mailbox, call an LLM, run LangGraph, use OCR, or parse PDF contents.
 
-Set `require_validation` to `true` to create a pending human validation record for the ranking result and award recommendation. EVA never approves, rejects, or awards automatically; a human decision is still mandatory before any supplier award.
+Set `require_validation` to `true` to create a pending human validation record for the ranking result and award recommendation. VERA never approves, rejects, or awards automatically; a human decision is still mandatory before any supplier award.
 
 Example request:
 
@@ -1417,8 +1419,8 @@ Final decision lifecycle rules:
 - submitting a different final decision for the same validation record returns `409 Conflict`;
 - `awarded` and `negotiation_required` require a selected supplier name and email;
 - `rejected`, `tender_relaunched`, and `cancelled` may omit selected supplier details;
-- if the validation snapshot contains a tender reference, EVA preserves it on the final decision record;
-- when `pipeline_run_id` is provided, EVA verifies that the validation record was created from the same supplier pipeline run.
+- if the validation snapshot contains a tender reference, VERA preserves it on the final decision record;
+- when `pipeline_run_id` is provided, VERA verifies that the validation record was created from the same supplier pipeline run.
 
 Example final decision response:
 
@@ -1519,7 +1521,7 @@ curl -X POST http://localhost:8000/supplier/award-decision \
   }'
 ```
 
-If the payload is identical to the first accepted decision for that validation ID, EVA returns the existing decision record. If the payload differs, EVA returns:
+If the payload is identical to the first accepted decision for that validation ID, VERA returns the existing decision record. If the payload differs, VERA returns:
 
 ```json
 {
@@ -1527,11 +1529,11 @@ If the payload is identical to the first accepted decision for that validation I
 }
 ```
 
-EVA does not automatically select the supplier. The human decision-maker must explicitly provide the selected supplier, and the final decision is blocked unless the validation record is approved.
+VERA does not automatically select the supplier. The human decision-maker must explicitly provide the selected supplier, and the final decision is blocked unless the validation record is approved.
 
 Tender lifecycle aggregate view:
 
-EVA exposes a read-only tender lifecycle aggregate that summarizes the current state of a tender across supplier pipeline runs, ranking snapshots, validation records, and final award decisions.
+VERA exposes a read-only tender lifecycle aggregate that summarizes the current state of a tender across supplier pipeline runs, ranking snapshots, validation records, and final award decisions.
 
 Lifecycle statuses:
 
@@ -1565,13 +1567,13 @@ curl http://localhost:8000/tenders/RFP-2026-IT/trace
 
 The tender registry is a read-only aggregate. It discovers tenders from persisted supplier pipeline runs and does not create, edit, or launch tenders.
 
-When `lifecycle_status` is not provided, registry pagination is applied before lifecycle summaries are resolved. When `lifecycle_status` is provided, EVA resolves matching tender references first and then filters by derived lifecycle status in memory, because tender lifecycle status is not the same as raw supplier pipeline status.
+When `lifecycle_status` is not provided, registry pagination is applied before lifecycle summaries are resolved. When `lifecycle_status` is provided, VERA resolves matching tender references first and then filters by derived lifecycle status in memory, because tender lifecycle status is not the same as raw supplier pipeline status.
 
 `total_supplier_responses` in the portfolio summary is the sum of `supplier_count` across all persisted supplier pipeline runs. If the same tender is processed multiple times, those supplier responses are counted again by design so the metric reflects pipeline execution history rather than unique suppliers.
 
 Tender action queue:
 
-The tender action queue is a read-only operational queue. It contains only tenders that require attention or human action. EVA does not automatically execute these actions, send notifications, approve decisions, or change procurement state.
+The tender action queue is a read-only operational queue. It contains only tenders that require attention or human action. VERA does not automatically execute these actions, send notifications, approve decisions, or change procurement state.
 
 Action types:
 
@@ -1674,9 +1676,9 @@ Managed tender actions:
 
 The generated queue from `GET /tenders/actions` remains the read-only source of actions that are currently required by lifecycle state. The managed queue stores operational handling state such as assignment, acknowledgement, in-progress work, resolution, and dismissal. Managing an action does not execute the procurement action, approve a validation, award a supplier, send a notification, or change the underlying tender lifecycle state.
 
-`POST /tenders/actions/sync` creates managed records for newly generated action IDs and refreshes metadata for existing open actions. If a previously managed action is no longer present in the generated queue, EVA leaves the managed record and history unchanged. Sync does not automatically delete, resolve, dismiss, or reopen actions.
+`POST /tenders/actions/sync` creates managed records for newly generated action IDs and refreshes metadata for existing open actions. If a previously managed action is no longer present in the generated queue, VERA leaves the managed record and history unchanged. Sync does not automatically delete, resolve, dismiss, or reopen actions.
 
-Partial reassignment preserves omitted assignment fields. For example, assigning only `assigned_role` keeps the existing `assigned_to` value. EVA does not support clearing assignment fields through reassignment; at least one assignment field must remain present.
+Partial reassignment preserves omitted assignment fields. For example, assigning only `assigned_role` keeps the existing `assigned_to` value. VERA does not support clearing assignment fields through reassignment; at least one assignment field must remain present.
 
 State transitions:
 
@@ -1904,7 +1906,7 @@ Idempotency behavior:
 - reminder IDs are deterministic from action ID, reminder type, and due date;
 - repeated sync for the same action and due-date condition does not create duplicates;
 - acknowledged and dismissed reminders are not reopened by sync;
-- if a managed action due date changes, EVA creates a separate deterministic reminder for the new due-date condition and preserves existing reminder history.
+- if a managed action due date changes, VERA creates a separate deterministic reminder for the new due-date condition and preserves existing reminder history.
 
 Reminder endpoints:
 
@@ -2094,7 +2096,7 @@ Analytics formulas and assumptions:
 - daily trend points are measured at the end of each UTC day;
 - a trend action is overdue for a day when the action has been created by the end of that UTC day, is currently non-closed, and `metadata.due_at` is earlier than the end of that day.
 
-Trend limitation: EVA currently stores the current managed action record and action history events, not a full state snapshot per day. Trend `resolved` and `dismissed` counts use the current action state with `updated_at`; overdue trend counts use current non-closed actions, action creation timestamps, and due dates. This is suitable for an initial operational read model but is not a full historical event-sourced analytics ledger.
+Trend limitation: VERA currently stores the current managed action record and action history events, not a full state snapshot per day. Trend `resolved` and `dismissed` counts use the current action state with `updated_at`; overdue trend counts use current non-closed actions, action creation timestamps, and due dates. This is suitable for an initial operational read model but is not a full historical event-sourced analytics ledger.
 
 Managed action audit and traceability:
 
@@ -2247,7 +2249,7 @@ Escalation thresholds:
 | 2 | Created when overdue duration reaches 50% of the policy target duration. |
 | 3 | Created when overdue duration reaches 100% of the policy target duration. |
 
-Only levels supported by the selected policy are created. If a synchronous evaluation jumps directly from healthy to far overdue, EVA backfills every missing escalation level in order. For example, a high-priority action evaluated 30 hours after its due date creates levels `1`, `2`, and `3` in a single atomic persistence transaction. Escalation uniqueness is guarded by a SQLite uniqueness constraint on action ID and escalation level.
+Only levels supported by the selected policy are created. If a synchronous evaluation jumps directly from healthy to far overdue, VERA backfills every missing escalation level in order. For example, a high-priority action evaluated 30 hours after its due date creates levels `1`, `2`, and `3` in a single atomic persistence transaction. Escalation uniqueness is guarded by a SQLite uniqueness constraint on action ID and escalation level.
 
 SLA recalculation rules:
 
@@ -2266,7 +2268,7 @@ SLA persistence and audit behavior:
 - audit events are appended only after the SLA transaction succeeds;
 - resolving or dismissing an action creates exactly one `sla_completed` audit event;
 - completion remains idempotent when the SLA record already exists or is created during completion;
-- SLA evaluation is synchronous and occurs when SLA APIs or SLA-aware services are called. EVA does not run background SLA workers.
+- SLA evaluation is synchronous and occurs when SLA APIs or SLA-aware services are called. VERA does not run background SLA workers.
 
 SLA endpoints:
 
@@ -2558,7 +2560,7 @@ Full tender journey:
 
 SQLite persistence:
 
-EVA persists human validation records, final supplier award decisions, orchestration run history, and supplier pipeline history using the Python standard library `sqlite3`. The database path is configured with `EVA_DATABASE_PATH`; if the variable is not set, EVA uses `data/eva.db`. The runtime creates the database directory and tables automatically.
+VERA persists human validation records, final supplier award decisions, orchestration run history, and supplier pipeline history using the Python standard library `sqlite3`. The database path is configured with `EVA_DATABASE_PATH`; if the variable is not set, VERA uses `data/eva.db`. The runtime creates the database directory and tables automatically.
 
 The schema follows numbered changes, listed in `MIGRATIONS` (`src/persistence/database.py`) and recorded in the `schema_migrations` table. To change it, add a migration at the end of the list; never edit an applied one. Before a change, the server copies the existing database to a `backups` folder next to it. If the copy or the change fails, the database stays as it was and the server says why. These copies are never deleted automatically; they hold the same confidential data as the database. An older version of the application refuses a database updated by a more recent one.
 
@@ -2619,7 +2621,7 @@ The SQLite database is stored in the `eva_data` Docker volume at `/app/data/eva.
 
 ### 23. Supplier Ranking And Award Recommendation
 
-EVA includes a first rule-based supplier ranking module. It compares evaluated supplier responses and produces a ranked shortlist with a recommended supplier. It does not call an LLM, run LangGraph, apply real procurement governance rules, or perform human approval.
+VERA includes a first rule-based supplier ranking module. It compares evaluated supplier responses and produces a ranked shortlist with a recommended supplier. It does not call an LLM, run LangGraph, apply real procurement governance rules, or perform human approval.
 
 The ranking layer sorts suppliers by:
 
@@ -2667,7 +2669,7 @@ Example ranking output:
 
 ### 24. Frontend UI
 
-The EVA frontend lives in `frontend/`. It is a Vite, React, and TypeScript application with the Procurement Assistant as the primary end-user homepage and Tender Management screens available under the administration section.
+The VERA frontend lives in `frontend/`. It is a Vite, React, and TypeScript application with the Procurement Assistant as the primary end-user homepage and Tender Management screens available under the administration section.
 
 Frontend stack:
 
@@ -2741,7 +2743,7 @@ Implemented routes:
 
 | Route | Screen |
 | --- | --- |
-| `/` | EVA Procurement Assistant |
+| `/` | VERA Procurement Assistant |
 | `/assistant` | Redirects to `/` |
 | `/admin/dashboard` | Administration dashboard |
 | `/admin/tenders` | Tender registry list |
@@ -2771,11 +2773,11 @@ Integrated backend endpoints:
 - `POST /tenders/actions/managed/{action_id}/dismiss`
 - `GET /tenders/{tender_reference}/audit`
 
-The Procurement Assistant is the default homepage and conducts a conversation-first procurement discovery interview rather than a static form. EVA now asks 11 broad primary questions, one for each procurement section: project overview, current situation, scope, functional requirements, technical requirements, security, operations, commercial terms, project execution, supplier evaluation, and risks. Each question is phrased as a natural consultant prompt and invites the user to provide all known details in one answer.
+The Procurement Assistant is the default homepage and conducts a conversation-first procurement discovery interview rather than a static form. VERA now asks 11 broad primary questions, one for each procurement section: project overview, current situation, scope, functional requirements, technical requirements, security, operations, commercial terms, project execution, supplier evaluation, and risks. Each question is phrased as a natural consultant prompt and invites the user to provide all known details in one answer.
 
-The primary 11 questions can be answered or explicitly skipped. A skipped primary answer is treated as a documented open point, not as a hidden automatic assumption. After the primary discovery is complete, EVA may ask optional targeted clarifications one at a time. Optional clarifications can be skipped individually, or the user can skip all remaining optional clarifications and generate with the information already available. For example, a laptop request can trigger optional clarification about operating system, office suite, VPN, endpoint security, asset management, accessories, delivery sites, lifecycle, warranty, and replacement commitments.
+The primary 11 questions can be answered or explicitly skipped. A skipped primary answer is treated as a documented open point, not as a hidden automatic assumption. After the primary discovery is complete, VERA may ask optional targeted clarifications one at a time. Optional clarifications can be skipped individually, or the user can skip all remaining optional clarifications and generate with the information already available. For example, a laptop request can trigger optional clarification about operating system, office suite, VPN, endpoint security, asset management, accessories, delivery sites, lifecycle, warranty, and replacement commitments.
 
-The assistant now includes an internal multi-agent Procurement Consultant layer. The UI remains the same, but EVA updates a shared procurement memory after each confirmed answer, routes only the affected specialist agents, and selects the next highest-value question based on missing information, weak sections, contradictions, category signals, procurement risk, and quality review results. The original discovery stages remain as governance structure, while the question order can adapt to the current procurement brief.
+The assistant now includes an internal multi-agent Procurement Consultant layer. The UI remains the same, but VERA updates a shared procurement memory after each confirmed answer, routes only the affected specialist agents, and selects the next highest-value question based on missing information, weak sections, contradictions, category signals, procurement risk, and quality review results. The original discovery stages remain as governance structure, while the question order can adapt to the current procurement brief.
 
 The frontend intelligence layer is split into reusable modules:
 
@@ -2785,7 +2787,7 @@ The frontend intelligence layer is split into reusable modules:
 - `procurementState.ts` defines the versioned procurement working memory, requirement lifecycle, risk lifecycle, evidence metadata, validation checkpoints, and local persistence helpers.
 - `procurementConsultant.ts` remains as the local resilience fallback when the LLM is unavailable, times out, or returns unstructured text.
 
-This preserves the existing backend API contract while allowing LLM-powered reasoning during discovery. The LLM prompt instructs EVA to use GraphRAG retrieval from the backend for previous tenders, templates, clauses, evaluation grids, technical specifications, prior procurements, and procurement standards. The frontend validates and renders structured AI output when available, keeps valid deterministic sections when parsing fails, and falls back safely when the provider is unavailable or returns unstructured text.
+This preserves the existing backend API contract while allowing LLM-powered reasoning during discovery. The LLM prompt instructs VERA to use GraphRAG retrieval from the backend for previous tenders, templates, clauses, evaluation grids, technical specifications, prior procurements, and procurement standards. The frontend validates and renders structured AI output when available, keeps valid deterministic sections when parsing fails, and falls back safely when the provider is unavailable or returns unstructured text.
 
 The consultant layer continuously produces:
 
@@ -2797,13 +2799,13 @@ The consultant layer continuously produces:
 - recommended clauses with rationale;
 - a procurement review containing strengths, weaknesses, missing information, and recommendations.
 
-The shared procurement memory persists in browser storage so a user can refresh, navigate away, recover from a temporary network failure, or retry after an LLM failure without losing confirmed answers or the visible conversation timeline. Confirmed answers are also synchronized to backend procurement sessions when available, so the backend keeps the durable session, audit timeline, revision history, structured sections, drafted requirements, risks, assumptions, clauses, contradictions, missing information, evidence metadata, quality scores, validation checkpoints, and generation gate state. If a restored question queue contains obsolete generated follow-up IDs after a deployment, EVA safely resumes from the known primary discovery queue.
+The shared procurement memory persists in browser storage so a user can refresh, navigate away, recover from a temporary network failure, or retry after an LLM failure without losing confirmed answers or the visible conversation timeline. Confirmed answers are also synchronized to backend procurement sessions when available, so the backend keeps the durable session, audit timeline, revision history, structured sections, drafted requirements, risks, assumptions, clauses, contradictions, missing information, evidence metadata, quality scores, validation checkpoints, and generation gate state. If a restored question queue contains obsolete generated follow-up IDs after a deployment, VERA safely resumes from the known primary discovery queue.
 
 The internal orchestrator uses dependency-aware routing. For example, budget changes trigger need analysis, risk analysis, evaluation, clause recommendation, and quality review; security answers trigger knowledge retrieval, requirement writing, risk analysis, clause recommendation, and quality review; scope changes trigger need analysis, retrieval, requirement writing, risk analysis, evaluation, and quality review. Each confirmed answer gets a deterministic local update immediately, then an abortable GraphRAG-backed LLM refinement may improve the state if its response is still current. Older delayed responses are ignored and cannot overwrite newer answers.
 
 Requirements and risks are managed as lifecycle records instead of flat regenerated lists. Requirements include ID, title, statement, category, priority, mandatory flag, status, source question IDs, source IDs, confidence, revision, creation agent, timestamps, and evidence. Risks include category, cause, consequence, probability, impact, severity, mitigation, owner, status, revision, and evidence. Duplicate items are merged by normalized meaning and edited answers create new revisions while preserving unaffected records.
 
-Before final generation, the assistant verifies that the 11 primary topics have been answered or explicitly skipped and that deterministic validations pass. Evaluation weights are checked when percentages are provided and must total 100%. Budget, quantity, and timeline answers are validated when the user gives concrete values, while unknown values can be recorded as open points. The user may also choose `Generate with available information` before the primary discovery is complete; EVA then preserves the missing information as review context instead of fabricating details.
+Before final generation, the assistant verifies that the 11 primary topics have been answered or explicitly skipped and that deterministic validations pass. Evaluation weights are checked when percentages are provided and must total 100%. Budget, quantity, and timeline answers are validated when the user gives concrete values, while unknown values can be recorded as open points. The user may also choose `Generate with available information` before the primary discovery is complete; VERA then preserves the missing information as review context instead of fabricating details.
 
 When the user explicitly requests generation, the assistant calls:
 
@@ -2848,7 +2850,7 @@ The frontend does not fabricate production data. Empty screens render empty stat
 
 ### Enterprise AI Brain
 
-EVA now includes a backend Enterprise AI Brain layer for procurement-session intelligence. It is additive to the existing procurement session workflow and does not modify Knowledge Base files.
+VERA now includes a backend Enterprise AI Brain layer for procurement-session intelligence. It is additive to the existing procurement session workflow and does not modify Knowledge Base files.
 
 The AI Brain provides:
 
@@ -2920,7 +2922,7 @@ AI generated specifications are persisted and versioned in SQLite. Successful ge
 
 AI generation jobs are persisted in `ai_generation_jobs`. A job records status, current section, completed sections, total sections, progress percentage, retry count, cancellation flag, last successful step, errors, and the generated specification snapshot when complete. The current implementation runs generation in-process, but the persisted job contract is designed so a future worker queue can take over without changing API consumers.
 
-Before generation, the backend AI endpoint enforces the authoritative procurement generation gate. If a session is not ready, the response contains `generation_allowed: false` and structured blocking reasons. In that case EVA does not retrieve GraphRAG context, call the LLM, or generate sections.
+Before generation, the backend AI endpoint enforces the authoritative procurement generation gate. If a session is not ready, the response contains `generation_allowed: false` and structured blocking reasons. In that case VERA does not retrieve GraphRAG context, call the LLM, or generate sections.
 
 Persisted AI specification endpoints:
 
@@ -2934,7 +2936,7 @@ curl -X POST http://localhost:8000/procurement/sessions/{session_id}/ai/specific
 curl http://localhost:8000/procurement/sessions/{session_id}/ai/specifications/{generation_id}/section-reviews
 ```
 
-Section review decisions are persisted in `ai_section_review_decisions` with `approve`, `request_changes`, or `reject`. EVA does not auto-approve sections.
+Section review decisions are persisted in `ai_section_review_decisions` with `approve`, `request_changes`, or `reject`. VERA does not auto-approve sections.
 
 Learning governance endpoints:
 
@@ -2974,7 +2976,7 @@ Current limitations:
 
 ### Microsoft 365 Integrations
 
-EVA includes a modular Microsoft 365 integration layer under `src/integrations/microsoft365`. It is additive to the existing AI Brain, Procurement Assistant, GraphRAG retrieval, tender lifecycle, managed action, SLA, and audit workflows.
+VERA includes a modular Microsoft 365 integration layer under `src/integrations/microsoft365`. It is additive to the existing AI Brain, Procurement Assistant, GraphRAG retrieval, tender lifecycle, managed action, SLA, and audit workflows.
 
 The layer provides:
 
@@ -3054,7 +3056,7 @@ Webhook-specific setup is documented in [docs/microsoft_graph_supplier_email_ing
 
 ### Gmail OAuth Integration
 
-EVA includes a backend-owned Gmail integration for OAuth authorization, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, authenticated Gmail Pub/Sub-triggered automatic processing, in-process pending-notification recovery, and in-process Gmail watch renewal. The backend stores the refresh token, refreshes access tokens automatically, and keeps Google secrets out of the browser. This phase does not provision Google Cloud Pub/Sub infrastructure, execute automatic supplier awards, or invoke AI analysis.
+VERA includes a backend-owned Gmail integration for OAuth authorization, read-only inbox metadata retrieval, full message content parsing, deterministic supplier-email detection, secure explicit attachment download, deterministic document text extraction, deterministic supplier-response extraction persistence, deterministic single-response supplier evaluation, deterministic supplier comparison/ranking from persisted evaluations, deterministic award recommendation from persisted comparisons, manual deterministic Gmail inbox processing, authenticated Gmail Pub/Sub-triggered automatic processing, in-process pending-notification recovery, and in-process Gmail watch renewal. The backend stores the refresh token, refreshes access tokens automatically, and keeps Google secrets out of the browser. This phase does not provision Google Cloud Pub/Sub infrastructure, execute automatic supplier awards, or invoke AI analysis.
 
 Environment variables:
 
@@ -3255,7 +3257,7 @@ curl "http://localhost:8000/integrations/gmail/award-recommendations/RECOMMENDAT
 curl "http://localhost:8000/integrations/gmail/supplier-comparisons/COMPARISON_ID/recommendation"
 ```
 
-Award recommendation is deterministic decision support only. EVA recommends a supplier only when the comparison is valid, the ranked supplier snapshot still matches the persisted evaluations, at least two suppliers are compared, the first-ranked supplier has no mandatory failures, its evaluation status is `completed` or `completed_with_warnings`, and no blocking validation errors exist. Supplier identity must match between the ranked snapshot and linked persisted evaluation; the displayed recommended supplier is sourced from the persisted evaluation after validation. Single-supplier comparisons return `recommendation_status="insufficient_data"` because competitive evidence is unavailable. Each comparison is bound to the exact evaluation source state used to create it. If evaluations are changed or regenerated, create a new supplier comparison before requesting a recommendation; stale comparison/evaluation combinations and legacy comparisons without an evaluation-source hash are rejected. Recommendation IDs include deterministic hashes of the persisted comparison snapshot and exact linked evaluation state, so changing recommendation-relevant source data creates a distinct recommendation record instead of overwriting history. Rank-1 evaluation warnings propagate to `recommendation_warnings` and produce `supported_with_warnings` unless the recommendation is blocked or insufficient. Every recommendation has `requires_human_validation=true`; EVA never approves, accepts, or awards a supplier automatically.
+Award recommendation is deterministic decision support only. VERA recommends a supplier only when the comparison is valid, the ranked supplier snapshot still matches the persisted evaluations, at least two suppliers are compared, the first-ranked supplier has no mandatory failures, its evaluation status is `completed` or `completed_with_warnings`, and no blocking validation errors exist. Supplier identity must match between the ranked snapshot and linked persisted evaluation; the displayed recommended supplier is sourced from the persisted evaluation after validation. Single-supplier comparisons return `recommendation_status="insufficient_data"` because competitive evidence is unavailable. Each comparison is bound to the exact evaluation source state used to create it. If evaluations are changed or regenerated, create a new supplier comparison before requesting a recommendation; stale comparison/evaluation combinations and legacy comparisons without an evaluation-source hash are rejected. Recommendation IDs include deterministic hashes of the persisted comparison snapshot and exact linked evaluation state, so changing recommendation-relevant source data creates a distinct recommendation record instead of overwriting history. Rank-1 evaluation warnings propagate to `recommendation_warnings` and produce `supported_with_warnings` unless the recommendation is blocked or insufficient. Every recommendation has `requires_human_validation=true`; VERA never approves, accepts, or awards a supplier automatically.
 
 Manual deterministic Gmail inbox processing remains available for dry-runs, backfills, retrying failed messages, or explicitly forcing deterministic reprocessing:
 
@@ -3265,9 +3267,9 @@ curl -X POST "http://localhost:8000/integrations/gmail/inbox-processing-runs" \
   -d "{\"query\":\"newer_than:7d\",\"max_messages\":50,\"dry_run\":true}"
 ```
 
-For each candidate message, the processor records stages for metadata, supplier classification, full message retrieval, attachment handling, document extraction, supplier-response extraction, and supplier evaluation. The canonical tender identity is the existing persisted `tender_reference` used by the Procurement Assistant `Save as Tender` bridge, Tender Registry, supplier pipeline history, Gmail supplier response, evaluation, comparison, recommendation, and Human Validation records. Gmail supplier responses are resolved only to tenders already present in the Tender Registry; EVA does not treat a free-text supplier reference as proof that a tender exists.
+For each candidate message, the processor records stages for metadata, supplier classification, full message retrieval, attachment handling, document extraction, supplier-response extraction, and supplier evaluation. The canonical tender identity is the existing persisted `tender_reference` used by the Procurement Assistant `Save as Tender` bridge, Tender Registry, supplier pipeline history, Gmail supplier response, evaluation, comparison, recommendation, and Human Validation records. Gmail supplier responses are resolved only to tenders already present in the Tender Registry; VERA does not treat a free-text supplier reference as proof that a tender exists.
 
-When a supplier response contains an exact existing tender reference, EVA links the response to that tender and loads the tender-specific evaluation matrix from the generated tender metadata before evaluation. If the tender cannot be resolved, or if multiple existing tenders match, the supplier response is persisted with `requires_human_tender_assignment=true` and evaluation is skipped safely. If a resolved tender has no usable evaluation matrix, evaluation is also skipped with a clear warning instead of falling back to demo/default percentages. After message processing, EVA groups successful current-run evaluations by tender reference and attempts deterministic comparison plus decision-support award recommendation from that exact current-run evaluation set only. Previously persisted evaluations for the same tender are not silently combined into a new processing run; process those messages again with `force_reprocess=true` when they should participate in a fresh comparison. `dry_run=true` performs metadata discovery and classification only; it does not download attachments, extract documents, persist supplier responses, create evaluations, comparisons, or recommendations. Reprocessing is idempotent by Gmail account identity, message ID, and `GMAIL_PROCESSING_PIPELINE_VERSION`; completed messages are skipped unless `force_reprocess=true`, and downstream deterministic IDs still prevent duplicate supplier records. Message failures are isolated and returned as safe errors while unrelated messages continue.
+When a supplier response contains an exact existing tender reference, VERA links the response to that tender and loads the tender-specific evaluation matrix from the generated tender metadata before evaluation. If the tender cannot be resolved, or if multiple existing tenders match, the supplier response is persisted with `requires_human_tender_assignment=true` and evaluation is skipped safely. If a resolved tender has no usable evaluation matrix, evaluation is also skipped with a clear warning instead of falling back to demo/default percentages. After message processing, VERA groups successful current-run evaluations by tender reference and attempts deterministic comparison plus decision-support award recommendation from that exact current-run evaluation set only. Previously persisted evaluations for the same tender are not silently combined into a new processing run; process those messages again with `force_reprocess=true` when they should participate in a fresh comparison. `dry_run=true` performs metadata discovery and classification only; it does not download attachments, extract documents, persist supplier responses, create evaluations, comparisons, or recommendations. Reprocessing is idempotent by Gmail account identity, message ID, and `GMAIL_PROCESSING_PIPELINE_VERSION`; completed messages are skipped unless `force_reprocess=true`, and downstream deterministic IDs still prevent duplicate supplier records. Message failures are isolated and returned as safe errors while unrelated messages continue.
 
 Tender-scoped Gmail views:
 

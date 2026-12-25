@@ -1,10 +1,10 @@
-# EVA Agents Architecture
+# VERA Agents Architecture
 
-This document describes EVA's agent architecture. The backend LangGraph workflows remain the authoritative API workflows, while the Procurement Assistant frontend now includes a first internal multi-agent discovery orchestrator for stateful procurement interviews. That frontend orchestrator is designed to migrate cleanly to LangGraph later.
+This document describes VERA's agent architecture. The backend LangGraph workflows remain the authoritative API workflows, while the Procurement Assistant frontend now includes a first internal multi-agent discovery orchestrator for stateful procurement interviews. That frontend orchestrator is designed to migrate cleanly to LangGraph later.
 
 ## Agent Overview
 
-EVA can be implemented as a coordinated set of specialized agents under a LangGraph orchestrator. Each agent has a narrow procurement responsibility and exchanges structured state with the workflow.
+VERA can be implemented as a coordinated set of specialized agents under a LangGraph orchestrator. Each agent has a narrow procurement responsibility and exchanges structured state with the workflow.
 
 | Agent | Primary Role |
 | --- | --- |
@@ -43,7 +43,7 @@ Implemented internal agents:
 | Agent | Current Responsibility |
 | --- | --- |
 | `need_analysis` | Updates procurement category, complexity, business context, and completeness signals. |
-| `knowledge_retrieval` | Tracks GraphRAG-supported evidence returned by the existing EVA analysis endpoint. |
+| `knowledge_retrieval` | Tracks GraphRAG-supported evidence returned by the existing VERA analysis endpoint. |
 | `clarification` | Selects the next high-value discovery question and records missing information. |
 | `requirement_writer` | Maintains progressive requirement lifecycle records. |
 | `risk_analysis` | Maintains the live risk register and risk lifecycle records. |

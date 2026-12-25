@@ -202,7 +202,7 @@ def run_eva(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
     orchestrator: EVAOrchestrator = Depends(get_eva_orchestrator),
 ) -> EVAAPIResponse:
-    """Run EVA through the unified workflow orchestrator."""
+    """Run VERA through the unified workflow orchestrator."""
 
     return _call_service(
         lambda text: orchestrator.run(
@@ -232,7 +232,7 @@ def start_central_eva_workflow(
     ),
     orchestrator: CentralEVAOrchestrator = Depends(get_central_eva_orchestrator),
 ) -> EVAAPIResponse:
-    """Start the central shared-state EVA workflow."""
+    """Start the central shared-state VERA workflow."""
 
     refuse_tender_of_others([request.tender_reference], principal, facts)
     try:
@@ -278,7 +278,7 @@ def get_central_eva_workflow(
     try:
         state = orchestrator.get_state(workflow_id)
     except EVAWorkflowNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+        raise HTTPException(status_code=404, detail="VERA workflow not found.") from exc
     return EVAAPIResponse(status="ok", data=eva_workflow_state_to_dict(state))
 
 
@@ -312,7 +312,7 @@ def resume_central_eva_workflow(
         try:
             current = orchestrator.get_state(workflow_id).tender_reference
         except EVAWorkflowNotFoundError as exc:
-            raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+            raise HTTPException(status_code=404, detail="VERA workflow not found.") from exc
         refuse_tender_of_others(
             [current, str(updates.get("tender_reference") or "")], principal, facts
         )
@@ -327,7 +327,7 @@ def resume_central_eva_workflow(
             human_action=human_action or None,
         )
     except EVAWorkflowNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+        raise HTTPException(status_code=404, detail="VERA workflow not found.") from exc
     except EVAWorkflowBusyError as exc:
         raise HTTPException(status_code=409, detail="The workflow is already running.") from exc
     except EVAWorkflowStageError as exc:
@@ -353,7 +353,7 @@ def get_central_eva_workflow_events(
     try:
         events = orchestrator.get_events(workflow_id)
     except EVAWorkflowNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="EVA workflow not found.") from exc
+        raise HTTPException(status_code=404, detail="VERA workflow not found.") from exc
     return EVAAPIResponse(
         status="ok",
         data={
@@ -375,7 +375,7 @@ def list_eva_runs(
         get_orchestration_history_repository
     ),
 ) -> EVAAPIResponse:
-    """List persisted EVA orchestration runs."""
+    """List persisted VERA orchestration runs."""
 
     validate_pagination(limit, offset)
     parsed_start = parse_optional_timestamp(start_at, "start_at")
@@ -503,7 +503,7 @@ def get_eva_run(
         get_orchestration_history_repository
     ),
 ) -> EVAAPIResponse:
-    """Retrieve a persisted EVA orchestration run."""
+    """Retrieve a persisted VERA orchestration run."""
 
     run = repository.get_run(run_id)
     if run is None:
@@ -518,7 +518,7 @@ def get_eva_run_events(
         get_orchestration_history_repository
     ),
 ) -> EVAAPIResponse:
-    """Retrieve ordered audit events for a persisted EVA orchestration run."""
+    """Retrieve ordered audit events for a persisted VERA orchestration run."""
 
     run = repository.get_run(run_id)
     if run is None:

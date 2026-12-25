@@ -527,7 +527,7 @@ class EnterpriseAIBrainService:
             ]
         )
         system_prompt = (
-            "You are EVA, an enterprise procurement consultant. Use only relevant "
+            "You are VERA, an enterprise procurement consultant. Use only relevant "
             "procurement memory and evidence. Produce concise, auditable, "
             "professional procurement output. Do not expose internal evidence IDs "
             "in client-facing prose. "
@@ -846,7 +846,7 @@ class EnterpriseAIBrainService:
         evidence = self.retrieve_contextual_evidence(session, focus=f"{object_type} {object_id}")
         target = _find_object_summary(session, object_type, object_id)
         explanation = (
-            f"EVA generated {object_type} {object_id} because {target}. "
+            f"VERA generated {object_type} {object_id} because {target}. "
             f"The recommendation is supported by {len(evidence)} procurement evidence item(s), "
             "including internal templates, clauses, evaluation references, or precedent context."
         )
