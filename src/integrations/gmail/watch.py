@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import socket
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,7 +29,6 @@ from src.integrations.gmail.mailbox import GMAIL_API_BASE_URL, GmailMailboxError
 from src.integrations.gmail.models import (
     GmailHistoryMessage,
     GmailHistoryResult,
-    GmailInboxProcessingRun,
     GmailPubSubNotification,
     GmailWatchState,
 )
@@ -52,6 +52,13 @@ NOTIFICATION_PROCESSING = "processing"
 NOTIFICATION_PROCESSED = "processed"
 NOTIFICATION_FAILED = "failed"
 NOTIFICATION_TERMINAL = "terminal_failed"
+
+# A notification still "processing" after this time was cut by a stop.
+INTERRUPTED_AFTER = timedelta(minutes=15)
+# Enough for hundreds of thousands of changes; beyond, Gmail is repeating itself.
+MAX_HISTORY_PAGES = 1000
+
+_processing = threading.Lock()
 
 
 class GmailWatchError(RuntimeError):
@@ -254,6 +261,18 @@ class GmailWatchService:
         expiration = _expiration_from_watch_response(data)
         now = _utc_now()
         existing = self.repository.get_watch_state(self.config.account_identity)
+        if (
+            existing is not None
+            and existing.active
+            and (
+                not email_address
+                or not existing.email_address
+                or _normalize_email(email_address) == _normalize_email(existing.email_address)
+            )
+            and _history_id_lte(existing.history_id, history_id)
+        ):
+            # A renewal must not jump over messages that have not been read yet.
+            history_id = existing.history_id
         state = GmailWatchState(
             account_identity=self.config.account_identity,
             email_address=email_address or (existing.email_address if existing else None),
@@ -362,13 +381,35 @@ class GmailWatchService:
             raise GmailWatchError("Gmail Pub/Sub notification was not found.")
         if notification.status in {NOTIFICATION_PROCESSED, NOTIFICATION_DUPLICATE, NOTIFICATION_IGNORED}:
             return notification
+        # One notification at a time: two of them would read the same history. The
+        # one that finds the place taken keeps its status and is picked up later.
+        if not _processing.acquire(blocking=False):
+            return notification
+        try:
+            return self._process_now(notification_id)
+        finally:
+            _processing.release()
+
+    def _process_now(self, notification_id: str) -> GmailPubSubNotification:
+        # Read again: another run may have finished it in the meantime.
+        notification = self.repository.get_notification(notification_id)
+        if notification is None:
+            raise GmailWatchError("Gmail Pub/Sub notification was not found.")
+        if notification.status in {NOTIFICATION_PROCESSED, NOTIFICATION_DUPLICATE, NOTIFICATION_IGNORED}:
+            return notification
+        if (
+            notification.status == NOTIFICATION_PROCESSING
+            and notification.attempt_count >= self.config.notification_max_attempts
+        ):
+            return self._fail_notification(
+                notification, "Gmail notification processing was interrupted too many times.", terminal=True
+            )
         now = _utc_now()
-        attempt_count = notification.attempt_count + 1
         notification = self.repository.update_notification(
             replace(
                 notification,
                 status=NOTIFICATION_PROCESSING,
-                attempt_count=attempt_count,
+                attempt_count=notification.attempt_count + 1,
                 last_attempt_at=now,
                 next_retry_at=None,
                 updated_at=now,
@@ -377,7 +418,9 @@ class GmailWatchService:
         state = self.repository.get_watch_state(notification.account_identity)
         if state is None:
             return self._fail_notification(notification, "Gmail watch state was not found for this account.")
-        if _history_id_lte(notification.history_id, state.history_id):
+        # Messages set aside by an earlier attempt, which already moved the cursor.
+        set_aside = failed_message_ids(notification)
+        if not set_aside and _history_id_lte(notification.history_id, state.history_id):
             return self.repository.update_notification(
                 replace(
                     notification,
@@ -387,40 +430,40 @@ class GmailWatchService:
                 )
             )
         try:
-            history = self.get_history_since(state.history_id)
-            message_ids = _dedupe([message.message_id for message in history.messages])
-            if len(message_ids) > self.config.history_max_messages:
-                message_ids = message_ids[: self.config.history_max_messages]
-            processing_run: GmailInboxProcessingRun | None = None
-            if message_ids:
-                processing_run = self.processing_service.process(
-                    GmailInboxProcessingRequest(
-                        message_ids=message_ids,
-                        max_messages=max(1, min(len(message_ids), self.config.history_max_messages)),
-                    )
+            history = None if set_aside else self.get_history_since(state.history_id)
+            message_ids = set_aside or _dedupe([message.message_id for message in history.messages])
+            run_id, failed = self._process_messages(message_ids)
+            if history is not None and failed and len(failed) == len(message_ids):
+                # Nothing could be read: more likely an outage than a bad message.
+                return self._fail_notification(
+                    notification, "No new Gmail message could be processed; notification will be retried."
                 )
-                if processing_run.failed_message_count > 0:
-                    return self._fail_notification(
-                        notification,
-                        "Gmail inbox processing completed with message failures; notification will be retried.",
-                    )
-            updated_state = replace(
-                state,
-                email_address=notification.email_address or state.email_address,
-                history_id=history.latest_history_id or notification.history_id,
-                updated_at=_utc_now(),
+            # The failed messages are written down before the cursor goes past them.
+            notification = self.repository.update_notification(
+                replace(
+                    notification,
+                    processing_run_id=run_id,
+                    payload={**notification.payload, "failed_message_ids": failed},
+                )
             )
-            self.repository.save_watch_state(updated_state)
+            if history is not None:
+                self._advance_cursor(notification, history.latest_history_id)
+            if failed:
+                return self._fail_notification(
+                    notification,
+                    f"{len(failed)} Gmail message(s) could not be processed; only these will be retried.",
+                )
             return self.repository.update_notification(
                 replace(
                     notification,
                     status=NOTIFICATION_PROCESSED if message_ids else NOTIFICATION_IGNORED,
-                    processing_run_id=processing_run.processing_run_id if processing_run else None,
                     safe_error=None,
                     updated_at=_utc_now(),
                 )
             )
         except GmailHistoryCursorExpiredError as exc:
+            # Gmail refuses this cursor for good: the next renewal takes a new one.
+            self.repository.save_watch_state(replace(state, active=False))
             return self._fail_notification(
                 notification,
                 "Gmail history cursor expired; renew the watch and run manual backfill.",
@@ -436,23 +479,66 @@ class GmailWatchService:
                 exc,
             )
 
+    def _process_messages(self, message_ids: list[str]) -> tuple[str | None, list[str]]:
+        """Process every message, in batches. Return the last run and the failed messages."""
+
+        size = max(
+            1,
+            min(self.config.history_max_messages, self.processing_service.config.max_processing_messages),
+        )
+        run_id: str | None = None
+        failed: list[str] = []
+        for start in range(0, len(message_ids), size):
+            batch = message_ids[start : start + size]
+            run = self.processing_service.process(
+                GmailInboxProcessingRequest(message_ids=batch, max_messages=len(batch))
+            )
+            run_id = run.processing_run_id
+            failed += [item.message_id for item in run.message_results if item.processing_status == "failed"]
+        return run_id, failed
+
+    def _advance_cursor(self, notification: GmailPubSubNotification, history_id: str) -> None:
+        # Read again: the watch may have been renewed during the processing.
+        state = self.repository.get_watch_state(notification.account_identity)
+        if state is None or _history_id_lte(history_id, state.history_id):
+            return
+        self.repository.save_watch_state(
+            replace(
+                state,
+                email_address=notification.email_address or state.email_address,
+                history_id=history_id,
+                updated_at=_utc_now(),
+            )
+        )
+
     def recover_pending_notifications(
         self,
         *,
         limit: int = 50,
         statuses: list[str] | None = None,
     ) -> list[GmailPubSubNotification]:
-        """Resume persisted notifications that were acknowledged but not completed."""
+        """Resume persisted notifications that were acknowledged but not completed.
+
+        One left in "processing" by a stop of the application is resumed too, once
+        its last attempt is old enough.
+        """
 
         if limit < 1 or limit > 200:
             raise GmailWatchConfigurationError("Recovery limit must be between 1 and 200.")
-        retry_statuses = statuses or [NOTIFICATION_PENDING, NOTIFICATION_FAILED]
+        retry_statuses = statuses or [NOTIFICATION_PENDING, NOTIFICATION_FAILED, NOTIFICATION_PROCESSING]
         notifications = self.repository.list_notifications_by_statuses(
             retry_statuses,
             limit=limit,
         )
         recovered: list[GmailPubSubNotification] = []
+        interrupted_before = datetime.now(UTC) - INTERRUPTED_AFTER
         for notification in notifications:
+            if (
+                notification.status == NOTIFICATION_PROCESSING
+                and notification.last_attempt_at
+                and _parse_timestamp(notification.last_attempt_at) > interrupted_before
+            ):
+                continue
             recovered.append(self.process_notification(notification.notification_id))
         return recovered
 
@@ -473,6 +559,14 @@ class GmailWatchService:
             "retryable_notification_count": retryable,
             "failed_notification_count": counts.get(NOTIFICATION_FAILED, 0),
             "terminal_notification_count": counts.get(NOTIFICATION_TERMINAL, 0),
+            "processing_notification_count": counts.get(NOTIFICATION_PROCESSING, 0),
+            "abandoned_message_ids": _dedupe(
+                [
+                    message_id
+                    for item in self.repository.list_notifications_by_statuses([NOTIFICATION_TERMINAL], limit=200)
+                    for message_id in failed_message_ids(item)
+                ]
+            ),
             "processed_notification_count": counts.get(NOTIFICATION_PROCESSED, 0),
         }
 
@@ -481,20 +575,30 @@ class GmailWatchService:
 
         start_history_id = _safe_identifier(start_history_id, "start_history_id", maximum=120)
         access_token = self.mailbox_service.refresh_access_token()
-        params = urllib.parse.urlencode(
-            {
-                "startHistoryId": start_history_id,
-                "historyTypes": "messageAdded",
-                "labelId": "INBOX",
-            }
-        )
-        data = self._get_json(f"/users/me/history?{params}", access_token)
-        latest_history_id = str(data.get("historyId") or start_history_id)
-        history_items = data.get("history", [])
-        if history_items is None:
-            history_items = []
-        if not isinstance(history_items, list):
-            raise GmailWatchError("Gmail returned malformed history records.")
+        params = {
+            "startHistoryId": start_history_id,
+            "historyTypes": "messageAdded",
+            "labelId": "INBOX",
+        }
+        history_items: list[Any] = []
+        latest_history_id: str | None = None
+        for _ in range(MAX_HISTORY_PAGES):
+            data = self._get_json(f"/users/me/history?{urllib.parse.urlencode(params)}", access_token)
+            page = data.get("history") or []
+            if not isinstance(page, list):
+                raise GmailWatchError("Gmail returned malformed history records.")
+            history_items += page
+            # The cursor of the first page: a message that arrives while the other
+            # pages are read is then found again next time, and not lost.
+            latest_history_id = latest_history_id or str(data.get("historyId") or start_history_id)
+            next_page = _optional_string(data.get("nextPageToken"))
+            if next_page is None:
+                break
+            if next_page == params.get("pageToken"):
+                raise GmailWatchError("Gmail returned the same history page twice. Try again later.")
+            params["pageToken"] = next_page
+        else:
+            raise GmailWatchError("Gmail returned too many history pages. Try again later.")
         messages: list[GmailHistoryMessage] = []
         for item in history_items:
             if not isinstance(item, dict):
@@ -521,7 +625,7 @@ class GmailWatchService:
         return GmailHistoryResult(
             account_identity=self.config.account_identity,
             start_history_id=start_history_id,
-            latest_history_id=latest_history_id,
+            latest_history_id=latest_history_id or start_history_id,
             messages=messages,
             warnings=[],
         )
@@ -600,6 +704,13 @@ class GmailWatchService:
         if not isinstance(data, dict):
             raise GmailWatchError("Gmail returned a malformed response.")
         return data
+
+
+def failed_message_ids(notification: GmailPubSubNotification) -> list[str]:
+    """Return the messages of a notification that are still to be read again."""
+
+    value = notification.payload.get("failed_message_ids")
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
 def gmail_watch_state_to_dict(state: GmailWatchState) -> dict[str, Any]:

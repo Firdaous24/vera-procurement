@@ -395,7 +395,10 @@ class GmailInboxProcessingService:
         )
         if not request.force_reprocess and self.processing_repository is not None:
             existing = self.processing_repository.get_latest_message_by_identity(identity)
-            if existing is not None and existing.processing_status in {"completed", "completed_with_warnings"}:
+            if existing is not None and (
+                existing.processing_status in {"completed", "completed_with_warnings"}
+                or existing.skipped_stages == ["already_completed"]
+            ):
                 skipped = replace(
                     existing,
                     processing_message_id=processing_message_id_for_run(processing_run_id, message_id),

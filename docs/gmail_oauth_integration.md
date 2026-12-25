@@ -664,13 +664,17 @@ Failure and retry behavior:
 - duplicate or stale history updates are ignored;
 - temporary Gmail API, OAuth refresh, or processing configuration failures are persisted as safe retryable notification failures;
 - retryable failures receive bounded exponential backoff and stop after `GMAIL_PUBSUB_NOTIFICATION_MAX_ATTEMPTS`;
-- one failed Gmail message remains isolated inside the existing processing run and keeps the notification retryable without advancing the Gmail history cursor;
-- expired Gmail history cursors are terminal for that notification and require watch renewal plus manual backfill with `POST /integrations/gmail/inbox-processing-runs`.
+- every page of the Gmail history is read before the cursor moves, and every message is processed, in batches of `GMAIL_HISTORY_MAX_MESSAGES`;
+- a failed message does not hold back the others: the cursor moves, the notification keeps the list of its failed messages, and only these are retried;
+- when none of the new messages can be read, the cursor does not move;
+- after the last attempt, the messages given up are listed in `abandoned_message_ids` of the status endpoint: run them again with `POST /integrations/gmail/inbox-processing-runs`;
+- renewing the watch keeps the cursor, so the messages not read yet are not skipped;
+- expired Gmail history cursors are terminal for that notification and require manual backfill with `POST /integrations/gmail/inbox-processing-runs`.
 
 Durability and runtime behavior:
 
 - EVA persists accepted notifications before returning HTTP `200`;
-- `GmailWatchService.recover_pending_notifications()` can resume persisted `pending` or retryable `failed` notifications idempotently after an application restart;
+- `GmailWatchService.recover_pending_notifications()` can resume persisted `pending` or retryable `failed` notifications idempotently after an application restart, and those left in `processing` by a stop, 15 minutes after their last attempt;
 - the current FastAPI endpoint schedules in-process background handling after acknowledgement;
 - FastAPI startup can launch lightweight in-process loops for pending notification recovery and watch renewal;
 - startup does not block on Gmail network calls;
@@ -690,7 +694,7 @@ Operational status:
 curl "http://localhost:8000/integrations/gmail/pubsub/status"
 ```
 
-The status endpoint returns non-secret operational metadata such as whether a watch is registered, watch expiration, processed/pending/retryable notification counts, terminal failure count, and the last successful Pub/Sub notification timestamp.
+The status endpoint returns non-secret operational metadata such as whether a watch is registered, watch expiration, processed/pending/retryable notification counts, terminal failure count, messages given up, and the last successful Pub/Sub notification timestamp.
 
 Production Google Cloud setup:
 

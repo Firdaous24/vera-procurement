@@ -7,7 +7,7 @@ import unittest
 import urllib.error
 import zipfile
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from json import JSONDecodeError
 from pathlib import Path
 from unittest.mock import patch
@@ -426,6 +426,7 @@ class FakeGmailWatchTransport:
             "expiration": "1893456000000",
         }
         self.profile_response = {"emailAddress": "procurement@example.com"}
+        self.history_pages: dict[str, dict[str, object]] = {}
         self.history_response: dict[str, object] = {
             "historyId": "105",
             "history": [
@@ -459,6 +460,9 @@ class FakeGmailWatchTransport:
         self.get_calls.append(url)
         if url.endswith("/users/me/profile"):
             return dict(self.profile_response)
+        if self.history_pages:
+            query = parse_qs(urlparse(url).query)
+            return dict(self.history_pages[query.get("pageToken", [""])[0]])
         return dict(self.history_response)
 
 
@@ -5074,7 +5078,8 @@ class GmailMailboxTests(unittest.TestCase):
 
         renewed = service.renew_watch_if_needed(now=datetime.fromisoformat(state.expiration) - timedelta(hours=1))
 
-        self.assertEqual(renewed.history_id, "200")
+        self.assertGreater(renewed.expiration, state.expiration)
+        self.assertEqual(renewed.history_id, "100")
         self.assertEqual(len(transport.post_calls), 2)
 
     def test_gmail_pubsub_valid_notification_triggers_processing(self) -> None:
@@ -5307,11 +5312,163 @@ class GmailMailboxTests(unittest.TestCase):
 
         self.assertEqual(processed.status, "failed")
         self.assertIsNotNone(processed.next_retry_at)
-        self.assertEqual(service.repository.get_watch_state("gmail-default").history_id, "100")
+        self.assertEqual(service.repository.get_watch_state("gmail-default").history_id, "105")
+        self.assertEqual(processed.payload["failed_message_ids"], ["MSG-PROC-1"])
         run = service.processing_service.processing_repository.list_runs()[0]
         self.assertEqual(run.processing_status, "partially_failed")
         self.assertEqual(run.failed_message_count, 1)
         self.assertEqual(run.processed_message_count, 1)
+
+    def test_gmail_history_reads_every_page_before_moving_the_cursor(self) -> None:
+        service, repository, transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        transport.history_pages = _history_pages()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-PAGES", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "processed")
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+        # The cursor of the first page, not the later one of the second page.
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "105")
+
+    def test_gmail_history_page_failure_leaves_the_cursor(self) -> None:
+        service, repository, transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        transport.history_pages = _history_pages()
+        transport.history_pages["P2"] = {"history": "broken"}
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-PAGES", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "failed")
+        self.assertEqual(mailbox.full_message_calls, [])
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "100")
+
+    def test_gmail_history_repeated_page_is_refused(self) -> None:
+        service, _repository, transport, _processing, _mailbox = self._watch_service()
+        transport.history_response = {"historyId": "105", "history": [], "nextPageToken": "P2"}
+
+        with self.assertRaises(GmailWatchError):
+            service.get_history_since("100")
+
+    def test_gmail_history_larger_than_a_batch_is_processed_entirely(self) -> None:
+        service, repository, _transport, _processing, mailbox = self._watch_service()
+        service.config = replace(service.config, history_max_messages=1)
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-BATCHES", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "processed")
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1", "MSG-PROC-2"])
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "105")
+
+    def test_gmail_failed_message_alone_is_retried(self) -> None:
+        service, repository, transport, _processing, mailbox = self._watch_service(
+            failing_full_messages={"MSG-PROC-1"}
+        )
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-ALONE", "105"))
+        failed = service.process_notification(notification.notification_id)
+        mailbox.failing_full_messages.clear()
+        mailbox.full_message_calls.clear()
+        transport.get_calls.clear()
+        repository.update_notification(replace(failed, next_retry_at="2026-01-01T00:00:00+00:00"))
+
+        recovered = service.recover_pending_notifications()
+
+        self.assertEqual([item.status for item in recovered], ["processed"])
+        self.assertEqual(recovered[0].payload["failed_message_ids"], [])
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1"])
+        self.assertEqual(transport.get_calls, [])
+
+    def test_gmail_outage_on_every_message_leaves_the_cursor(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service(
+            failing_full_messages={"MSG-PROC-1", "MSG-PROC-2"}
+        )
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-OUTAGE", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "failed")
+        self.assertEqual(repository.get_watch_state("gmail-default").history_id, "100")
+
+    def test_gmail_message_given_up_stays_listed(self) -> None:
+        service, _repository, _transport, _processing, _mailbox = self._watch_service(
+            failing_full_messages={"MSG-PROC-1"}
+        )
+        service.config = replace(service.config, notification_max_attempts=1)
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-GIVEN-UP", "105"))
+
+        processed = service.process_notification(notification.notification_id)
+
+        self.assertEqual(processed.status, "terminal_failed")
+        self.assertEqual(service.operational_status()["abandoned_message_ids"], ["MSG-PROC-1"])
+
+    def test_gmail_notification_interrupted_by_a_stop_is_resumed(self) -> None:
+        service, repository, _transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-STOP", "105"))
+        now = datetime.now(UTC)
+        cut = replace(notification, status="processing", attempt_count=1, last_attempt_at=now.isoformat())
+        repository.update_notification(cut)
+
+        # Recent: it may still be running.
+        self.assertEqual(service.recover_pending_notifications(), [])
+        old = (now - timedelta(minutes=16)).isoformat()
+        repository.update_notification(replace(cut, last_attempt_at=old))
+        recovered = service.recover_pending_notifications()
+
+        self.assertEqual([item.status for item in recovered], ["processed"])
+
+    def test_gmail_notification_always_interrupted_ends_up_terminal(self) -> None:
+        service, repository, _transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-CRASH", "105"))
+        repository.update_notification(
+            replace(notification, status="processing", attempt_count=5, last_attempt_at="2026-01-01T00:00:00+00:00")
+        )
+
+        recovered = service.recover_pending_notifications()
+
+        self.assertEqual([item.status for item in recovered], ["terminal_failed"])
+        self.assertEqual(mailbox.full_message_calls, [])
+
+    def test_gmail_second_notification_waits_for_its_turn(self) -> None:
+        from src.integrations.gmail import watch
+
+        service, _repository, _transport, _processing, mailbox = self._watch_service()
+        service.register_watch()
+        notification = service.receive_pubsub_notification(_pubsub_payload("PUB-TURN", "105"))
+
+        with watch._processing:
+            waiting = service.process_notification(notification.notification_id)
+
+        self.assertEqual((waiting.status, waiting.attempt_count), ("pending", 0))
+        self.assertEqual(mailbox.full_message_calls, [])
+        self.assertEqual(service.process_notification(notification.notification_id).status, "processed")
+
+    def test_gmail_renewal_does_not_jump_over_unread_messages(self) -> None:
+        service, _repository, transport, _processing, _mailbox = self._watch_service()
+        service.register_watch()
+        transport.watch_response = {"historyId": "200", "expiration": "1893456000000"}
+
+        self.assertEqual(service.register_watch().history_id, "100")
+        # Another mailbox has its own history.
+        transport.profile_response = {"emailAddress": "other@example.com"}
+        self.assertEqual(service.register_watch().history_id, "200")
+
+    def test_gmail_completed_message_is_never_processed_again(self) -> None:
+        service, _repository, _transport, processing, mailbox = self._watch_service()
+        request = GmailInboxProcessingRequest(message_ids=["MSG-PROC-1"], max_messages=1)
+
+        runs = [processing.process(request) for _ in range(3)]
+
+        self.assertEqual([run.skipped_message_count for run in runs], [0, 1, 1])
+        self.assertEqual(mailbox.full_message_calls, ["MSG-PROC-1"])
 
     def test_gmail_history_cursor_expired_does_not_advance_cursor(self) -> None:
         class ExpiredHistoryTransport(FakeGmailWatchTransport):
@@ -5339,6 +5496,9 @@ class GmailMailboxTests(unittest.TestCase):
         self.assertIn("history cursor expired", processed.safe_error)
         self.assertEqual(repository.get_watch_state("gmail-default").history_id, "100")
         self.assertIsNone(processed.next_retry_at)
+        # The next renewal starts again from a cursor that Gmail accepts.
+        _transport.watch_response = {"historyId": "300", "expiration": "1893456000000"}
+        self.assertEqual(service.renew_watch_if_needed().history_id, "300")
 
     def test_gmail_pubsub_retryable_failure_retried_after_backoff(self) -> None:
         service, repository, _transport, _processing, _mailbox = self._watch_service(
@@ -6325,6 +6485,20 @@ def _summary_from_message(message: GmailFullMessage) -> GmailMessageSummary:
         received_date=message.received_date,
         snippet=message.snippet,
     )
+
+
+def _history_pages() -> dict[str, dict[str, object]]:
+    return {
+        "": {
+            "historyId": "105",
+            "history": [{"messagesAdded": [{"message": {"id": "MSG-PROC-1"}}]}],
+            "nextPageToken": "P2",
+        },
+        "P2": {
+            "historyId": "107",
+            "history": [{"messagesAdded": [{"message": {"id": "MSG-PROC-2"}}]}],
+        },
+    }
 
 
 def _pubsub_payload(
